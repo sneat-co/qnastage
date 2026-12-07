@@ -83,6 +83,7 @@ describe('StartPageComponent (/start)', () => {
   };
   let ensure: ReturnType<typeof vi.fn>;
   let createShow: ReturnType<typeof vi.fn>;
+  let getAskPage: ReturnType<typeof vi.fn>;
   let claimAskPage: ReturnType<typeof vi.fn>;
   let device: Record<string, string>;
   let tab: Record<string, string>;
@@ -127,6 +128,7 @@ describe('StartPageComponent (/start)', () => {
     };
     ensure = vi.fn(async () => SPACE);
     createShow = vi.fn(async () => SHOW);
+    getAskPage = vi.fn(async () => null);
     claimAskPage = vi.fn(async (_spaceID: string, handle: string) => ({
       handle,
       publishedAt: '2026-12-07T17:00:00Z',
@@ -166,7 +168,7 @@ describe('StartPageComponent (/start)', () => {
         { provide: OrganiserSpace, useValue: { ensure } },
         {
           provide: QNASTAGE_PLANNING_API,
-          useValue: { createShow, claimAskPage },
+          useValue: { createShow, getAskPage, claimAskPage },
         },
         { provide: QNASTAGE_START_CHANNEL_API, useValue: channels },
         { provide: SneatAuthStateService, useValue: { authUser } },
@@ -895,6 +897,22 @@ describe('StartPageComponent (/start)', () => {
 
     await page(h).continueWithoutAskHandle();
     await settle(h);
+    expect(has(h, 'verify')).toBe(true);
+  });
+
+  it('preserves an existing Ask handle when the user did not manually edit the handle', async () => {
+    signedIn.next(true);
+    getAskPage.mockResolvedValueOnce({
+      handle: 'alex',
+      publishedAt: '2026-12-07T16:00:00Z',
+    });
+    const h = await open('/start');
+    page(h).setRaw('@AlexGotQuestions');
+    await page(h).continue();
+    await settle(h);
+
+    expect(getAskPage).toHaveBeenCalledWith(SPACE.id);
+    expect(claimAskPage).not.toHaveBeenCalled();
     expect(has(h, 'verify')).toBe(true);
   });
 });

@@ -315,6 +315,16 @@ type ListState =
                         </ion-note>
                       </ion-item>
                     }
+                    @if (askPage) {
+                      <ion-item lines="none">
+                        <ion-note
+                          class="ion-text-wrap hint"
+                          data-test="ask-handle-rename-note"
+                          >Changing your handle permanently retires
+                          askstage.tv/ask/{{ askPage.handle }}.</ion-note
+                        >
+                      </ion-item>
+                    }
                     @if ($askError(); as askErr) {
                       <ion-item lines="none" data-test="ask-handle-error">
                         <ion-note color="danger" class="ion-text-wrap">{{

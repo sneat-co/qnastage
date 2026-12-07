@@ -415,12 +415,25 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                         data-test="retry-ask-handle"
                         label="Try a different Ask page handle"
                         labelPlacement="stacked"
+                        [placeholder]="$askSuggestion() || 'alex'"
                         autocomplete="off"
                         autocapitalize="off"
                         [value]="$askHandle()"
                         (ionInput)="setAskHandle($event.detail.value ?? '')"
                       />
                     </ion-item>
+                    @if ($askHandle().trim() && !$askHandleCheckView().problem) {
+                      <ion-item lines="none">
+                        <ion-note
+                          class="ion-text-wrap"
+                          data-test="retry-ask-handle-preview"
+                        >
+                          Audience link: askstage.tv/ask/{{
+                            $askHandleCheckView().handle
+                          }}
+                        </ion-note>
+                      </ion-item>
+                    }
                   </ion-list>
                   <div class="actions">
                     <ion-button
@@ -1290,31 +1303,53 @@ export class StartPageComponent implements OnInit {
         this.$askClaimState().state !== 'done'
       ) {
         this.$askClaimState.set({ state: 'busy' });
-        try {
-          const claimed = await this.planning.claimAskPage(
-            space.id,
-            wanted.handle,
-          );
+        let skipClaim = false;
+        if (!this.$askEdited() && this.planning.getAskPage) {
+          const existing = await this.planning
+            .getAskPage(space.id)
+            .catch(() => undefined);
           if (this.destroyed) return;
-          this.$askClaimState.set({
-            state: 'done',
-            note: `askstage.tv/ask/${claimed.handle}`,
-          });
-        } catch (err) {
-          if (this.destroyed) return;
-          const unavailable = errorCode(err) === 'ask_handle_unavailable';
-          this.$askClaimState.set({
-            state: 'failed',
-            note: unavailable
-              ? 'That handle is already taken.'
-              : 'Could not claim this handle.',
-          });
-          this.$error.set(
-            unavailable
-              ? `Handle "${wanted.handle}" is unavailable. Choose another handle or continue to Studio to pick one later.`
-              : 'Your show was drafted, but we could not claim your Ask page handle. Choose another handle or continue to Studio to set it later.',
-          );
-          return;
+          if (existing) {
+            this.$askClaimState.set({
+              state: 'done',
+              note: `askstage.tv/ask/${existing.handle}`,
+            });
+            skipClaim = true;
+          } else if (existing === undefined) {
+            this.$askClaimState.set({
+              state: 'skipped',
+              note: 'Set later in Studio.',
+            });
+            skipClaim = true;
+          }
+        }
+        if (!skipClaim) {
+          try {
+            const claimed = await this.planning.claimAskPage(
+              space.id,
+              wanted.handle,
+            );
+            if (this.destroyed) return;
+            this.$askClaimState.set({
+              state: 'done',
+              note: `askstage.tv/ask/${claimed.handle}`,
+            });
+          } catch (err) {
+            if (this.destroyed) return;
+            const unavailable = errorCode(err) === 'ask_handle_unavailable';
+            this.$askClaimState.set({
+              state: 'failed',
+              note: unavailable
+                ? 'That handle is already taken.'
+                : 'Could not claim this handle.',
+            });
+            this.$error.set(
+              unavailable
+                ? `Handle "${wanted.handle}" is unavailable. Choose another handle or continue to Studio to pick one later.`
+                : 'Your show was drafted, but we could not claim your Ask page handle. Choose another handle or continue to Studio to set it later.',
+            );
+            return;
+          }
         }
       }
     } finally {
