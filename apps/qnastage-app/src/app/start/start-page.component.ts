@@ -1,4 +1,4 @@
-// qnastage.tv/start: "Host your AMA" (every landing button links here).
+// askstage.tv/start: "Host your AMA" (every landing button links here).
 // Sign-up at submit (rule signup-at-submit-principle): the channel first,
 // sign-in in place only when the user presses Continue.
 //
@@ -11,7 +11,7 @@
 //           verify_channel + link_space) ─▶ /studio/show/{code} (replaceUrl)
 //        ─▶ Twitch, or a claim YouTube refused: /studio/show/{code} directly
 //   Signed in, with a verified channel and no channel asked ─▶ /studio
-//   Back: the toolbar's QnAStage.tv (the app home); a refusal stays here
+//   Back: the toolbar's AskStage.TV (the app home); a refusal stays here
 //   with its words and a Retry.
 // Entry params: ?channel=&platform=&topic= (kept across a redirect sign-in
 // through the auth panel's returnTo) and ?voucher= / ?code= (a discount
@@ -154,7 +154,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title
-          ><a [href]="landingHref()" class="brand">QnAStage.tv</a></ion-title
+          ><a [href]="landingHref()" class="brand">AskStage.TV</a></ion-title
         >
       </ion-toolbar>
     </ion-header>

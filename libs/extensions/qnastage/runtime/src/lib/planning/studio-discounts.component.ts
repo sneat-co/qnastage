@@ -335,7 +335,7 @@ export class StudioDiscountsComponent {
   }
 
   protected linkOf(kind: 'voucher' | 'code', id: string): string {
-    const url = new URL('/studio', this.origin || 'https://qnastage.tv');
+    const url = new URL('/studio', this.origin || 'https://askstage.tv');
     url.searchParams.set(kind, id);
     return url.href;
   }

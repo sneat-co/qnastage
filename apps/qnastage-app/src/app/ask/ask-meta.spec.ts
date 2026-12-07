@@ -11,11 +11,11 @@ describe('askMeta', () => {
   it('names the page by its @handle, with a canonical URL without a slash', () => {
     const m = askMeta('alex');
     expect(m).toEqual({
-      title: 'Ask @alex — live Q&A on QnAStage.tv',
+      title: 'Ask @alex — live Q&A on AskStage.TV',
       description:
-        'Ask @alex a question on QnAStage.tv. Questions are reviewed first, and approved ones are published on the page.',
-      url: 'https://qnastage.tv/ask/alex',
-      image: 'https://qnastage.tv/assets/og.jpg',
+        'Ask @alex a question on AskStage.TV. Questions are reviewed first, and approved ones are published on the page.',
+      url: 'https://askstage.tv/ask/alex',
+      image: 'https://askstage.tv/assets/og.jpg',
     });
     expect(m.title.length).toBeLessThanOrEqual(60);
     expect(m.description).not.toMatch(/upvote/i);
@@ -23,7 +23,7 @@ describe('askMeta', () => {
 
   it('encodes a Unicode handle in the URL and clips a long one', () => {
     expect(askMeta('café-studio').url).toBe(
-      'https://qnastage.tv/ask/caf%C3%A9-studio',
+      'https://askstage.tv/ask/caf%C3%A9-studio',
     );
     expect(
       Array.from(askMeta('a'.repeat(200)).title).length,
@@ -64,16 +64,16 @@ describe('applyAskMeta / resetAskMeta', () => {
     const h = head();
 
     applyAskMeta(h, askMeta('alex'));
-    expect(document.title).toBe('Ask @alex — live Q&A on QnAStage.tv');
+    expect(document.title).toBe('Ask @alex — live Q&A on AskStage.TV');
     expect(content('meta[name="description"]')).toMatch(
       /^Ask @alex a question/,
     );
     expect(content('meta[property="og:title"]')).toBe(document.title);
     expect(content('meta[property="og:url"]')).toBe(
-      'https://qnastage.tv/ask/alex',
+      'https://askstage.tv/ask/alex',
     );
     expect(content('meta[property="og:image"]')).toBe(
-      'https://qnastage.tv/assets/og.jpg',
+      'https://askstage.tv/assets/og.jpg',
     );
     expect(content('meta[name="twitter:title"]')).toBe(document.title);
     expect(content('meta[name="twitter:description"]')).toMatch(/^Ask @alex/);
@@ -81,7 +81,7 @@ describe('applyAskMeta / resetAskMeta', () => {
       document.head
         .querySelector('link[rel="canonical"]')
         ?.getAttribute('href'),
-    ).toBe('https://qnastage.tv/ask/alex');
+    ).toBe('https://askstage.tv/ask/alex');
 
     // Another handle replaces, never duplicates.
     applyAskMeta(h, askMeta('sam'));
@@ -95,7 +95,7 @@ describe('applyAskMeta / resetAskMeta', () => {
     // The edge's JSON-LD for this page goes on leave too.
     const ld = document.createElement('script');
     ld.type = 'application/ld+json';
-    ld.textContent = JSON.stringify({ url: 'https://qnastage.tv/ask/sam' });
+    ld.textContent = JSON.stringify({ url: 'https://askstage.tv/ask/sam' });
     document.head.appendChild(ld);
 
     resetAskMeta(h);
@@ -115,8 +115,8 @@ describe('applyAskMeta / resetAskMeta', () => {
 
   it("drops another handle's edge JSON-LD and keeps this page's", () => {
     for (const url of [
-      'https://qnastage.tv/ask/alex',
-      'https://qnastage.tv/ask/sam',
+      'https://askstage.tv/ask/alex',
+      'https://askstage.tv/ask/sam',
     ]) {
       const ld = document.createElement('script');
       ld.type = 'application/ld+json';
@@ -131,7 +131,7 @@ describe('applyAskMeta / resetAskMeta', () => {
     expect(left).toEqual([
       JSON.stringify({
         '@type': 'ProfilePage',
-        url: 'https://qnastage.tv/ask/sam',
+        url: 'https://askstage.tv/ask/sam',
       }),
     ]);
   });
@@ -147,7 +147,7 @@ describe('applyAskMeta / resetAskMeta', () => {
     } as unknown as Document;
 
     applyAskMeta({ ...head(), document: preview }, askMeta('alex'));
-    expect(document.title).toBe('Ask @alex — live Q&A on QnAStage.tv');
+    expect(document.title).toBe('Ask @alex — live Q&A on AskStage.TV');
     expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
   });
 });

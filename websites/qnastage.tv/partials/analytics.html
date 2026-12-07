@@ -4,7 +4,7 @@
 // no cookies. Accept loads gtag.js; Decline (or Cookie settings) disables it and
 // deletes the _ga* cookies. The choice is kept in localStorage ("ga-consent") and
 // re-read when a page comes back from the back/forward cache or another tab
-// changes it, so a decline anywhere stops every open QnAStage.tv page.
+// changes it, so a decline anywhere stops every open AskStage.TV page.
 // Emitted only when analytics.json has a measurement ID.
 (function () {
   var GA_ID = 'GA_MEASUREMENT_ID';
@@ -88,7 +88,7 @@
     b.setAttribute('aria-label', t('Cookie choice'));
     // the footer's Privacy link is already in this page's language (/privacy/ or /<locale>/privacy/)
     var privacy = document.querySelector('.footer a[href$="/privacy/"]');
-    b.innerHTML = '<p>' + t('QnAStage.tv uses Google Analytics cookies to count visits. Never for ads, never sold. They stay off until you accept.') + ' <a href="' + (privacy ? privacy.getAttribute('href') : '/privacy/') + '">' + t('Privacy') + '</a></p>' +
+    b.innerHTML = '<p>' + t('AskStage.TV uses Google Analytics cookies to count visits. Never for ads, never sold. They stay off until you accept.') + ' <a href="' + (privacy ? privacy.getAttribute('href') : '/privacy/') + '">' + t('Privacy') + '</a></p>' +
       '<div class="ga-consent-actions"><button type="button" class="ga-decline">' + t('Decline') + '</button><button type="button" class="ga-accept"><span class="ga-check" aria-hidden="true">✓</span>' + t('Accept') + '</button></div>';
     document.body.appendChild(b);
     b.querySelector('.ga-accept').addEventListener('click', function () { setConsent('granted'); });

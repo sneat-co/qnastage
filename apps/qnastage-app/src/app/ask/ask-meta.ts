@@ -19,12 +19,12 @@ export interface AskHeadServices {
 }
 
 export const ASK_META_DEFAULTS = {
-  title: 'QnAStage.tv',
+  title: 'AskStage.TV',
   description:
-    'Ask and upvote questions for a live Ask Me Anything (AMA) video show on QnAStage.tv.',
+    'Ask and upvote questions for a live Ask Me Anything (AMA) video show on AskStage.TV.',
 } as const;
 
-const SITE = 'https://qnastage.tv';
+const SITE = 'https://askstage.tv';
 const IMAGE = SITE + '/assets/og.jpg';
 const TITLE_MAX = 70;
 const DESCRIPTION_MAX = 160;
@@ -43,9 +43,9 @@ function clip(s: string, max: number): string {
 export function askMeta(handle: string): AskMeta {
   const who = '@' + clip(handle, 40);
   return {
-    title: clip(`Ask ${who} — live Q&A on QnAStage.tv`, TITLE_MAX),
+    title: clip(`Ask ${who} — live Q&A on AskStage.TV`, TITLE_MAX),
     description: clip(
-      `Ask ${who} a question on QnAStage.tv. Questions are reviewed first, and approved ones are published on the page.`,
+      `Ask ${who} a question on AskStage.TV. Questions are reviewed first, and approved ones are published on the page.`,
       DESCRIPTION_MAX,
     ),
     url: `${SITE}/ask/${encodeURIComponent(handle)}`,

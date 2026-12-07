@@ -70,7 +70,7 @@ export class QnastageUrlSerializer extends DefaultUrlSerializer {
   }
 }
 
-// QnAStage has no company SSO: drop the shared /sso pages from the auth routes.
+// AskStage has no company SSO: drop the shared /sso pages from the auth routes.
 const ssoPaths = new Set(ssoRoutes.map((route) => route.path));
 export const qnastageAuthRoutes = authRoutes.filter(
   (route) => !ssoPaths.has(route.path),

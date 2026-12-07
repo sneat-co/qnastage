@@ -15,7 +15,14 @@ import (
 	"github.com/sneat-co/sneat-go-core/slugs"
 )
 
-const teamAskHandle = "qnastage"
+const (
+	teamAskHandle          = "qnastage"
+	canonicalTeamAskHandle = "askstage"
+)
+
+func isTeamAskHandle(handle string) bool {
+	return handle == teamAskHandle || handle == canonicalTeamAskHandle
+}
 
 func askNamespace() slugs.Namespace {
 	return slugs.Namespace{ExtensionID: const4qnastage.ExtensionID, Kind: "askPage"}
@@ -71,6 +78,11 @@ func (f *Facade) resolveAskPage(ctx context.Context, tx dal.ReadTransaction, han
 		return "", ErrAskPageNotFound
 	}
 	claim, err := slugs.Resolve(ctx, tx, askNamespace(), handle)
+	if slugs.IsSlugNotFound(err) && handle == canonicalTeamAskHandle {
+		// Allow /ask/askstage to resolve to the existing "qnastage" operator
+		// Space without requiring a database slug migration.
+		claim, err = slugs.Resolve(ctx, tx, askNamespace(), teamAskHandle)
+	}
 	if slugs.IsSlugNotFound(err) {
 		return "", ErrAskPageNotFound
 	}
@@ -79,7 +91,7 @@ func (f *Facade) resolveAskPage(ctx context.Context, tx dal.ReadTransaction, han
 	}
 	spaceID := coretypes.SpaceID(claim.TargetID)
 	if claim.Tombstoned || claim.TargetKind != "space" || coretypes.ValidateSpaceID(spaceID) != nil ||
-		((handle == teamAskHandle) != (spaceID == teamAskHandle)) {
+		(isTeamAskHandle(handle) != (spaceID == teamAskHandle)) {
 		return "", ErrAskPageNotFound
 	}
 	page := new(dbo4qnastage.SpaceDbo)
@@ -87,7 +99,8 @@ func (f *Facade) resolveAskPage(ctx context.Context, tx dal.ReadTransaction, han
 	if err := mustGet(ctx, tx, rec, ErrAskPageNotFound); err != nil {
 		return "", err
 	}
-	if page.AskPage == nil || page.AskPage.Handle != handle || page.AskPage.PublishedAt.IsZero() {
+	handleMatches := page.AskPage != nil && (page.AskPage.Handle == handle || (handle == canonicalTeamAskHandle && page.AskPage.Handle == teamAskHandle))
+	if !handleMatches || page.AskPage.PublishedAt.IsZero() {
 		return "", ErrAskPageNotFound
 	}
 	if !checkPublished {

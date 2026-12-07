@@ -6,8 +6,8 @@
 // the same rules (show-meta.ts). Any failure leaves the document as it is,
 // noindex.
 
-export const SITE = 'https://qnastage.tv';
-export const SUFFIX = ' · QnAStage.tv';
+export const SITE = 'https://askstage.tv';
+export const SUFFIX = ' · AskStage.TV';
 export const DESCRIPTION_MAX = 160;
 export const FETCH_TIMEOUT_MS = 1500;
 
@@ -70,7 +70,7 @@ export function pageMeta(answer) {
     const meta = {
       title: clip(lead + text, 70) + SUFFIX,
       description: clip(
-        `${text} Asked on “${name}”, a live AMA on QnAStage.tv.`,
+        `${text} Asked on “${name}”, a live AMA on AskStage.TV.`,
         DESCRIPTION_MAX,
       ),
       url: SITE + q.path,
@@ -102,7 +102,7 @@ export function pageMeta(answer) {
         : '';
   const about = show.description?.trim()
     ? show.description
-    : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on QnAStage.tv.`;
+    : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on AskStage.TV.`;
   return {
     title: name + SUFFIX,
     description: clip(lead + about, DESCRIPTION_MAX),
@@ -133,9 +133,9 @@ export function askHandle(path) {
  */
 export function askMeta(handle) {
   const who = '@' + clip(handle, 40);
-  const title = clip(`Ask ${who} — live Q&A on QnAStage.tv`, 70);
+  const title = clip(`Ask ${who} — live Q&A on AskStage.TV`, 70);
   const description = clip(
-    `Ask ${who} a question on QnAStage.tv. Questions are reviewed first, and approved ones are published on the page.`,
+    `Ask ${who} a question on AskStage.TV. Questions are reviewed first, and approved ones are published on the page.`,
     DESCRIPTION_MAX,
   );
   const url = `${SITE}/ask/${encodeURIComponent(handle)}`;
@@ -153,7 +153,7 @@ export function askMeta(handle) {
         {
           '@type': 'ListItem',
           position: 1,
-          name: 'QnAStage.tv',
+          name: 'AskStage.TV',
           item: `${SITE}/`,
         },
         { '@type': 'ListItem', position: 2, name: `Ask ${who}`, item: url },

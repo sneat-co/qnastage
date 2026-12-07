@@ -8,7 +8,7 @@ test('visitors draft on the team Ask page before sign-in', async ({ page }) => {
     route.fulfill({
       json: {
         consentVersion: 'ask-publication-v1',
-        questions: [{ id: 'published', text: 'What is QnAStage?' }],
+        questions: [{ id: 'published', text: 'What is AskStage?' }],
       },
     }),
   );
@@ -19,14 +19,14 @@ test('visitors draft on the team Ask page before sign-in', async ({ page }) => {
 
   await page.goto('/ask/qnastage');
   await expect(
-    page.getByRole('heading', { name: 'Ask the QnAStage team' }),
+    page.getByRole('heading', { name: 'Ask the AskStage team' }),
   ).toBeVisible();
   await expect(
     page.getByRole('img', {
       name: 'A woman wearing headphones speaks into a microphone.',
     }),
   ).toHaveJSProperty('naturalWidth', 900);
-  await expect(page.getByText('What is QnAStage?')).toBeVisible();
+  await expect(page.getByText('What is AskStage?')).toBeVisible();
   const question = page.getByRole('textbox', { name: 'Your question' });
   const signIn = page.getByRole('button', {
     name: 'Sign in to send',

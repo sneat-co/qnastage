@@ -37,7 +37,7 @@ import { type Caption, displayTitle, type FixturePerson } from '../fixtures';
         label="Note line (optional)"
         labelPlacement="stacked"
         maxlength="60"
-        placeholder="e.g. Founder of QnAStage.tv"
+        placeholder="e.g. Founder of AskStage.TV"
         [value]="$note()"
         (ionInput)="$note.set($any($event).detail.value ?? ''); emitDraft()"
       />

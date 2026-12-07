@@ -30,7 +30,7 @@ import {
 
 /**
  * A definitive refusal: a 4xx that a retry of the same request cannot change.
- * A 409 is one only as QnAStage's invalid_state (the question or show can no
+ * A 409 is one only as AskStage's invalid_state (the question or show can no
  * longer be boosted); any other conflict may still be in flight.
  */
 function refused(e: unknown): boolean {

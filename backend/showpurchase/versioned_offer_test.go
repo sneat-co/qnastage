@@ -46,7 +46,7 @@ func TestOriginalMonthlyOffersRequireExactTrustedRegistration(t *testing.T) {
 		unit, err := offer.SubscriptionUnitCentsV1()
 		require.NoError(t, err)
 		require.Equal(t, int(tc.price.AmountMinor), unit)
-		require.Contains(t, notice, "every month for 1 QnAStage show.")
+		require.Contains(t, notice, "every month for 1 AskStage show.")
 		require.False(t, offer.CoversTier("0"))
 		require.ErrorIs(t, catalog.CheckPlan(tc.plan), ErrCheckoutPlanUnavailable)
 		_, err = NewSubscriptionCatalog(map[string]p.HostedPrice{tc.price.LookupKey: tc.price})

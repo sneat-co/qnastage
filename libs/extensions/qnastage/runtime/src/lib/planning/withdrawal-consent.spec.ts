@@ -30,7 +30,7 @@ describe('withdrawal consent', () => {
   it('asks for immediate start and acknowledges the lost right', () => {
     for (const units of [1, 5, 10]) {
       const text = withdrawalConsentText(units);
-      expect(text).toContain('Start my QnAStage access now');
+      expect(text).toContain('Start my AskStage access now');
       expect(text).toContain('14-day withdrawal period');
       expect(text).toContain('I lose my right to withdraw');
     }

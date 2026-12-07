@@ -1,7 +1,7 @@
 # AI agent guidance
 
-This is the **QnAStage.tv product/app implementation repo**: a Sneat extension
-with the extension id `qnastage`. Build it against the shared platform standards.
+This is the **AskStage.TV product/app implementation repo**: a Sneat extension
+whose stable internal extension id remains `qnastage` (see [docs/branding-decision.md](docs/branding-decision.md)). Build it against the shared platform standards.
 
 Use the current Sneat repo split:
 

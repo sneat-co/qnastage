@@ -186,7 +186,7 @@ describe('PlannedShowPageComponent', () => {
     expect(el(fixture, 'state').textContent).toContain('Planned');
     expect(has(fixture, 'start')).toBe(true);
     expect(el(fixture, 'start').textContent).toContain('45 min');
-    expect(text).toContain('qnastage.tv/show/rc8zf4');
+    expect(text).toContain('askstage.tv/show/rc8zf4');
     expect(text).toContain('Everyone else sees "no such show"');
     expect(text).toContain('Publish for free');
   });
@@ -244,7 +244,7 @@ describe('PlannedShowPageComponent', () => {
 
   it.each([
     [NO_ANSWER, 'We could not load the plan.'],
-    [refusal(503, 'unavailable'), 'QnAStage is not available right now.'],
+    [refusal(503, 'unavailable'), 'AskStage is not available right now.'],
     [refusal(401, 'unauthenticated'), 'Sign in to do this.'],
   ])('offers a retry when the plan cannot be read: %#', async (err, words) => {
     api.failNext.byCode = err;

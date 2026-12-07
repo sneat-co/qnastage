@@ -57,7 +57,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('plannedShowMatch (qnastage.tv/show/{code} for a plan)', () => {
+describe('plannedShowMatch (askstage.tv/show/{code} for a plan)', () => {
   it('matches a plan show_by_code answers, and keeps it for the page', async () => {
     configure();
     expect(await match('RC8ZF4')).toBe(true);

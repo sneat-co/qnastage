@@ -441,7 +441,7 @@ describe('Studio captions and lower third', () => {
     ).toBe(1);
     expect(el(h.f, 'edit-caption-u_mod')).toBeNull();
     expect(el(h.f, 'edit-caption-u_backstage')).not.toBeNull();
-    await h.c.feature({ ...onAir, agreed: 'Alex T - Founder of QnAStage.tv' });
+    await h.c.feature({ ...onAir, agreed: 'Alex T - Founder of AskStage.TV' });
     expect(h.banners.set).toHaveBeenCalledWith(
       'abc123',
       'u_guest',

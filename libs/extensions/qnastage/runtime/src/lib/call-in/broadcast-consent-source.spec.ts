@@ -5,7 +5,7 @@ import { Observable, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { SneatBroadcastConsentSource } from './broadcast-consent-source';
 
-describe('QnAStage own broadcast consent HTTP', () => {
+describe('AskStage own broadcast consent HTTP', () => {
   it('sends only the show code on the authenticated read and withdrawal paths', async () => {
     const consent = { consent: 'yes' };
     const withdrawal = {

@@ -1,4 +1,4 @@
-// qnastage.tv/show/{code} for a plan, as its Space's owner and admins see it
+// askstage.tv/show/{code} for a plan, as its Space's owner and admins see it
 // (show_by_code; Sheet 1a Q4, R5). Everyone else never reaches this page: the
 // route falls through to the audience page, which says "no such show".
 // Entry: create (replaceUrl), the /shows list, a deep link, Save or Cancel
@@ -143,7 +143,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title
-          ><a [routerLink]="appHome" class="brand">QnAStage.tv</a></ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.TV</a></ion-title
         >
       </ion-toolbar>
     </ion-header>
@@ -234,7 +234,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                   [href]="'/show/' + show.code"
                   target="_blank"
                   rel="noopener"
-                  >qnastage.tv/show/{{ show.code }}</a
+                  >askstage.tv/show/{{ show.code }}</a
                 >
                 @if (startOf(show); as when) {
                   <ion-note data-test="start">{{ when }}</ion-note>
@@ -474,7 +474,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                 <ion-list lines="none">
                   <ion-item>
                     <ion-label class="ion-text-wrap">
-                      The show is published. Its page at qnastage.tv/show/{{
+                      The show is published. Its page at askstage.tv/show/{{
                         show.code
                       }}
                       opens to everyone within about a minute.
@@ -621,7 +621,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
               @if (help === 'verification') {
                 <p>
                   <a
-                    href="mailto:support@qnastage.tv?subject=Channel%20audience%20verification"
+                    href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"
                     >Request manual audience verification</a
                   >
                 </p>

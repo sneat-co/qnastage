@@ -729,7 +729,7 @@ describe('StartPageComponent (/start)', () => {
     const h = await back('/start?channel=%40creator&platform=youtube');
     expect(createShow).not.toHaveBeenCalled();
     expect(text(h, 'error')).toContain(
-      'Another QnAStage account has already verified this channel',
+      'Another AskStage account has already verified this channel',
     );
   });
 

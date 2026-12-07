@@ -22,7 +22,7 @@ describe('appRoutes', () => {
     );
   });
 
-  it('mounts the audience page at qnastage.tv/show/{code}', () => {
+  it('mounts the audience page at askstage.tv/show/{code}', () => {
     const show = appRoutes.find((r) => r.matcher === showCodeMatcher);
     expect(typeof show?.loadComponent).toBe('function');
   });

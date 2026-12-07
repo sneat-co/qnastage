@@ -3,12 +3,12 @@
 // Mirrors app.routes.ts appRoutes + @sneat/auth-ui 0.27.53 authRoutes (company SSO
 // pages are not routed, qnastage#141).
 // Keep static names case-sensitive, matching Angular; only show codes fold case.
-// The shared route list governs public activation: the qnastage.tv landing
+// The shared route list governs public activation: the askstage.tv landing
 // worker (websites/qnastage.tv/worker/dispatch.mjs) imports these exports to
 // decide which root paths it forwards to this app, so a new app page is added
 // here only. The landing redeploys on every main push that touches this file,
 // but this Worker ships with the batched app release: ship a new page in the
-// app release BEFORE merging its route here (else qnastage.tv/<page> gets this
+// app release BEFORE merging its route here (else askstage.tv/<page> gets this
 // Worker's bodyless 404), and drop a removed page here before the release that
 // removes it.
 export const pages = new Set([

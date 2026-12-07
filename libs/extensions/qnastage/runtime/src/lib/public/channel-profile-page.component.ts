@@ -1,4 +1,4 @@
-// qnastage.tv/youtube/@{handle}/profile: a YouTube channel's page on QnAStage.
+// askstage.tv/youtube/@{handle}/profile: a YouTube channel's page on AskStage.
 // Entry: the /youtube/@{handle} dispatcher (replaceUrl) when no single show is
 // live, or a deep link. Exits: "Open on YouTube" (the channel, new tab);
 // unknown handle → "Enter a show code" (app home). The MVP lists no shows:
@@ -97,7 +97,7 @@ export function channelInitials(title: string): string {
               <ion-list lines="none">
                 <ion-item>
                   <ion-label class="ion-text-wrap"
-                    >No QnAStage creator uses
+                    >No AskStage creator uses
                     <strong>youtube/{{ handle() }}</strong
                     >. Check the link, or enter a show code.</ion-label
                   >
@@ -138,7 +138,7 @@ export function channelInitials(title: string): string {
                 initials(c.title)
               }}</span>
               <div>
-                <p class="eyebrow">YouTube channel on QnAStage</p>
+                <p class="eyebrow">YouTube channel on AskStage</p>
                 <h1 data-test="channel-title">{{ c.title }}</h1>
                 <a
                   class="mono"
@@ -228,8 +228,8 @@ export class ChannelProfilePageComponent implements OnDestroy {
       untracked(() =>
         applyPageMeta(this.headServices, {
           title,
-          description: `${title.replace(SHOW_META_SUFFIX, '')}: live Ask Me Anything (AMA) video shows on QnAStage.tv.`,
-          url: `https://qnastage.tv/youtube/${this.handle()}/profile`,
+          description: `${title.replace(SHOW_META_SUFFIX, '')}: live Ask Me Anything (AMA) video shows on AskStage.TV.`,
+          url: `https://askstage.tv/youtube/${this.handle()}/profile`,
           // MVP: the profile lists no shows yet, so it is not for search
           // engines. Revisit (indexable, canonical in the platform's casing)
           // when it lists public shows.

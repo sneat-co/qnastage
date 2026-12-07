@@ -67,7 +67,7 @@ async function startAt(path: string) {
   return { ...result, end };
 }
 
-describe('canonical-root QnAStage navigation with /app assets', () => {
+describe('canonical-root AskStage navigation with /app assets', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it.each([
@@ -270,7 +270,7 @@ describe('QnastageUrlSerializer', () => {
   });
 });
 
-describe('QnAStage auth routes', () => {
+describe('AskStage auth routes', () => {
   it('serves the shared auth routes without the company SSO pages', () => {
     const ssoPaths = ssoRoutes.map((route) => route.path);
     expect(ssoPaths.length).toBeGreaterThan(0);

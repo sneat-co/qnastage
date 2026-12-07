@@ -422,7 +422,7 @@ describe('commandErrorText (N2: by code)', () => {
       'x',
     );
   });
-  it('explains a lost role and a rate limit without an QnAStage body', () => {
+  it('explains a lost role and a rate limit without an AskStage body', () => {
     expect(commandErrorText({ status: 403 }, 'x')).toMatch(
       /not a host or moderator/,
     );

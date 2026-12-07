@@ -182,7 +182,7 @@ const PROBLEM_TITLES: Record<string, string> = {
               @if (blocked() === 'off') {
                 This server does not serve the admin area.
               } @else {
-                This page is for the QnAStage platform admin. Sign in with that
+                This page is for the AskStage platform admin. Sign in with that
                 account (Google) to open it.
               }
             </ion-label>

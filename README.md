@@ -1,9 +1,9 @@
-# QnAStage.tv
+# AskStage.TV
 
-QnAStage.tv product implementation repo: the Go backend extension, the
-Angular/Ionic frontend (the audience's show page) and the product's SpecScore
-specs. It is a Sneat extension with the extension id
-`qnastage`.
+AskStage.TV product implementation repo: the Go backend extension, the
+Angular/Ionic frontend (the audience's show page), the marketing site, and the product's SpecsCore
+specs. It is a Sneat extension whose stable internal extension id remains
+`qnastage`. See [docs/branding-decision.md](docs/branding-decision.md).
 
 Product docs — spec, architecture, decisions, storage sheets and plans — live in
 [`sneat-co/backstage` `docs/qnastage/`](https://github.com/sneat-co/backstage/tree/main/docs/qnastage).
@@ -14,11 +14,11 @@ Product docs — spec, architecture, decisions, storage sheets and plans — liv
 backend/          # Go module github.com/sneat-co/qnastage/backend
   qnastageext/    # Extension() — what a Sneat host wires in
   const4qnastage/ # ExtensionID and other constants
-apps/qnastage-app/            # the qnastage.tv web app (home: join a show by code)
+apps/qnastage-app/            # the askstage.tv web app (home: join a show by code)
 apps/qnastage-app-e2e/        # Playwright smoke tests
 libs/extensions/qnastage/runtime/
   src/lib/board/              # the page's version protocol (P0–P6), pure TypeScript
-  src/lib/audience/           # the audience's show page at qnastage.tv/show/{code}
+  src/lib/audience/           # the audience's show page at askstage.tv/show/{code}
 spec/             # SpecScore features and ideas (index links to backstage docs)
 ```
 
@@ -44,7 +44,7 @@ pnpm nx serve qnastage-app            # http://localhost:4341
 #   ?demo=empty|scheduled|paused|ended|notfound|hiding, &as=member for the composer
 ```
 
-QnAStage owns its [Firestore policy input](firebase/policy.json). It declares which extension paths are server-only and the index its show sweep needs. Product tests check both the backend query and the pinned Firebase deployment artifacts.
+AskStage owns its [Firestore policy input](firebase/policy.json). It declares which extension paths are server-only and the index its show sweep needs. Product tests check both the backend query and the pinned Firebase deployment artifacts.
 
 ## CI
 

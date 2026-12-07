@@ -253,7 +253,7 @@ export function commandErrorText(err: unknown, fallback: string): string {
   const code = errorCode(err);
   if (code && STAFF_TEXT[code]) return STAFF_TEXT[code];
   if (!code) {
-    // An answer without an QnAStage body (a proxy, or the network).
+    // An answer without an AskStage body (a proxy, or the network).
     const status = (err as { status?: number } | undefined)?.status;
     if (status === 403) return STAFF_TEXT.forbidden as string;
     if (status === 429) return STAFF_TEXT.too_fast as string;

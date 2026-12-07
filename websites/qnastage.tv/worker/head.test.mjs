@@ -63,8 +63,8 @@ class FakeRewriter {
 }
 
 const doc =
-  '<!doctype html><html><head><title>QnAStage.tv</title><meta name="description" content="default" />' +
-  '<meta property="og:title" content="QnAStage.tv" /><meta property="og:description" content="default" /></head>' +
+  '<!doctype html><html><head><title>AskStage.TV</title><meta name="description" content="default" />' +
+  '<meta property="og:title" content="AskStage.TV" /><meta property="og:description" content="default" /></head>' +
   '<body><qnastage-root></qnastage-root></body></html>';
 
 const publicShow = {
@@ -118,9 +118,9 @@ test('publicReadPath maps only show and question pages, keeping the ID case', ()
 
 test('pageMeta: show pages are indexable only when public', () => {
   const m = pageMeta({ show: publicShow });
-  assert.equal(m.title, 'Friday Q&A · QnAStage.tv');
+  assert.equal(m.title, 'Friday Q&A · AskStage.TV');
   assert.equal(m.description, 'Live now. Ask me <anything>.');
-  assert.equal(m.url, 'https://qnastage.tv/show/k7f2xm');
+  assert.equal(m.url, 'https://askstage.tv/show/k7f2xm');
   assert.equal(m.indexable, true);
   assert.equal(
     pageMeta({ show: { ...publicShow, visibility: 'unlisted' } }).indexable,
@@ -138,7 +138,7 @@ test('pageMeta: show pages are indexable only when public', () => {
       visibility: 'public',
     },
   });
-  assert.equal(cancelled.title, 'Live AMA video show · QnAStage.tv');
+  assert.equal(cancelled.title, 'Live AMA video show · AskStage.TV');
   assert.match(
     cancelled.description,
     /^Cancelled\. Ask and upvote questions for “Live AMA video show”/,
@@ -154,17 +154,17 @@ test('pageMeta: show pages are indexable only when public', () => {
 
 test('pageMeta: question pages carry the question, never the asker, and JSON-LD for a clip', () => {
   const m = pageMeta({ show: publicShow, question });
-  assert.equal(m.title, 'Q7: How do you price a sponsorship? · QnAStage.tv');
+  assert.equal(m.title, 'Q7: How do you price a sponsorship? · AskStage.TV');
   assert.equal(
     m.description,
-    'How do you price a sponsorship? Asked on “Friday Q&A”, a live AMA on QnAStage.tv.',
+    'How do you price a sponsorship? Asked on “Friday Q&A”, a live AMA on AskStage.TV.',
   );
-  assert.equal(m.url, 'https://qnastage.tv' + question.path);
+  assert.equal(m.url, 'https://askstage.tv' + question.path);
   assert.equal(m.indexable, true);
   assert.match(m.noscript, /<h1>How do you price a sponsorship\?<\/h1>/);
   assert.match(
     m.noscript,
-    /href="https:\/\/qnastage.tv\/show\/k7f2xm">Friday Q&amp;A<\/a>\.<\/p>/,
+    /href="https:\/\/askstage.tv\/show\/k7f2xm">Friday Q&amp;A<\/a>\.<\/p>/,
   );
   const ld = JSON.parse(m.jsonLD);
   assert.equal(ld['@type'], 'VideoObject');
@@ -182,8 +182,8 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
     },
   });
   assert.equal(bare.jsonLD, undefined);
-  assert.equal(bare.title, '<script>x</script> · QnAStage.tv');
-  assert.doesNotMatch(bare.noscript, /<script>/);
+  assert.equal(bare.title, '<script>x</script> · AskStage.TV');
+  assert.ok(!bare.noscript.toLowerCase().includes('<script'));
   // A public page never credits a channel, even when the answer carries one.
   assert.doesNotMatch(
     pageMeta({ show: publicShow, question }).description,
@@ -218,7 +218,7 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
       show: { ...publicShow, title: 'x'.repeat(200) },
       question: { ...question, text: 'y'.repeat(400) },
     }).title.length,
-    70 + ' · QnAStage.tv'.length,
+    70 + ' · AskStage.TV'.length,
   );
 });
 
@@ -248,7 +248,7 @@ test('readPublic: a 404 is kept 30 s in this zone; nothing else is (batch review
   assert.deepEqual(
     [...kept.keys()],
     [
-      'https://qnastage.tv/__edge/public-page-miss/v0/qnastage/public_page/k7f2xm',
+      'https://askstage.tv/__edge/public-page-miss/v0/qnastage/public_page/k7f2xm',
     ],
   );
   // Another page reads; an answer, a 5xx and a failure are never kept.
@@ -337,13 +337,13 @@ test('rewriteHead sets title, description, og tags, canonical and the noscript b
   ).text();
   assert.match(
     html,
-    /<title>Q7: How do you price a sponsorship\? · QnAStage.tv<\/title>/,
+    /<title>Q7: How do you price a sponsorship\? · AskStage.TV<\/title>/,
   );
   assert.match(html, /<meta name="description" content="How do you price/);
   assert.match(html, /<meta property="og:title" content="Q7: How do you price/);
   assert.match(
     html,
-    /<link rel="canonical" href="https:\/\/qnastage.tv\/show\/k7f2xm\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship" \/>/,
+    /<link rel="canonical" href="https:\/\/askstage.tv\/show\/k7f2xm\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship" \/>/,
   );
   assert.match(html, /<script type="application\/ld\+json">/);
   assert.match(html, /<body><noscript><main><h1>/);
@@ -359,7 +359,7 @@ test('rewriteHead sets title, description, og tags, canonical and the noscript b
   assert.doesNotMatch(html, /rel="canonical"|<noscript>|ld\+json/);
   assert.match(
     html,
-    /<meta property="og:url" content="https:\/\/qnastage.tv\/show\/k7f2xm" \/>/,
+    /<meta property="og:url" content="https:\/\/askstage.tv\/show\/k7f2xm" \/>/,
   );
 });
 
@@ -396,7 +396,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   };
   const get = (path, method = 'GET') =>
     dispatcher.fetch(
-      new Request('https://qnastage.tv' + path, {
+      new Request('https://askstage.tv' + path, {
         method,
         headers: { Accept: 'text/html' },
       }),
@@ -409,7 +409,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   assert.equal(r.headers.get('Content-Length'), null);
   assert.match(
     await r.text(),
-    /<title>Friday Q&amp;A · QnAStage.tv<\/title>.*rel="canonical"/s,
+    /<title>Friday Q&amp;A · AskStage.TV<\/title>.*rel="canonical"/s,
   );
 
   r = await get('/show/k7f2xm/q/q_AbCdEf0123456789xY/stale-slug');
@@ -417,7 +417,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   assert.equal(r.headers.get('X-Robots-Tag'), null);
   assert.match(
     await r.text(),
-    /rel="canonical" href="https:\/\/qnastage.tv\/show\/k7f2xm\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship"/,
+    /rel="canonical" href="https:\/\/askstage.tv\/show\/k7f2xm\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship"/,
   );
 
   r = await get('/show/k7f2xm/q/q_bbbbbbbbbbbbbbbbbb');
@@ -429,7 +429,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
   assert.match(
     await r.text(),
-    /<title>Friday Q&amp;A · QnAStage.tv<\/title>.*name="robots" content="noindex"/s,
+    /<title>Friday Q&amp;A · AskStage.TV<\/title>.*name="robots" content="noindex"/s,
   );
 
   const before = reads;
@@ -456,7 +456,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
     return new Response(doc, { headers: { 'Content-Type': 'text/html' } });
   };
   r = await dispatcher.fetch(
-    new Request('https://qnastage.tv/show/k7f2xm', {
+    new Request('https://askstage.tv/show/k7f2xm', {
       headers: {
         Accept: 'text/html',
         'If-None-Match': '"app"',
@@ -502,9 +502,9 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
 });
 
 const askDoc =
-  '<!doctype html><html><head><title>QnAStage.tv</title><meta name="description" content="default" />' +
-  '<meta property="og:title" content="QnAStage.tv" /><meta property="og:description" content="default" />' +
-  '<meta property="og:image" content="https://qnastage.tv/assets/og.jpg" /></head>' +
+  '<!doctype html><html><head><title>AskStage.TV</title><meta name="description" content="default" />' +
+  '<meta property="og:title" content="AskStage.TV" /><meta property="og:description" content="default" />' +
+  '<meta property="og:image" content="https://askstage.tv/assets/og.jpg" /></head>' +
   '<body><qnastage-root></qnastage-root></body></html>';
 
 test('askHandle reads one handle segment, percent-decoded', () => {
@@ -525,37 +525,37 @@ test('askHandle reads one handle segment, percent-decoded', () => {
 
 test('askMeta names the handle only: title, description, canonical, social tags and JSON-LD', () => {
   const m = askMeta('alex');
-  assert.equal(m.title, 'Ask @alex — live Q&A on QnAStage.tv');
+  assert.equal(m.title, 'Ask @alex — live Q&A on AskStage.TV');
   assert.ok(Array.from(m.title).length <= 60);
-  assert.match(m.description, /^Ask @alex a question on QnAStage\.tv\./);
+  assert.match(m.description, /^Ask @alex a question on AskStage\.TV\./);
   assert.ok(Array.from(m.description).length <= 160);
   assert.doesNotMatch(m.description, /upvote/i);
-  assert.equal(m.url, 'https://qnastage.tv/ask/alex');
-  assert.equal(m.image, 'https://qnastage.tv/assets/og.jpg');
+  assert.equal(m.url, 'https://askstage.tv/ask/alex');
+  assert.equal(m.image, 'https://askstage.tv/assets/og.jpg');
   assert.equal(m.indexable, true);
   const [profile, crumbs] = JSON.parse(m.jsonLD);
   assert.deepEqual(profile, {
     '@context': 'https://schema.org',
     '@type': 'ProfilePage',
-    url: 'https://qnastage.tv/ask/alex',
+    url: 'https://askstage.tv/ask/alex',
     mainEntity: {
       '@type': 'Person',
       name: '@alex',
-      url: 'https://qnastage.tv/ask/alex',
+      url: 'https://askstage.tv/ask/alex',
     },
   });
   assert.equal(crumbs['@type'], 'BreadcrumbList');
   assert.deepEqual(
     crumbs.itemListElement.map((i) => [i.position, i.name, i.item]),
     [
-      [1, 'QnAStage.tv', 'https://qnastage.tv/'],
-      [2, 'Ask @alex', 'https://qnastage.tv/ask/alex'],
+      [1, 'AskStage.TV', 'https://askstage.tv/'],
+      [2, 'Ask @alex', 'https://askstage.tv/ask/alex'],
     ],
   );
   // A Unicode handle keeps its percent-encoded canonical URL; a long one is clipped.
   assert.equal(
     askMeta('café-studio').url,
-    'https://qnastage.tv/ask/caf%C3%A9-studio',
+    'https://askstage.tv/ask/caf%C3%A9-studio',
   );
   assert.ok(Array.from(askMeta('a'.repeat(200)).title).length <= 70);
 });
@@ -564,21 +564,21 @@ test('rewriteHead renders an Ask page: title, description, canonical, og, twitte
   const html = await (
     await rewriteHead(new Response(askDoc), askMeta('alex'), FakeRewriter)
   ).text();
-  assert.match(html, /<title>Ask @alex — live Q&amp;A on QnAStage.tv<\/title>/);
+  assert.match(html, /<title>Ask @alex — live Q&amp;A on AskStage.TV<\/title>/);
   assert.match(html, /<meta name="description" content="Ask @alex a question/);
   assert.match(html, /<meta property="og:title" content="Ask @alex — live/);
   assert.match(html, /<meta property="og:description" content="Ask @alex a/);
   assert.match(
     html,
-    /<meta property="og:image" content="https:\/\/qnastage.tv\/assets\/og.jpg"/,
+    /<meta property="og:image" content="https:\/\/askstage.tv\/assets\/og.jpg"/,
   );
   assert.match(
     html,
-    /<meta property="og:url" content="https:\/\/qnastage.tv\/ask\/alex" \/>/,
+    /<meta property="og:url" content="https:\/\/askstage.tv\/ask\/alex" \/>/,
   );
   assert.match(
     html,
-    /<link rel="canonical" href="https:\/\/qnastage.tv\/ask\/alex" \/>/,
+    /<link rel="canonical" href="https:\/\/askstage.tv\/ask\/alex" \/>/,
   );
   assert.match(html, /<meta name="twitter:title" content="Ask @alex — live/);
   assert.match(html, /<meta name="twitter:description" content="Ask @alex a/);
@@ -594,7 +594,7 @@ test('readAsk: a claimed handle is read once; 404 is missing and kept 30 s; any 
     return Response.json({ handle: 'alex', questions: [] });
   };
   const read = await readAsk('https://api.example/', '/ask/alex', ok, null);
-  assert.equal(read.meta.url, 'https://qnastage.tv/ask/alex');
+  assert.equal(read.meta.url, 'https://askstage.tv/ask/alex');
   assert.deepEqual(asked, [
     ['https://api.example/v0/qnastage/ask/alex', 'application/json'],
   ]);
@@ -607,7 +607,7 @@ test('readAsk: a claimed handle is read once; 404 is missing and kept 30 s; any 
     unicode,
     null,
   );
-  assert.equal(cafe.meta.url, 'https://qnastage.tv/ask/caf%C3%A9-studio');
+  assert.equal(cafe.meta.url, 'https://askstage.tv/ask/caf%C3%A9-studio');
 
   const kept = new Map();
   const cache = {
@@ -633,7 +633,7 @@ test('readAsk: a claimed handle is read once; 404 is missing and kept 30 s; any 
   assert.equal(reads, 1, 'the second load reads nothing');
   assert.deepEqual(
     [...kept.keys()],
-    ['https://qnastage.tv/__edge/public-page-miss/v0/qnastage/ask/nobody'],
+    ['https://askstage.tv/__edge/public-page-miss/v0/qnastage/ask/nobody'],
   );
 
   const bad = [
@@ -696,7 +696,7 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
         }),
     },
   };
-  const get = (path, method = 'GET', host = 'https://qnastage.tv') =>
+  const get = (path, method = 'GET', host = 'https://askstage.tv') =>
     dispatcher.fetch(
       new Request(host + path, { method, headers: { Accept: 'text/html' } }),
       env,
@@ -712,11 +712,11 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
     const html = await r.text();
     assert.match(
       html,
-      /<title>Ask @alex — live Q&amp;A on QnAStage.tv<\/title>/,
+      /<title>Ask @alex — live Q&amp;A on AskStage.TV<\/title>/,
     );
     assert.match(
       html,
-      /<link rel="canonical" href="https:\/\/qnastage.tv\/ask\/alex" \/>/,
+      /<link rel="canonical" href="https:\/\/askstage.tv\/ask\/alex" \/>/,
     );
     assert.match(html, /"@type":"ProfilePage"/);
     assert.match(html, /"@type":"BreadcrumbList"/);
@@ -754,7 +754,7 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
   assert.equal(r.status, 301);
   assert.equal(
     r.headers.get('Location'),
-    'https://qnastage.tv/ask/alex?question=q_AbCdEf0123456789xY',
+    'https://askstage.tv/ask/alex?question=q_AbCdEf0123456789xY',
   );
   assert.equal(r.headers.get('X-Robots-Tag'), null);
   assert.equal(r.headers.get('X-Frame-Options'), 'SAMEORIGIN');
@@ -762,7 +762,7 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
   assert.equal(r.status, 301);
   assert.equal(
     r.headers.get('Location'),
-    'https://qnastage.tv/ask/caf%C3%A9-studio',
+    'https://askstage.tv/ask/caf%C3%A9-studio',
   );
   r = await get('/ask/alex/', 'GET', 'https://qnastage-tv.account.workers.dev');
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
@@ -795,7 +795,7 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
     return new Response(askDoc, { headers: { 'Content-Type': 'text/html' } });
   };
   r = await dispatcher.fetch(
-    new Request('https://qnastage.tv/ask/alex', {
+    new Request('https://askstage.tv/ask/alex', {
       headers: { Accept: 'text/html', 'If-None-Match': '"app"' },
     }),
     env,

@@ -9,7 +9,7 @@ import "context"
 // (libs/extensions/qnastage/runtime/src/lib/planning/withdrawal-consent.ts);
 // any change to the text is a new version, and the app spec checks the two
 // values match.
-const WithdrawalConsentVersion = "qnastage-withdrawal-2026-11-21"
+const WithdrawalConsentVersion = "askstage-withdrawal-2026-12-07"
 
 // WithdrawalConsent is the payer's explicit answer to that line. Every new
 // checkout (pack, plan or single show) is refused without it.

@@ -61,7 +61,7 @@ export function refusal(
   });
 }
 
-/** A lost answer: no QnAStage body. */
+/** A lost answer: no AskStage body. */
 export const NO_ANSWER = new HttpErrorResponse({ status: 0, error: null });
 
 type Step<T> = () => Promise<T>;

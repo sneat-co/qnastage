@@ -88,7 +88,7 @@ export function channelErrorCode(err: unknown): string | undefined {
 const CHANNEL_ERROR_TEXT: Readonly<Record<string, string>> = {
   bad_request: 'YouTube does not know this channel. Check the link.',
   channel_already_verified:
-    'Another QnAStage account has already verified this channel. Ask its owner to add you, or use another channel.',
+    'Another AskStage account has already verified this channel. Ask its owner to add you, or use another channel.',
   channel_not_found: 'YouTube does not know this channel. Check the link.',
   code_not_in_description:
     'We could not find the code in your channel description yet. Save the description on YouTube, wait a minute and check again.',

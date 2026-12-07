@@ -51,7 +51,7 @@ afterEach(() => {
   localStorage.removeItem('qnastage.referrals.pending');
 });
 
-describe('QnAStage referral capture on application startup', () => {
+describe('AskStage referral capture on application startup', () => {
   it('preserves ordered public observations across another app visit and an auth return', () => {
     visit(landing.href + '?ref=' + first + '&src=podcast');
     visit(landing.href + '?ref=' + second + '&src=video');

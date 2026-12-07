@@ -1,6 +1,6 @@
-// QnAStage refusals, translated by their machine code (owner, 2026-11-15).
+// AskStage refusals, translated by their machine code (owner, 2026-11-15).
 //
-// Every refusal of the QnAStage routes has the body
+// Every refusal of the AskStage routes has the body
 // `{"error":{"code","message"}}` (backend/api4qnastage/errors.go; goldens
 // error_*.json). The page never shows the server's message: it shows its own
 // text for the code, and an unknown code, or no body at all (a lost answer),
@@ -78,7 +78,7 @@ const ERROR_TEXT: Record<QnastageErrorCode, string> = {
   body_too_large: 'This is too long to send.',
   method_not_allowed: 'Something went wrong on our side. Reload the page.',
   too_fast: 'One action a second. Wait a moment and try again.',
-  try_again: 'QnAStage is busy. Try again in a few seconds.',
+  try_again: 'AskStage is busy. Try again in a few seconds.',
   show_ended: 'This show has ended.',
   show_not_started: 'This show has not started yet.',
   submissions_closed: 'Questions are not open right now.',
@@ -91,7 +91,7 @@ const ERROR_TEXT: Record<QnastageErrorCode, string> = {
   invalid_state:
     'This is not possible right now. The show or the question has moved on.',
   limit_reached: 'You have reached the limit of shows.',
-  unavailable: 'QnAStage is not available right now. Try again later.',
+  unavailable: 'AskStage is not available right now. Try again later.',
   already_dated: 'This show already has a date.',
   no_calendar_entry:
     'This show has no date and time yet. It needs one before it can be published.',
@@ -127,7 +127,7 @@ const LIMIT_TEXT: Record<string, string> = {
   moves: 'The start time can’t be changed again.',
 };
 
-/** The machine code of an QnAStage refusal: `err.error.error.code`, if it is one we know. */
+/** The machine code of an AskStage refusal: `err.error.error.code`, if it is one we know. */
 export function errorCode(err: unknown): QnastageErrorCode | undefined {
   const code = (err as { error?: { error?: { code?: unknown } } })?.error?.error
     ?.code;
@@ -182,7 +182,7 @@ function demoRefusalTime(value: unknown): string | undefined {
 
 /**
  * Answers the page repeats by itself: `too_fast` and `try_again`. A 429 or
- * 503 without an QnAStage body (a proxy's answer) counts too; `unavailable`
+ * 503 without an AskStage body (a proxy's answer) counts too; `unavailable`
  * does not (the server is down, not busy).
  */
 export function isTryAgain(err: unknown): boolean {

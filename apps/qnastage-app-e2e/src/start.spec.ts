@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-// qnastage.tv/start ("Host your AMA") on a phone. The first test needs only
+// askstage.tv/start ("Host your AMA") on a phone. The first test needs only
 // the app. The second signs in in place and drafts a show, so it needs the
 // local Sneat stack on the emulators (sneat-apps docs/RUN-LOCAL.md: Firebase
 // auth + Firestore emulators for demo-sneat-app, sneat-go on

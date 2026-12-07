@@ -1,5 +1,5 @@
 // @vitest-environment node
-// #14 review: the app's theme follows qnastage.tv's site.css tokens, and the
+// #14 review: the app's theme follows askstage.tv's site.css tokens, and the
 // placeholder meets WCAG AA (4.5:1) on every surface it sits on.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,7 +27,7 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-describe('QnAStage theme tokens (site.css)', () => {
+describe('AskStage theme tokens (site.css)', () => {
   it('placeholder is site.css --phonesub and meets AA on bg, surface and panel', () => {
     expect(token('ion-placeholder-color')).toBe('var(--qnastage-sub)');
     const sub = token('qnastage-sub') as string;

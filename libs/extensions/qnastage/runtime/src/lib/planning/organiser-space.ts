@@ -162,7 +162,7 @@ export const QNASTAGE_DEVICE_STORE = new InjectionToken<TabStore>(
   { providedIn: 'root', factory: () => webStore('localStorage') },
 );
 
-/** The Space last used for QnAStage on this device. */
+/** The Space last used for AskStage on this device. */
 export const LAST_PLANNING_SPACE_KEY = 'qnastage.lastPlanningSpace';
 
 /** The Space to plan in without asking, or undefined when the user must choose. */

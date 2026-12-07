@@ -8,7 +8,7 @@ describe('#14 review: footer landmarks', () => {
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     const nav = el.querySelector('nav');
-    expect(nav?.getAttribute('aria-label')).toBe('QnAStage.tv');
+    expect(nav?.getAttribute('aria-label')).toBe('AskStage.TV');
     expect(nav?.querySelectorAll('a').length).toBeGreaterThanOrEqual(6);
     expect(el.querySelector('ul[aria-label]')).toBeNull();
   });

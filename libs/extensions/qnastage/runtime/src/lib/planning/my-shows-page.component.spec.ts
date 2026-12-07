@@ -185,7 +185,7 @@ describe('MyShowsPageComponent', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Plan 0');
     expect(rows[0].querySelector('h3.row-title')).toBeTruthy();
-    expect(rows[0].textContent).toContain('qnastage.tv/show/rc8zf2');
+    expect(rows[0].textContent).toContain('askstage.tv/show/rc8zf2');
     expect(rows[0].textContent).toContain('Planned');
     expect((el(fixture, 'tabs') as unknown as { value: string }).value).toBe(
       'planning',

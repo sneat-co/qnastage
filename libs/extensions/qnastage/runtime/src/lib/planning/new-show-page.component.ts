@@ -116,7 +116,7 @@ import { PlanLookup } from './planning-routes';
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title
-          ><a [routerLink]="appHome" class="brand">QnAStage.tv</a></ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.TV</a></ion-title
         >
       </ion-toolbar>
     </ion-header>

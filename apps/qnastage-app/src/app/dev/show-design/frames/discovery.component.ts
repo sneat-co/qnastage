@@ -74,7 +74,7 @@ import { FRAME_IMPORTS } from './frame-kit';
               ><ion-label class="ion-text-wrap"
                 ><h3>A link from the host</h3>
                 <p>
-                  qnastage.tv/show/&#123;code&#125; (since #115) opens the show
+                  askstage.tv/show/&#123;code&#125; (since #115) opens the show
                   page directly.
                 </p></ion-label
               ></ion-item

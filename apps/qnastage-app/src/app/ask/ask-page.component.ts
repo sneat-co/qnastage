@@ -45,7 +45,7 @@ interface Submission {
   readonly userId?: string;
 }
 
-const projectHandle = 'qnastage';
+const teamHandles = new Set(['askstage', 'qnastage']);
 
 @Component({
   selector: 'qnastage-ask-page',
@@ -54,10 +54,10 @@ const projectHandle = 'qnastage';
   template: `
     <main [class.team-page]="teamPage()">
       @if (teamPage()) {
-        <a class="home-link" href="/">QnAStage.tv home</a>
+        <a class="home-link" href="/">AskStage.TV home</a>
         <header class="ask-hero">
           <div>
-            <h1>Ask the <em>QnAStage team</em></h1>
+            <h1>Ask the <em>AskStage team</em></h1>
             <p>
               Ask about running your first show, working with a crew, or
               anything else about the product.
@@ -71,7 +71,7 @@ const projectHandle = 'qnastage';
           />
         </header>
       } @else {
-        <a routerLink="/app">QnAStage</a>
+        <a routerLink="/app">AskStage</a>
         <h1>Ask {{ handle() }}</h1>
       }
 
@@ -107,7 +107,7 @@ const projectHandle = 'qnastage';
               [disabled]="!!pending()"
               required
             />
-            I agree that QnAStage may publish this question if the Space
+            I agree that AskStage may publish this question if the Space
             approves it.
           </label>
           <button
@@ -293,7 +293,7 @@ const projectHandle = 'qnastage';
 })
 export class AskPageComponent implements OnInit, OnDestroy {
   readonly handle = input.required<string>();
-  protected readonly teamPage = computed(() => this.handle() === projectHandle);
+  protected readonly teamPage = computed(() => teamHandles.has(this.handle()));
   protected readonly path = computed(
     () => '/ask/' + encodeURIComponent(this.handle()),
   );

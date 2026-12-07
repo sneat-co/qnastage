@@ -24,7 +24,7 @@ import {
 } from '@sneat/extension-meetingus-ui/daily';
 
 /**
- * The part of a daily-js call object QnAStage itself uses, beyond what the
+ * The part of a daily-js call object AskStage itself uses, beyond what the
  * room's adapter does: renaming the local person in the room (captions, A8)
  * and the live-streaming events the Studio status line reads (A15).
  */
@@ -42,7 +42,7 @@ export type MediaHold = 'withdrawal' | 'leave' | 'offstage';
 
 /**
  * The page's current room call (one room per page). The room's own adapter
- * owns the call; this only lets QnAStage rename the person, read stream
+ * owns the call; this only lets AskStage rename the person, read stream
  * events, and reconnect the person with a fresh entry.
  */
 @Injectable({ providedIn: 'root' })
@@ -59,7 +59,7 @@ export class RoomCallHub {
   /**
    * When the current entry token arrived (epoch ms): the room's
    * MeetingEntryFlow stamps `issuedAt` when it receives the entry (the
-   * QnAStage and Meetingus entry answers carry no issue time), else the
+   * AskStage and Meetingus entry answers carry no issue time), else the
    * join's local time. A rejoin request counts only when later; both are
    * compared as given, so client clock skew can shift that by the skew.
    */
@@ -339,7 +339,7 @@ const loadDaily = (): Promise<DailyApi> =>
   import('@daily-co/daily-js').then((m) => m.default as unknown as DailyApi);
 
 /**
- * The room's Daily adapter for QnAStage pages: each mounted room gets its
+ * The room's Daily adapter for AskStage pages: each mounted room gets its
  * own, registered with the page's RoomCallHub while it lives. Errors go to
  * the app's ErrorLogger when one is provided (as provideDailyRoomAdapter).
  */

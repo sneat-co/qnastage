@@ -14,9 +14,9 @@ import (
 // The description stays fixed across renames and retries of the same show.
 const (
 	SingleShowChargeConsumer    = "qnastage-session"
-	SingleShowChargeDescription = "QnAStage.tv single show"
+	SingleShowChargeDescription = "AskStage.TV single show"
 	// DemoShowChargeDescription names the EUR 5 demo (L37); same consumer.
-	DemoShowChargeDescription = "QnAStage.tv demo show"
+	DemoShowChargeDescription = "AskStage.TV demo show"
 )
 
 // ShowAudienceTier reads the tier from verified channel data or an authorized

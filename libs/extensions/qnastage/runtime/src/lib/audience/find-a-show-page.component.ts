@@ -1,4 +1,4 @@
-// qnastage.tv/shows/: "Find a show" (U1, AP-2). The visitor types the show
+// askstage.tv/shows/: "Find a show" (U1, AP-2). The visitor types the show
 // code from the stream; discovery (Live now, Upcoming) comes later (P3).
 // Flow map:
 //   /show, /show/, /shows (convenience redirect) ──▶ this page
