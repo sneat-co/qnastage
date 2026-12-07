@@ -92,6 +92,7 @@ func (a *API) routes() *http.ServeMux {
 		get("ask_moderation", a.readAskModeration)
 		get("space_ask_page", a.readSpaceAskPage)
 		post("claim_ask_page", a.claimAskPage)
+		post("set_space_channels", a.setSpaceChannels)
 		post("submit_ask_question", a.submitAskQuestion)
 		post("update_ask_question", a.updateAskQuestion)
 	}

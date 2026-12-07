@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyShowsPageComponent } from './my-shows-page.component';
 import { DISCOUNT_LINKS_KEY } from './discount-links';
 import { QNASTAGE_STUDIO_DISCOUNTS_API } from './studio-discounts.component';
-import { QNASTAGE_DEVICE_STORE } from './organiser-space';
+import {
+  QNASTAGE_DEVICE_STORE,
+  QNASTAGE_SPACE_CREATOR,
+  type CreateSpaceBody,
+} from './organiser-space';
 import { QNASTAGE_TIME_ZONE } from './plan-dates';
 import { QNASTAGE_PLANNER } from './planner';
 import { QNASTAGE_PLANNING_API, type PlannedShow } from './planning-api';
@@ -32,6 +36,7 @@ let api: FakePlanningApi;
 let planner: ReturnType<typeof fakePlanner>;
 let device: ReturnType<typeof memoryStore>;
 let dialogs: FakeDialogs;
+let createdSpaces: CreateSpaceBody[];
 const studioDiscounts = {
   list: async () => ({
     voucher: { month: '2026-11', state: 'none' as const },
@@ -53,6 +58,18 @@ function setup(space?: string) {
       { provide: QNASTAGE_PLANNER, useValue: planner },
       { provide: QNASTAGE_DEVICE_STORE, useValue: device },
       { provide: QNASTAGE_PLANNING_DIALOGS, useValue: dialogs },
+      {
+        provide: QNASTAGE_SPACE_CREATOR,
+        useValue: {
+          createSpace: async (body: CreateSpaceBody) => {
+            createdSpaces.push(body);
+            const id = `space-new-${createdSpaces.length}`;
+            const cur = planner.spaces.value ?? [];
+            planner.spaces.next([...cur, { id, title: body.title }]);
+            return id;
+          },
+        },
+      },
       { provide: QNASTAGE_TIME_ZONE, useValue: 'Europe/London' },
       { provide: QNASTAGE_STUDIO_DISCOUNTS_API, useValue: studioDiscounts },
     ],
@@ -106,6 +123,7 @@ beforeEach(() => {
   planner = fakePlanner();
   device = memoryStore();
   dialogs = new FakeDialogs();
+  createdSpaces = [];
 });
 
 afterEach(() => TestBed.resetTestingModule());
@@ -584,15 +602,13 @@ describe('MyShowsPageComponent', () => {
     const text = await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q']);
     expect(text).toContain('Alpha');
-    find(fixture, 'ion-select').dispatchEvent(
-      new CustomEvent('ionChange', { detail: { value: 'spacealpha' } }),
-    );
+    el(fixture, 'scope-page-spacealpha').click();
+    await settle(fixture);
     expect(navigate).toHaveBeenCalledWith([], {
       queryParams: { space: 'spacealpha' },
+      queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-    fixture.componentRef.setInput('space', 'spacealpha');
-    await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q', 'spacealpha']);
   });
 
@@ -631,9 +647,8 @@ describe('MyShowsPageComponent', () => {
     const { fixture } = setup();
     await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q']);
-    find(fixture, 'ion-select').dispatchEvent(
-      new CustomEvent('ionChange', { detail: { value: 'spacealpha' } }),
-    );
+    el(fixture, 'scope-page-spacealpha').click();
+    await settle(fixture);
     expect(device.data['qnastage.lastPlanningSpace']).toBe('spacealpha');
   });
 
@@ -715,6 +730,157 @@ describe('MyShowsPageComponent', () => {
       expect(el(fixture, 'ask-page-url').textContent).toContain(
         'askstage.tv/ask/alex',
       );
+    });
+  });
+
+  describe('Multi-page Studio Dashboard, channels, and page creation', () => {
+    it('opens on the Aggregated Dashboard by default when 2+ pages exist and aggregates KPIs and shows', async () => {
+      planner = fakePlanner([
+        { id: 'space-yt', title: 'Alex YouTube' },
+        { id: 'space-tw', title: 'Alex Twitch' },
+      ]);
+      api.askPages.set('space-yt', {
+        handle: 'alex',
+        publishedAt: '2026-12-01T00:00:00Z',
+      });
+      api.askPages.set('space-tw', {
+        handle: 'alextwitch',
+        publishedAt: '2026-12-02T00:00:00Z',
+      });
+      api.pageChannels.set('space-yt', [
+        { platform: 'youtube', handle: '@AlexGotQuestions' },
+      ]);
+      api.pageChannels.set('space-tw', [
+        { platform: 'twitch', handle: 'alextwitch' },
+      ]);
+      api.shows = [
+        {
+          ...GOLDEN_SHOW,
+          id: 'sh_yt_live',
+          spaceID: 'space-yt',
+          state: 'live',
+          code: 'ytlv22',
+          title: 'YouTube Live AMA',
+        },
+        {
+          ...GOLDEN_SHOW,
+          id: 'sh_tw_plan',
+          spaceID: 'space-tw',
+          state: 'planning',
+          code: 'twpl33',
+          title: 'Twitch Speedrun Q&A',
+        },
+      ];
+
+      const { fixture } = setup();
+      const text = await settle(fixture);
+      expect(has(fixture, 'dashboard-overview')).toBe(true);
+      expect(has(fixture, 'pages-overview-card')).toBe(true);
+      expect(el(fixture, 'kpi-live').textContent?.trim()).toBe('1');
+      expect(el(fixture, 'kpi-upcoming').textContent?.trim()).toBe('1');
+      expect(el(fixture, 'kpi-pages').textContent?.trim()).toBe('2');
+      expect(el(fixture, 'kpi-channels').textContent?.trim()).toBe('2');
+      expect(text).toContain('askstage.tv/ask/alex');
+      expect(text).toContain('askstage.tv/ask/alextwitch');
+      expect(text).toContain('@AlexGotQuestions');
+      expect(text).toContain('alextwitch');
+      expect(text).toContain('YouTube Live AMA');
+
+      // Switch into the Twitch page workspace.
+      el(fixture, 'open-workspace-space-tw').click();
+      await settle(fixture);
+      expect(has(fixture, 'dashboard-overview')).toBe(false);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alextwitch',
+      );
+      expect(el(fixture, 'page-channels-list').textContent).toContain(
+        'alextwitch',
+      );
+    });
+
+    it('creates a new Ask page with a Twitch channel and handle, then switches to it', async () => {
+      const { fixture } = setup();
+      await settle(fixture);
+
+      el(fixture, 'new-page-btn').click();
+      await settle(fixture);
+      expect(has(fixture, 'create-page-card')).toBe(true);
+
+      typeInto(fixture, 'new-page-title', 'Alex Gaming');
+      typeInto(fixture, 'new-page-channel', 'https://twitch.tv/alexgaming');
+      await settle(fixture);
+      expect(el(fixture, 'new-page-channel-preview').textContent).toContain(
+        'Twitch · alexgaming',
+      );
+      expect(el(fixture, 'new-page-handle-preview').textContent).toContain(
+        'askstage.tv/ask/alexgaming',
+      );
+
+      find(fixture, '[data-test="new-page-submit"]').click();
+      await settle(fixture);
+
+      expect(createdSpaces).toHaveLength(1);
+      expect(createdSpaces[0].title).toBe('Alex Gaming');
+      expect(api.channelUpdates).toHaveLength(1);
+      expect(api.channelUpdates[0].channels[0]).toMatchObject({
+        platform: 'twitch',
+        handle: 'alexgaming',
+      });
+      expect(api.askPageClaims).toEqual([
+        { spaceID: 'space-new-1', handle: 'alexgaming' },
+      ]);
+      expect(has(fixture, 'create-page-card')).toBe(false);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alexgaming',
+      );
+    });
+
+    it('lets an owner add and persist channels on an existing Ask page', async () => {
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex',
+        publishedAt: '2026-12-01T00:00:00Z',
+      });
+      const { fixture } = setup();
+      await settle(fixture);
+
+      el(fixture, 'edit-channels-btn').click();
+      await settle(fixture);
+      expect(has(fixture, 'channel-editor')).toBe(true);
+
+      typeInto(fixture, 'channel-editor-input', 'https://twitch.tv/alexlive');
+      await settle(fixture);
+      el(fixture, 'channel-editor-save').click();
+      await settle(fixture);
+
+      expect(api.channelUpdates).toHaveLength(1);
+      expect(api.channelUpdates[0].spaceID).toBe('spacezulu7q');
+      expect(api.channelUpdates[0].channels[0]).toMatchObject({
+        platform: 'twitch',
+        handle: 'alexlive',
+      });
+      expect(has(fixture, 'channel-editor')).toBe(false);
+      expect(el(fixture, 'page-channels-list').textContent).toContain(
+        'alexlive',
+      );
+    });
+
+    it('opens a show by code from the Shows card footer', async () => {
+      const { fixture } = setup();
+      const router = TestBed.inject(Router);
+      const navByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      await settle(fixture);
+
+      expect(has(fixture, 'open-by-code-form')).toBe(false);
+      el(fixture, 'toggle-open-by-code').click();
+      await settle(fixture);
+      expect(has(fixture, 'open-by-code-form')).toBe(true);
+
+      typeInto(fixture, 'show-code', 'k7f2xm');
+      await settle(fixture);
+      el(fixture, 'open-show').click();
+      await settle(fixture);
+
+      expect(navByUrl).toHaveBeenCalledWith('/studio/show/k7f2xm');
     });
   });
 });

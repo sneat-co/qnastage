@@ -18,11 +18,13 @@ import {
   type AskPageInfo,
   type CreateShowBody,
   type EditShowBody,
+  type PageChannel,
   type PlannedShow,
   type PlanningApi,
   type ShowDateBody,
   type ShowRefBody,
   type ShowVisibilityBody,
+  type SpaceAskPageState,
 } from '@sneat/extension-qnastage';
 import { BehaviorSubject, of } from 'rxjs';
 
@@ -54,17 +56,35 @@ export class DemoPlanningApi implements PlanningApi {
   private readonly moves = new Map<string, number>();
   readonly shows: PlannedShow[] = [
     {
+      id: 'sh_demo0000000000000000',
+      spaceID: 'demo-studio',
+      state: 'live',
+      code: 'live7q',
+      title: 'Live Q&A: Building AskStage in public',
+      description:
+        'Drop your questions about live Q&A workflows, OBS setups, and creator monetization.',
+      level: { kind: 'text' },
+      channel: { platform: 'youtube', handle: '@AlexGotQuestions' },
+      createdBy: 'demo-planner',
+      createdAt: '2026-12-07T18:00:00Z',
+      liveAt: new Date(Date.now() - 18 * 60_000).toISOString(),
+      start: new Date(Date.now() - 18 * 60_000).toISOString(),
+      durationMinutes: 60,
+    },
+    {
       id: 'sh_demo0000000000000001',
       spaceID: 'demo-studio',
-      state: 'planning',
+      state: 'scheduled',
       code: 'rc8zf4',
-      title: 'AMA: home studios',
+      title: 'AMA: Home studios & lighting setups',
       description:
         'We talk about home studios: rooms, microphones and light.\nBring your questions.',
       level: { kind: 'text' },
+      channel: { platform: 'youtube', handle: '@AlexGotQuestions' },
       createdBy: 'demo-planner',
       createdAt: '2026-11-15T10:00:00Z',
-      start: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      publishedAt: '2026-12-06T12:00:00Z',
+      start: new Date(Date.now() + 2 * 86_400_000).toISOString(),
       durationMinutes: 60,
     },
     {
@@ -72,11 +92,77 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-studio',
       state: 'planning',
       code: 'k7f2xm',
-      title: 'Mixing vocals, live',
+      title: 'Mixing vocals & podcast audio live',
       description: '',
       level: { kind: 'text' },
+      channel: { platform: 'youtube', handle: '@AlexGotQuestions' },
       createdBy: 'demo-planner',
       createdAt: '2026-11-14T10:00:00Z',
+    },
+    {
+      id: 'sh_demo0000000000000003',
+      spaceID: 'demo-gaming',
+      state: 'scheduled',
+      code: 'tw9p4r',
+      title: 'Friday Night Speedrun & Viewer Q&A',
+      description: 'Ask anything while we chase a new PB on Twitch.',
+      level: { kind: 'text' },
+      channel: { platform: 'twitch', handle: 'alexgaming' },
+      createdBy: 'demo-planner',
+      createdAt: '2026-12-05T15:00:00Z',
+      publishedAt: '2026-12-06T18:00:00Z',
+      start: new Date(Date.now() + 4 * 86_400_000).toISOString(),
+      durationMinutes: 90,
+    },
+    {
+      id: 'sh_demo0000000000000004',
+      spaceID: 'demo-gaming',
+      state: 'planning',
+      code: 'gm4n8v',
+      title: 'Co-op boss rush community AMA',
+      description: 'Picking loadouts and answering viewer questions.',
+      level: { kind: 'text' },
+      channel: { platform: 'twitch', handle: 'alexgaming' },
+      createdBy: 'demo-planner',
+      createdAt: '2026-12-04T12:00:00Z',
+    },
+    {
+      id: 'sh_demo0000000000000005',
+      spaceID: 'demo-club',
+      state: 'planning',
+      code: 'pc6w2d',
+      title: 'Episode 42 Listener Mailbag',
+      description: 'Recording our monthly listener Q&A episode.',
+      level: { kind: 'text' },
+      channel: { platform: 'podcast', handle: 'Behind the Mic' },
+      createdBy: 'demo-planner',
+      createdAt: '2026-12-03T09:00:00Z',
+    },
+    {
+      id: 'sh_demo0000000000000006',
+      spaceID: 'demo-studio',
+      state: 'ended',
+      code: 'dn3k9b',
+      title: 'Camera lenses under €500 — Viewer Q&A',
+      description: 'Completed live session.',
+      level: { kind: 'text' },
+      channel: { platform: 'youtube', handle: '@AlexGotQuestions' },
+      createdBy: 'demo-planner',
+      createdAt: '2026-11-01T10:00:00Z',
+      endedAt: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+    },
+    {
+      id: 'sh_demo0000000000000007',
+      spaceID: 'demo-club',
+      state: 'ended',
+      code: 'ep41m8',
+      title: 'Episode 41 Listener Mailbag',
+      description: 'Completed podcast Q&A.',
+      level: { kind: 'text' },
+      channel: { platform: 'podcast', handle: 'Behind the Mic' },
+      createdBy: 'demo-planner',
+      createdAt: '2026-10-20T10:00:00Z',
+      endedAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
     },
   ];
 
@@ -232,10 +318,78 @@ export class DemoPlanningApi implements PlanningApi {
     return show;
   }
 
-  private readonly askPages = new Map<string, AskPageInfo>();
+  private readonly askPages = new Map<string, AskPageInfo>([
+    [
+      'demo-studio',
+      { handle: 'alex', publishedAt: '2026-11-15T10:00:00Z' },
+    ],
+    [
+      'demo-gaming',
+      { handle: 'alexgaming', publishedAt: '2026-11-20T10:00:00Z' },
+    ],
+    [
+      'demo-club',
+      { handle: 'behindthemic', publishedAt: '2026-11-22T10:00:00Z' },
+    ],
+  ]);
+
+  private readonly pageChannels = new Map<string, readonly PageChannel[]>([
+    [
+      'demo-studio',
+      [
+        {
+          platform: 'youtube',
+          handle: '@AlexGotQuestions',
+          url: 'https://www.youtube.com/@AlexGotQuestions',
+        },
+      ],
+    ],
+    [
+      'demo-gaming',
+      [
+        {
+          platform: 'twitch',
+          handle: 'alexgaming',
+          url: 'https://www.twitch.tv/alexgaming',
+        },
+        {
+          platform: 'youtube',
+          handle: '@AlexPlays',
+          url: 'https://www.youtube.com/@AlexPlays',
+        },
+      ],
+    ],
+    [
+      'demo-club',
+      [
+        { platform: 'podcast', handle: 'Behind the Mic' },
+        {
+          platform: 'x',
+          handle: '@behindthemic',
+          url: 'https://x.com/behindthemic',
+        },
+      ],
+    ],
+  ]);
 
   async getAskPage(spaceID: string): Promise<AskPageInfo | null> {
     return this.askPages.get(spaceID) ?? null;
+  }
+
+  async getSpaceAskPageState(spaceID: string): Promise<SpaceAskPageState> {
+    return {
+      askPage: this.askPages.get(spaceID) ?? null,
+      channels: this.pageChannels.get(spaceID) ?? [],
+    };
+  }
+
+  async setSpaceChannels(
+    spaceID: string,
+    channels: readonly PageChannel[],
+  ): Promise<readonly PageChannel[]> {
+    const next = [...channels];
+    this.pageChannels.set(spaceID, next);
+    return next;
   }
 
   async claimAskPage(spaceID: string, rawHandle: string): Promise<AskPageInfo> {
@@ -261,8 +415,9 @@ export class DemoPlanningApi implements PlanningApi {
 export function provideDemoPlanning(mode = ''): Provider[] {
   const api = new DemoPlanningApi();
   const many = [
-    { id: 'demo-studio', title: 'Demo studio' },
-    { id: 'demo-club', title: 'Demo podcast club' },
+    { id: 'demo-studio', title: 'Alex Got Questions' },
+    { id: 'demo-gaming', title: 'Alex Live Gaming' },
+    { id: 'demo-club', title: 'Behind the Mic Podcast' },
   ];
   const spaces = new BehaviorSubject<readonly PlanningSpace[] | undefined>(
     mode === 'none' || mode === 'member' ? [] : many,
@@ -271,7 +426,12 @@ export function provideDemoPlanning(mode = ''): Provider[] {
   const creator: SpaceCreator = {
     createSpace: async (body) => {
       const id = `demo-${body.requestID}`;
-      setTimeout(() => spaces.next([{ id, title: body.title }]), 300);
+      setTimeout(() => {
+        const current = spaces.value ?? [];
+        if (!current.some((s) => s.id === id)) {
+          spaces.next([...current, { id, title: body.title }]);
+        }
+      }, 150);
       return id;
     },
   };

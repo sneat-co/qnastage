@@ -404,10 +404,11 @@ func TestSpaceAskPageClaimAndRename(t *testing.T) {
 	_, err = e.f.ClaimAskPage(ctx, teamMgr, teamAskHandle, "alex")
 	require.ErrorIs(t, err, ErrAskHandleTaken)
 
-	// Initial read before claiming returns nil.
+	// Initial read before claiming returns nil AskPage and empty Channels.
 	initial, err := e.f.ReadSpaceAskPage(ctx, managerA, spaceA)
 	require.NoError(t, err)
-	require.Nil(t, initial)
+	require.Nil(t, initial.AskPage)
+	require.Empty(t, initial.Channels)
 
 	// Reserved handles cannot be claimed by creator spaces.
 	for _, reserved := range []string{"askstage", "qnastage"} {
@@ -426,7 +427,7 @@ func TestSpaceAskPageClaimAndRename(t *testing.T) {
 	// Re-reading returns the claimed AskPage; reclaiming same handle is idempotent.
 	readBack, err := e.f.ReadSpaceAskPage(ctx, managerA, spaceA)
 	require.NoError(t, err)
-	require.Equal(t, claimed, readBack)
+	require.Equal(t, claimed, readBack.AskPage)
 	same, err := e.f.ClaimAskPage(ctx, managerA, spaceA, "alex-studio")
 	require.NoError(t, err)
 	require.Equal(t, "alex-studio", same.Handle)
@@ -464,4 +465,70 @@ func TestSpaceAskPageClaimAndRename(t *testing.T) {
 	pub, err := e.f.ReadAskPage(ctx, "alex", "")
 	require.NoError(t, err)
 	require.Equal(t, "alex", pub.Handle)
+}
+
+func TestSpacePageChannels(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+
+	// Auth and validation guards.
+	_, err := e.f.SetSpaceChannels(ctx, Caller{}, "sp_valid1", nil)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	_, err = e.f.SetSpaceChannels(ctx, Caller{UserID: "u1", FullSignIn: true}, "bad space", nil)
+	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = e.f.SetSpaceChannels(ctx, Caller{UserID: "u1", FullSignIn: true}, "sp_valid1", make([]dbo4qnastage.PageChannel, dbo4qnastage.MaxSpaceChannels+1))
+	require.ErrorIs(t, err, ErrBadRequest)
+	for _, bad := range []dbo4qnastage.PageChannel{
+		{Platform: "unknown", Handle: "@alex"},
+		{Platform: "youtube", Handle: "   "},
+		{Platform: "youtube", Handle: strings.Repeat("a", maxPageChannelHandleBytes+1)},
+		{Platform: "youtube", Handle: "@alex", URL: "ftp://example.com"},
+		{Platform: "youtube", Handle: "@alex", URL: "https://example.com/" + strings.Repeat("a", maxPageChannelURLBytes)},
+	} {
+		_, err = e.f.SetSpaceChannels(ctx, Caller{UserID: "u1", FullSignIn: true}, "sp_valid1", []dbo4qnastage.PageChannel{bad})
+		require.ErrorIs(t, err, ErrBadRequest)
+	}
+
+	const spaceA = coretypes.SpaceID("sp_chan_a")
+	const spaceB = coretypes.SpaceID("sp_chan_b")
+	managerA := seedAskSpace(t, e, spaceA, "owner-a")
+	managerB := seedAskSpace(t, e, spaceB, "owner-b")
+
+	// Non-manager refused.
+	_, err = e.f.SetSpaceChannels(ctx, managerB, spaceA, []dbo4qnastage.PageChannel{{Platform: "twitch", Handle: "alexlive"}})
+	require.ErrorIs(t, err, ErrAskPageNotFound)
+
+	// Insert path (!exists) when SpaceDbo is absent, with normalization and deduplication.
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Delete(ctx, dal4qnastage.NewSpaceRecordKey(spaceA))
+	}))
+	saved, err := e.f.SetSpaceChannels(ctx, managerA, spaceA, []dbo4qnastage.PageChannel{
+		{Platform: " YouTube ", Handle: " @AlexGotQuestions ", URL: " https://www.youtube.com/@AlexGotQuestions "},
+		{Platform: "youtube", Handle: "@alexgotquestions"},
+		{Platform: "TWITCH", Handle: "alexlive", URL: "https://www.twitch.tv/alexlive"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []dbo4qnastage.PageChannel{
+		{Platform: "youtube", Handle: "@AlexGotQuestions", URL: "https://www.youtube.com/@AlexGotQuestions"},
+		{Platform: "twitch", Handle: "alexlive", URL: "https://www.twitch.tv/alexlive"},
+	}, saved)
+
+	// Read back through ReadSpaceAskPage.
+	state, err := e.f.ReadSpaceAskPage(ctx, managerA, spaceA)
+	require.NoError(t, err)
+	require.Equal(t, saved, state.Channels)
+
+	// Update existing SpaceDbo (exists == true) including clearing all channels.
+	updated, err := e.f.SetSpaceChannels(ctx, managerA, spaceA, []dbo4qnastage.PageChannel{})
+	require.NoError(t, err)
+	require.Empty(t, updated)
+	state, err = e.f.ReadSpaceAskPage(ctx, managerA, spaceA)
+	require.NoError(t, err)
+	require.Empty(t, state.Channels)
+
+	// Storage fault propagation.
+	for _, op := range []int{1, 2} {
+		_, err = e.facade(&faultyDB{inner: e.db, failAt: op}).SetSpaceChannels(ctx, managerA, spaceA, []dbo4qnastage.PageChannel{{Platform: "twitch", Handle: "alexlive"}})
+		require.ErrorIs(t, err, errFault)
+	}
 }

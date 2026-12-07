@@ -128,11 +128,17 @@ func spaceAskScenario(t *testing.T) []recorded {
 	require.NotNil(t, got.AskPage)
 	require.Equal(t, "alex", got.AskPage.Handle)
 
+	setChannels := e.must(http.MethodPost, "set_space_channels", uidOwner, `{"spaceID":"`+string(spaceID)+`","channels":[{"platform":"youtube","handle":"@AlexGotQuestions","url":"https://www.youtube.com/@AlexGotQuestions"},{"platform":"twitch","handle":"alexlive","url":"https://www.twitch.tv/alexlive"}]}`)
+	var chGot SpaceChannelsAnswer
+	require.NoError(t, json.Unmarshal(setChannels.Body.Bytes(), &chGot))
+	require.Len(t, chGot.Channels, 2)
+
 	readBack := e.must(http.MethodGet, "space_ask_page?spaceID="+string(spaceID), uidOwner, "")
 	w := e.do(http.MethodPost, "claim_ask_page", uidOwner, `{"spaceID":"`+string(spaceID)+`","handle":"askstage"}`)
 	require.Equal(t, http.StatusConflict, w.Code)
 	return []recorded{
 		{"space_ask_page", readBack},
 		{"claim_ask_page", claimed},
+		{"set_space_channels", setChannels},
 	}
 }

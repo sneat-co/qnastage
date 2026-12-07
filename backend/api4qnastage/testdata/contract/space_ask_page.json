@@ -9,6 +9,18 @@
     "askPage": {
       "handle": "alex",
       "publishedAt": "2026-11-20T18:00:02.2Z"
-    }
+    },
+    "channels": [
+      {
+        "platform": "youtube",
+        "handle": "@AlexGotQuestions",
+        "url": "https://www.youtube.com/@AlexGotQuestions"
+      },
+      {
+        "platform": "twitch",
+        "handle": "alexlive",
+        "url": "https://www.twitch.tv/alexlive"
+      }
+    ]
   }
 }

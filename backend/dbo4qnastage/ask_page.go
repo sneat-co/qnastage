@@ -2,6 +2,14 @@ package dbo4qnastage
 
 import "time"
 
+// PageChannel associates an AskStage page (Space) with a creator's channel
+// on YouTube, Twitch, Kick, TikTok, X, Instagram, Podcast, or another platform.
+type PageChannel struct {
+	Platform string `json:"platform" firestore:"platform"`
+	Handle   string `json:"handle" firestore:"handle"`
+	URL      string `json:"url,omitempty" firestore:"url,omitempty"`
+}
+
 // AskPage is a reserved, Space-owned handle.
 type AskPage struct {
 	Handle      string    `json:"handle" firestore:"handle"`

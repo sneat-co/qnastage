@@ -1,0 +1,22 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "channels": [
+      {
+        "platform": "youtube",
+        "handle": "@AlexGotQuestions",
+        "url": "https://www.youtube.com/@AlexGotQuestions"
+      },
+      {
+        "platform": "twitch",
+        "handle": "alexlive",
+        "url": "https://www.twitch.tv/alexlive"
+      }
+    ]
+  }
+}

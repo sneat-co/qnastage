@@ -2,6 +2,9 @@ package facade4qnastage
 
 import (
 	"context"
+	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -16,16 +19,77 @@ import (
 )
 
 const (
-	teamAskHandle          = "qnastage"
-	canonicalTeamAskHandle = "askstage"
-	minAskHandleBytes      = 2
-	maxAskHandleBytes      = 60
+	teamAskHandle             = "qnastage"
+	canonicalTeamAskHandle    = "askstage"
+	minAskHandleBytes         = 2
+	maxAskHandleBytes         = 60
+	maxPageChannelHandleBytes = 80
+	maxPageChannelURLBytes    = 256
 )
+
+var allowedPageChannelPlatforms = []string{
+	"youtube", "twitch", "kick", "tiktok", "x", "instagram", "podcast", "other",
+}
+
+// SpaceAskPageState is a Space's Ask page handle together with its associated channels.
+type SpaceAskPageState struct {
+	AskPage  *dbo4qnastage.AskPage     `json:"askPage"`
+	Channels []dbo4qnastage.PageChannel `json:"channels"`
+}
 
 // ClaimAskPageRequest claims or renames a Space's public Ask page handle.
 type ClaimAskPageRequest struct {
 	SpaceID coretypes.SpaceID `json:"spaceID"`
 	Handle  string            `json:"handle"`
+}
+
+// SetSpaceChannelsRequest replaces the creator channels associated with a Space's Ask page.
+type SetSpaceChannelsRequest struct {
+	SpaceID  coretypes.SpaceID         `json:"spaceID"`
+	Channels []dbo4qnastage.PageChannel `json:"channels"`
+}
+
+func nonNilPageChannels(channels []dbo4qnastage.PageChannel) []dbo4qnastage.PageChannel {
+	if len(channels) == 0 {
+		return []dbo4qnastage.PageChannel{}
+	}
+	return slices.Clone(channels)
+}
+
+func normalizePageChannels(channels []dbo4qnastage.PageChannel) ([]dbo4qnastage.PageChannel, error) {
+	if len(channels) > dbo4qnastage.MaxSpaceChannels {
+		return nil, ErrBadRequest
+	}
+	cleaned := make([]dbo4qnastage.PageChannel, 0, len(channels))
+	seen := make(map[string]struct{}, len(channels))
+	for _, ch := range channels {
+		platform := strings.ToLower(strings.TrimSpace(ch.Platform))
+		if !slices.Contains(allowedPageChannelPlatforms, platform) {
+			return nil, ErrBadRequest
+		}
+		handle := strings.TrimSpace(ch.Handle)
+		if handle == "" || len(handle) > maxPageChannelHandleBytes {
+			return nil, ErrBadRequest
+		}
+		rawURL := strings.TrimSpace(ch.URL)
+		if rawURL != "" {
+			parsed, err := url.Parse(rawURL)
+			if err != nil || len(rawURL) > maxPageChannelURLBytes || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+				return nil, ErrBadRequest
+			}
+		}
+		key := platform + "\x00" + strings.ToLower(handle)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		cleaned = append(cleaned, dbo4qnastage.PageChannel{
+			Platform: platform,
+			Handle:   handle,
+			URL:      rawURL,
+		})
+	}
+	return cleaned, nil
 }
 
 func isTeamAskHandle(handle string) bool {
@@ -43,15 +107,15 @@ func mapAskClaimError(err error) error {
 	return err
 }
 
-// ReadSpaceAskPage returns the Space's currently claimed Ask page, if any.
-func (f *Facade) ReadSpaceAskPage(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) (*dbo4qnastage.AskPage, error) {
+// ReadSpaceAskPage returns the Space's currently claimed Ask page and channels.
+func (f *Facade) ReadSpaceAskPage(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) (SpaceAskPageState, error) {
 	if !caller.FullSignIn || caller.UserID == "" {
-		return nil, ErrUnauthenticated
+		return SpaceAskPageState{}, ErrUnauthenticated
 	}
 	if err := checkSpaceID(spaceID); err != nil {
-		return nil, err
+		return SpaceAskPageState{}, err
 	}
-	var askPage *dbo4qnastage.AskPage
+	state := SpaceAskPageState{Channels: []dbo4qnastage.PageChannel{}}
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		if err := askPageManager(ctx, tx, spaceID, caller.UserID); err != nil {
 			return err
@@ -60,10 +124,43 @@ func (f *Facade) ReadSpaceAskPage(ctx context.Context, caller Caller, spaceID co
 		if err != nil {
 			return err
 		}
-		askPage = space.AskPage
+		state.AskPage = space.AskPage
+		state.Channels = nonNilPageChannels(space.PageChannels)
 		return nil
 	})
-	return askPage, err
+	return state, err
+}
+
+// SetSpaceChannels replaces the channels associated with a Space's AskStage page.
+func (f *Facade) SetSpaceChannels(ctx context.Context, caller Caller, spaceID coretypes.SpaceID, channels []dbo4qnastage.PageChannel) ([]dbo4qnastage.PageChannel, error) {
+	if !caller.FullSignIn || caller.UserID == "" {
+		return nil, ErrUnauthenticated
+	}
+	if err := checkSpaceID(spaceID); err != nil {
+		return nil, err
+	}
+	cleaned, err := normalizePageChannels(channels)
+	if err != nil {
+		return nil, err
+	}
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := askPageManager(ctx, tx, spaceID, caller.UserID); err != nil {
+			return err
+		}
+		space, rec, exists, err := readSpaceRecord(ctx, tx, spaceID)
+		if err != nil {
+			return err
+		}
+		space.PageChannels = cleaned
+		if !exists {
+			return tx.Insert(ctx, rec)
+		}
+		return write(ctx, tx, rec.Key(), set(cleaned, dbo4qnastage.FieldPageChannels))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return cleaned, nil
 }
 
 // ClaimAskPage reserves or renames a Space's permanent Ask page handle.
