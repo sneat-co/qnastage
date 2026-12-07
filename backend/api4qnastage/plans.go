@@ -99,8 +99,9 @@ type ShowsAnswer struct {
 
 // ChannelBody is create_show's channel.
 type ChannelBody struct {
-	Platform string `json:"platform"`
-	Handle   string `json:"handle"`
+	Platform  string `json:"platform"`
+	ChannelID string `json:"channelID,omitempty"`
+	Handle    string `json:"handle"`
 }
 
 // SettingsBody is create_show's settings. Counters, the audience choice, is
@@ -179,7 +180,7 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4qnast
 			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
 		}
 		if b.Channel != nil {
-			req.Channel = &dbo4qnastage.ShowChannel{Platform: b.Channel.Platform, Handle: b.Channel.Handle}
+			req.Channel = &dbo4qnastage.ShowChannel{Platform: b.Channel.Platform, ChannelID: b.Channel.ChannelID, Handle: b.Channel.Handle}
 		}
 		show, created, err := f.CreateShow(r.Context(), c, req)
 		status := http.StatusOK

@@ -68,7 +68,7 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 	e.clock.tick()
 	req := createReq(testRequestID)
 	req.Description = "We talk about home studios."
-	req.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "@example-channel"}
+	req.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", ChannelID: "UCexample123", Handle: "@example-channel"}
 	p, created, err := e.f.CreateShow(context.Background(), organiser, req)
 	if err != nil || !created {
 		t.Fatalf("CreateShow: %v, %v", err, created)
@@ -196,6 +196,9 @@ func TestCreateShow_Refusals(t *testing.T) {
 		{"no channel platform", organiser, with(func(r *CreateShowRequest) { r.Channel = &dbo4qnastage.ShowChannel{Handle: "@a"} }), ErrBadRequest},
 		{"channel handle too long", organiser, with(func(r *CreateShowRequest) {
 			r.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", Handle: long(101)}
+		}), ErrBadRequest},
+		{"channel ID too long", organiser, with(func(r *CreateShowRequest) {
+			r.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", ChannelID: long(101), Handle: "@a"}
 		}), ErrBadRequest},
 		{"visibility", organiser, with(func(r *CreateShowRequest) { r.Visibility = "private" }), ErrBadRequest},
 		{"tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = new(5) }), ErrBadRequest},

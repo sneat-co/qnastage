@@ -67,6 +67,10 @@ function refusal(code: string, status = 409): HttpErrorResponse {
   return new HttpErrorResponse({ status, error: { error: code } });
 }
 
+function qnastageRefusal(code: string, status = 409): HttpErrorResponse {
+  return new HttpErrorResponse({ status, error: { error: { code } } });
+}
+
 describe('StartPageComponent (/start)', () => {
   let signedIn: BehaviorSubject<boolean | undefined>;
   let channels: {
@@ -79,6 +83,7 @@ describe('StartPageComponent (/start)', () => {
   };
   let ensure: ReturnType<typeof vi.fn>;
   let createShow: ReturnType<typeof vi.fn>;
+  let claimAskPage: ReturnType<typeof vi.fn>;
   let device: Record<string, string>;
   let tab: Record<string, string>;
   /** The account auth restores: set before the status, as Sneat's auth does. */
@@ -122,6 +127,10 @@ describe('StartPageComponent (/start)', () => {
     };
     ensure = vi.fn(async () => SPACE);
     createShow = vi.fn(async () => SHOW);
+    claimAskPage = vi.fn(async (_spaceID: string, handle: string) => ({
+      handle,
+      publishedAt: '2026-12-07T17:00:00Z',
+    }));
     device = {};
     tab = {};
     TestBed.configureTestingModule({
@@ -155,7 +164,10 @@ describe('StartPageComponent (/start)', () => {
           },
         },
         { provide: OrganiserSpace, useValue: { ensure } },
-        { provide: QNASTAGE_PLANNING_API, useValue: { createShow } },
+        {
+          provide: QNASTAGE_PLANNING_API,
+          useValue: { createShow, claimAskPage },
+        },
         { provide: QNASTAGE_START_CHANNEL_API, useValue: channels },
         { provide: SneatAuthStateService, useValue: { authUser } },
         {
@@ -826,5 +838,63 @@ describe('StartPageComponent (/start)', () => {
     ]);
     await new Promise((r) => setTimeout(r));
     expect(url()).toBe('/studio/show/zzzzzz');
+  });
+
+  it('auto-suggests and lets the user customize their Ask page handle across sign-in', async () => {
+    const h = await open('/start');
+    page(h).setRaw('@AlexGotQuestions');
+    h.detectChanges();
+    expect(text(h, 'ask-handle-preview')).toContain(
+      'askstage.tv/ask/alexgotquestions',
+    );
+    page(h).setAskHandle('alex');
+    h.detectChanges();
+    expect(text(h, 'ask-handle-preview')).toContain('askstage.tv/ask/alex');
+    expect(page(h).$resumeUrl()).toContain('handle=alex');
+
+    signedIn.next(true);
+    await page(h).continue();
+    await settle(h);
+    expect(claimAskPage).toHaveBeenCalledWith(SPACE.id, 'alex');
+    expect(has(h, 'verify')).toBe(true);
+  });
+
+  it('keeps the drafted show when the chosen Ask handle is unavailable and allows Continue anyway', async () => {
+    signedIn.next(true);
+    claimAskPage.mockRejectedValueOnce(qnastageRefusal('ask_handle_unavailable'));
+    const h = await open('/start');
+    page(h).setRaw('@AlexGotQuestions');
+    page(h).setAskHandle('askstage');
+    await page(h).continue();
+    await settle(h);
+
+    expect(createShow).toHaveBeenCalledTimes(1);
+    expect(text(h, 'error')).toContain('Handle "askstage" is unavailable');
+    expect(has(h, 'change-ask-handle')).toBe(true);
+    expect(has(h, 'continue-without-handle')).toBe(true);
+
+    page(h).backToAskHandle();
+    h.detectChanges();
+    page(h).setAskHandle('alex');
+    await page(h).continue();
+    await settle(h);
+
+    expect(createShow).toHaveBeenCalledTimes(1);
+    expect(claimAskPage).toHaveBeenLastCalledWith(SPACE.id, 'alex');
+    expect(has(h, 'verify')).toBe(true);
+  });
+
+  it('advances past an unavailable Ask handle when clicking Continue anyway', async () => {
+    signedIn.next(true);
+    claimAskPage.mockRejectedValueOnce(qnastageRefusal('ask_handle_unavailable'));
+    const h = await open('/start');
+    page(h).setRaw('@AlexGotQuestions');
+    page(h).setAskHandle('askstage');
+    await page(h).continue();
+    await settle(h);
+
+    await page(h).continueWithoutAskHandle();
+    await settle(h);
+    expect(has(h, 'verify')).toBe(true);
   });
 });

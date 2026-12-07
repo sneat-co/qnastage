@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -370,4 +371,97 @@ func TestCanonicalAskStageHandleResolvesOperatorSpace(t *testing.T) {
 	}))
 	_, err = e.f.ReadAskPage(ctx, canonicalTeamAskHandle, "")
 	require.ErrorIs(t, err, ErrAskPageNotFound)
+}
+
+func TestSpaceAskPageClaimAndRename(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+
+	// Auth and input validation guards.
+	_, err := e.f.ReadSpaceAskPage(ctx, Caller{}, "sp_valid1")
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	_, err = e.f.ReadSpaceAskPage(ctx, Caller{UserID: "u1", FullSignIn: true}, "bad space")
+	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = e.f.ClaimAskPage(ctx, Caller{}, "sp_valid1", "alex")
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	_, err = e.f.ClaimAskPage(ctx, Caller{UserID: "u1", FullSignIn: true}, "bad space", "alex")
+	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = e.f.ClaimAskPage(ctx, Caller{UserID: "u1", FullSignIn: true}, "sp_valid1", "x")
+	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = e.f.ClaimAskPage(ctx, Caller{UserID: "u1", FullSignIn: true}, "sp_valid1", strings.Repeat("a", maxAskHandleBytes+1))
+	require.ErrorIs(t, err, ErrBadRequest)
+
+	// Non-manager is refused; team Space handle cannot be mutated through ClaimAskPage.
+	const spaceA = coretypes.SpaceID("sp_creator_a")
+	const spaceB = coretypes.SpaceID("sp_creator_b")
+	managerA := seedAskSpace(t, e, spaceA, "owner-a")
+	managerB := seedAskSpace(t, e, spaceB, "owner-b")
+	teamMgr := seedAskSpace(t, e, teamAskHandle, "team-owner")
+	_, err = e.f.ReadSpaceAskPage(ctx, managerB, spaceA)
+	require.ErrorIs(t, err, ErrAskPageNotFound)
+	_, err = e.f.ClaimAskPage(ctx, managerB, spaceA, "alex")
+	require.ErrorIs(t, err, ErrAskPageNotFound)
+	_, err = e.f.ClaimAskPage(ctx, teamMgr, teamAskHandle, "alex")
+	require.ErrorIs(t, err, ErrAskHandleTaken)
+
+	// Initial read before claiming returns nil.
+	initial, err := e.f.ReadSpaceAskPage(ctx, managerA, spaceA)
+	require.NoError(t, err)
+	require.Nil(t, initial)
+
+	// Reserved handles cannot be claimed by creator spaces.
+	for _, reserved := range []string{"askstage", "qnastage"} {
+		_, err = e.f.ClaimAskPage(ctx, managerA, spaceA, reserved)
+		require.ErrorIs(t, err, ErrAskHandleTaken)
+	}
+
+	// Claim a handle on a Space whose extension record does not exist yet (!exists branch).
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Delete(ctx, dal4qnastage.NewSpaceRecordKey(spaceA))
+	}))
+	claimed, err := e.f.ClaimAskPage(ctx, managerA, spaceA, "  Alex Studio! ")
+	require.NoError(t, err)
+	require.Equal(t, "alex-studio", claimed.Handle)
+
+	// Re-reading returns the claimed AskPage; reclaiming same handle is idempotent.
+	readBack, err := e.f.ReadSpaceAskPage(ctx, managerA, spaceA)
+	require.NoError(t, err)
+	require.Equal(t, claimed, readBack)
+	same, err := e.f.ClaimAskPage(ctx, managerA, spaceA, "alex-studio")
+	require.NoError(t, err)
+	require.Equal(t, "alex-studio", same.Handle)
+
+	// Another Space cannot take "alex-studio".
+	_, err = e.f.ClaimAskPage(ctx, managerB, spaceB, "alex-studio")
+	require.ErrorIs(t, err, ErrAskHandleTaken)
+
+	// Storage fault propagation inside transactions.
+	_, err = e.facade(&faultyDB{inner: e.db, failAt: 1}).ReadSpaceAskPage(ctx, managerA, spaceA)
+	require.ErrorIs(t, err, errFault)
+	for _, op := range []int{1, 2, 3} {
+		_, err = e.facade(&faultyDB{inner: e.db, failAt: op}).ClaimAskPage(ctx, managerA, spaceA, "alex-two")
+		require.ErrorIs(t, err, errFault)
+	}
+	for _, op := range []int{1, 2, 3} {
+		_, err = e.facade(&faultyDB{inner: e.db, failAt: op}).ClaimAskPage(ctx, managerB, spaceB, "bob-fresh")
+		require.ErrorIs(t, err, errFault)
+	}
+
+	// Rename existing AskPage; old handle stops resolving, new handle resolves, and old tombstone stays unavailable.
+	_, err = e.f.ClaimAskPage(ctx, managerB, spaceB, "bob-studio")
+	require.NoError(t, err)
+	_, err = e.f.ClaimAskPage(ctx, managerA, spaceA, "bob-studio")
+	require.ErrorIs(t, err, ErrAskHandleTaken)
+	renamed, err := e.f.ClaimAskPage(ctx, managerA, spaceA, "alex")
+	require.NoError(t, err)
+	require.Equal(t, "alex", renamed.Handle)
+	require.Equal(t, claimed.PublishedAt, renamed.PublishedAt)
+
+	_, err = e.f.ReadAskPage(ctx, "alex-studio", "")
+	require.ErrorIs(t, err, ErrAskPageNotFound)
+	_, err = e.f.ClaimAskPage(ctx, managerB, spaceB, "alex-studio")
+	require.ErrorIs(t, err, ErrAskHandleTaken)
+	pub, err := e.f.ReadAskPage(ctx, "alex", "")
+	require.NoError(t, err)
+	require.Equal(t, "alex", pub.Handle)
 }

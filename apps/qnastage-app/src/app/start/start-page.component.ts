@@ -65,6 +65,7 @@ import {
   QNASTAGE_PLANNING_API,
   QNASTAGE_TAB_STORE,
   QnastageDiscountLinks,
+  errorCode,
   isDiscountCodeID,
   isVoucherID,
   COUNTERS_OF,
@@ -72,9 +73,11 @@ import {
   DEFAULT_VISIBILITY,
   LAST_PLANNING_SPACE_KEY,
   newPlanRequestID,
+  normalizeAskHandle,
   OrganiserSpace,
   OrganiserSpaceError,
   PlanLookup,
+  validateAskHandle,
   type PlannedShow,
   type PlanningSpace,
 } from '@sneat/extension-qnastage';
@@ -263,6 +266,37 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                 </div>
                 <ion-item>
                   <ion-input
+                    data-test="ask-handle"
+                    label="Your Ask page handle (optional)"
+                    labelPlacement="stacked"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    [placeholder]="$askSuggestion() || 'alex'"
+                    [value]="$askHandle()"
+                    (ionInput)="setAskHandle($event.detail.value ?? '')"
+                    (ionBlur)="$askTouched.set(true)"
+                  />
+                </ion-item>
+                @let askCheck = $askEffectiveCheck();
+                @if (($askHandle().trim() || $askSuggestion()) && !askCheck.problem) {
+                  <ion-item lines="none" data-test="ask-handle-preview">
+                    <ion-note class="ion-text-wrap"
+                      >Audience link: askstage.tv/ask/{{
+                        askCheck.handle
+                      }}</ion-note
+                    >
+                  </ion-item>
+                } @else if (
+                  $askTouched() && $askHandle().trim() && askCheck.problem
+                ) {
+                  <ion-item lines="none" data-test="ask-handle-problem">
+                    <ion-note color="danger" class="ion-text-wrap">{{
+                      askCheck.problem
+                    }}</ion-note>
+                  </ion-item>
+                }
+                <ion-item>
+                  <ion-input
                     data-test="topic"
                     label="Topic of your first AMA (optional)"
                     labelPlacement="stacked"
@@ -276,7 +310,12 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                 </ion-item>
               </ion-list>
               <div class="actions">
-                <ion-button type="submit" data-test="continue" [disabled]="!ch"
+                <ion-button
+                  type="submit"
+                  data-test="continue"
+                  [disabled]="
+                    !ch || (!!$askHandle().trim() && !!$askHandleCheck().problem)
+                  "
                   >Continue</ion-button
                 >
               </div>
@@ -369,15 +408,29 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                 {{ error }}
               </p>
               <div class="actions">
-                <ion-button data-test="retry" (click)="setUp()"
-                  >Retry</ion-button
-                >
-                <ion-button
-                  fill="outline"
-                  data-test="back-to-channel"
-                  (click)="backToChannel()"
-                  >Change channel</ion-button
-                >
+                @if ($askHandleFailed()) {
+                  <ion-button
+                    data-test="change-ask-handle"
+                    (click)="backToAskHandle()"
+                    >Change handle</ion-button
+                  >
+                  <ion-button
+                    fill="outline"
+                    data-test="continue-without-handle"
+                    (click)="continueWithoutAskHandle()"
+                    >Continue anyway</ion-button
+                  >
+                } @else {
+                  <ion-button data-test="retry" (click)="setUp()"
+                    >Retry</ion-button
+                  >
+                  <ion-button
+                    fill="outline"
+                    data-test="back-to-channel"
+                    (click)="backToChannel()"
+                    >Change channel</ion-button
+                  >
+                }
               </div>
             }
           </ion-card>
@@ -661,6 +714,7 @@ export class StartPageComponent implements OnInit {
   // as queryParamMap.get() does (Carbon review).
   readonly channel = input(undefined, { transform: firstQueryValue });
   readonly platform = input(undefined, { transform: firstQueryValue });
+  readonly handle = input(undefined, { transform: firstQueryValue });
   readonly topic = input(undefined, { transform: firstQueryValue });
   readonly voucher = input(undefined, { transform: firstQueryValue });
   readonly code = input(undefined, { transform: firstQueryValue });
@@ -713,11 +767,26 @@ export class StartPageComponent implements OnInit {
   protected readonly $step = signal<StartStep>('checking');
   protected readonly $platform = signal<StartPlatform>('youtube');
   protected readonly $raw = signal('');
+  protected readonly $askHandle = signal('');
+  private readonly $askEdited = signal(false);
+  protected readonly $askTouched = signal(false);
   protected readonly $topic = signal('');
+  private readonly $askHandleCheck = computed(() =>
+    validateAskHandle(this.$askHandle()),
+  );
+  protected readonly $askHandleCheckView = this.$askHandleCheck;
   private readonly $parsed = computed(() =>
     parseStartChannel(this.$raw(), this.$platform()),
   );
   protected readonly $channel = computed(() => this.$parsed()?.channel);
+  protected readonly $askSuggestion = computed(() => {
+    const ch = this.$channel();
+    return ch ? normalizeAskHandle(ch.handle) : '';
+  });
+  protected readonly $askEffectiveCheck = computed(() => {
+    const raw = this.$askHandle().trim() || this.$askSuggestion();
+    return raw ? validateAskHandle(raw) : { handle: '' };
+  });
   protected readonly $problem = computed(() => this.$parsed()?.problem);
 
   protected readonly $space = signal<PlanningSpace | undefined>(undefined);
@@ -739,6 +808,13 @@ export class StartPageComponent implements OnInit {
     state: TaskState;
     note?: string;
   }>({ state: 'waiting' });
+  private readonly $askClaimState = signal<{
+    state: TaskState;
+    note?: string;
+  }>({ state: 'waiting' });
+  protected readonly $askHandleFailed = computed(
+    () => this.$askClaimState().state === 'failed',
+  );
   protected readonly $error = signal<string | undefined>(undefined);
   protected readonly $busy = signal(false);
   protected readonly $verified = signal(false);
@@ -775,7 +851,14 @@ export class StartPageComponent implements OnInit {
               : 'waiting'
           : 'waiting';
     const channel = this.$channelState();
-    return [
+    const askState = this.$askClaimState();
+    const askHandle = this.$askEffectiveCheck().handle;
+    const baseTasks: {
+      id: string;
+      label: string;
+      state: TaskState;
+      note?: string;
+    }[] = [
       {
         id: 'space',
         label: 'Your shows',
@@ -798,6 +881,20 @@ export class StartPageComponent implements OnInit {
         ),
       },
     ];
+    if (
+      (this.$askHandle().trim() || this.$askSuggestion()) &&
+      this.planning.claimAskPage
+    ) {
+      baseTasks.push({
+        id: 'ask',
+        label: askHandle
+          ? `Ask page askstage.tv/ask/${askHandle}`
+          : 'Your Ask page',
+        state: askState.state,
+        note: askState.note,
+      });
+    }
+    return baseTasks;
   });
 
   /**
@@ -832,6 +929,8 @@ export class StartPageComponent implements OnInit {
       q.set('channel', this.$raw().trim());
       q.set('platform', ch.platform);
     }
+    const askHandle = this.$askEdited() ? this.$askHandle().trim() : '';
+    if (askHandle) q.set('handle', askHandle);
     const topic = this.$topic().trim();
     if (topic) q.set('topic', topic);
     for (const [k, v] of Object.entries(this.$discount())) q.set(k, v);
@@ -852,6 +951,12 @@ export class StartPageComponent implements OnInit {
     // A pasted link names its platform: follow it in the segment.
     const ch = this.$channel();
     if (ch && ch.platform !== this.$platform()) this.$platform.set(ch.platform);
+  }
+
+  protected setAskHandle(value: string): void {
+    this.$askEdited.set(true);
+    this.$askHandle.set(value);
+    this.$askClaimState.set({ state: 'waiting' });
   }
 
   constructor() {
@@ -907,6 +1012,11 @@ export class StartPageComponent implements OnInit {
     if (platform === 'youtube' || platform === 'twitch')
       this.$platform.set(platform);
     if (this.channel()) this.setRaw(this.channel() ?? '');
+    const handle = this.handle();
+    if (handle) {
+      this.$askEdited.set(true);
+      this.$askHandle.set(handle);
+    }
     const topic = this.topic();
     if (topic) this.$topic.set(topic.slice(0, TOPIC_MAX_CHARS));
     void this.enter();
@@ -1072,8 +1182,22 @@ export class StartPageComponent implements OnInit {
     this.$owned.set(false);
     this.$show.set(undefined);
     this.$channelState.set({ state: 'waiting' });
+    this.$askClaimState.set({ state: 'waiting' });
     this.requestID = newPlanRequestID();
     this.$step.set('channel');
+  }
+
+  protected backToAskHandle(): void {
+    this.$error.set(undefined);
+    this.$askClaimState.set({ state: 'waiting' });
+    this.$step.set('channel');
+  }
+
+  protected async continueWithoutAskHandle(): Promise<void> {
+    this.$error.set(undefined);
+    this.$askClaimState.set({ state: 'skipped', note: 'Set later in Studio.' });
+    if (this.$claim() && !this.$owned()) this.$step.set('verify');
+    else await this.openShow();
   }
 
   /** Space, channel, show: each done once, so Retry picks up where it failed. */
@@ -1128,6 +1252,44 @@ export class StartPageComponent implements OnInit {
         } catch {
           this.$error.set(
             'We could not tell whether your show was drafted. Retry: it will not be made twice.',
+          );
+          return;
+        }
+      }
+      if (this.destroyed) return;
+      const rawWanted = this.$askHandle().trim() || this.$askSuggestion();
+      const wanted = this.$askEffectiveCheck();
+      if (
+        rawWanted &&
+        wanted.handle &&
+        !wanted.problem &&
+        this.planning.claimAskPage &&
+        this.$askClaimState().state !== 'done'
+      ) {
+        this.$askClaimState.set({ state: 'busy' });
+        try {
+          const claimed = await this.planning.claimAskPage(
+            space.id,
+            wanted.handle,
+          );
+          if (this.destroyed) return;
+          this.$askClaimState.set({
+            state: 'done',
+            note: `askstage.tv/ask/${claimed.handle}`,
+          });
+        } catch (err) {
+          if (this.destroyed) return;
+          const unavailable = errorCode(err) === 'ask_handle_unavailable';
+          this.$askClaimState.set({
+            state: 'failed',
+            note: unavailable
+              ? 'That handle is already taken.'
+              : 'Could not claim this handle.',
+          });
+          this.$error.set(
+            unavailable
+              ? `Handle "${wanted.handle}" is unavailable. Choose another handle or continue to Studio to pick one later.`
+              : 'Your show was drafted, but we could not claim your Ask page handle. Choose another handle or continue to Studio to set it later.',
           );
           return;
         }
