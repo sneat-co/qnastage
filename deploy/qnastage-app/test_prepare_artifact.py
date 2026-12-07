@@ -28,7 +28,7 @@ def environment():
 class Fixture(producer.Fixture):
     def __init__(self):
         super().__init__()
-        self.data[''].update(private=True, default_branch='main')
+        self.data[''].update(private=False, default_branch='main')
         self.data['/actions/runs/123'].update(head_sha='a' * 40, head_branch='main', event='push')
         self.data[producer.JOBS]['jobs'][0]['head_sha'] = 'a' * 40
         self.data['/actions/artifacts/456']['workflow_run'].update(head_sha='a' * 40, head_branch='main')
@@ -103,7 +103,6 @@ class PreparationTests(unittest.TestCase):
 
     def test_repository_tree_and_file_rejections(self):
         mutations = [
-            lambda f: f.data[''].update(private=False),
             lambda f: f.data[''].update(default_branch='other'),
             lambda f: f.data[''].update(full_name='foreign/repo'),
             lambda f: f.tree.update(truncated=True),

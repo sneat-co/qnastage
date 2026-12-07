@@ -87,7 +87,7 @@ jobs:
     # Called from deploy-qnastage-app.yml, the github context is the caller's:
     # its event, ref and workflow ref. prepare_artifact.py checks the same pairs.
     if: >-
-      github.repository == 'sneat-co/qnastage' && github.event.repository.private == true &&
+      github.repository == 'sneat-co/qnastage' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' &&
         github.workflow_ref == 'sneat-co/qnastage/.github/workflows/app-artifact-prepare.yml@refs/heads/main') ||
@@ -121,7 +121,7 @@ jobs:
           umask 077
           mkdir -m 700 "${RUNNER_TEMP}/app-preparation"
           python3 deploy/qnastage-app/prepare_artifact.py
-      - name: Retain private preparation evidence
+      - name: Retain preparation evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qnastage-app-preparation-${{ github.run_id }}-${{ github.run_attempt }}
