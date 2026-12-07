@@ -11,7 +11,7 @@ const pass = () => ({
 
 afterEach(() => vi.useRealTimers());
 
-describe('QnAStage shared room entry', () => {
+describe('AskStage shared room entry', () => {
   it('requests only on Join, uses public code, and obtains a fresh pass on reconnect', async () => {
     const enter = vi.fn().mockResolvedValue(pass());
     const request = createShowRoomEntry({ enter }, 'rc8zf4');

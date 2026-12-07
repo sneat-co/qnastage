@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import dispatcher from './dispatch.mjs';
 
-const origin = 'https://qnastage.tv';
+const origin = 'https://askstage.tv';
 const mediaPolicy =
   'geolocation=(), microphone=(self), camera=(self), interest-cohort=()';
 const marketingPolicy =
@@ -28,6 +28,7 @@ const expectedDocuments = [
   '/login',
   '/sign-in-from-email-link',
   '/ask/qnastage',
+  '/ask/askstage',
   '/ask/another-team',
   '/ask/caf%C3%A9-studio',
 ];
@@ -413,7 +414,7 @@ test('marks every per-show page noindex at the edge, and only those', async () =
   ])
     for (const path of [page, `/app${page}`, `/app${page}/`]) {
       const response = await dispatcher.fetch(
-        new Request(`https://qnastage.tv${path}`),
+        new Request(`${origin}${path}`),
         env,
       );
       assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
@@ -421,7 +422,7 @@ test('marks every per-show page noindex at the edge, and only those', async () =
   // The shows page is not a per-show page.
   for (const path of ['/shows/', '/app/shows/']) {
     const shows = await dispatcher.fetch(
-      new Request(`https://qnastage.tv${path}`),
+      new Request(`${origin}${path}`),
       env,
     );
     assert.equal(shows.status, 200, path);
@@ -628,6 +629,32 @@ test('the landing forwards Studio to the app and never the pre-Studio paths (cle
     assert.equal(response.headers.get('Location'), null, path);
   }
   assert.equal(app.length, studio.length, 'no old path reaches the app');
+});
+
+test('legacy and www hosts 301-redirect to askstage.tv without loops', async () => {
+  const cases = [
+    ['https://qnastage.tv/', 'https://askstage.tv/'],
+    [
+      'https://qnastage.tv/show/abc123?lang=de',
+      'https://askstage.tv/show/abc123?lang=de',
+    ],
+    ['https://www.qnastage.tv/pricing/', 'https://askstage.tv/pricing/'],
+    ['https://www.askstage.tv/how-it-works/', 'https://askstage.tv/how-it-works/'],
+  ];
+  for (const [from, want] of cases) {
+    const response = await dispatcher.fetch(
+      new Request(from),
+      bindings(() => new Response('unexpected')),
+    );
+    assert.equal(response.status, 301, from);
+    assert.equal(response.headers.get('Location'), want, from);
+    // Following the Location must not redirect again.
+    const follow = await dispatcher.fetch(
+      new Request(want),
+      bindings(() => new Response(html, { headers: { 'Content-Type': 'text/html' } })),
+    );
+    assert.notEqual(follow.status, 301, want);
+  }
 });
 
 test('admin and private offer documents are noindex and suppress referrers', async () => {

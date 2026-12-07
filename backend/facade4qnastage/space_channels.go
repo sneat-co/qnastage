@@ -32,7 +32,7 @@ func validSpaceChannel(spaceID coretypes.SpaceID, ch dbo4qnastage.SpaceChannel) 
 	return nil
 }
 
-func readSpaceRecord(ctx context.Context, tx dal.ReadwriteTransaction, spaceID coretypes.SpaceID) (*dbo4qnastage.SpaceDbo, record.Record, bool, error) {
+func readSpaceRecord(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID) (*dbo4qnastage.SpaceDbo, record.Record, bool, error) {
 	space := new(dbo4qnastage.SpaceDbo)
 	rec := record.NewRecordWithData(dal4qnastage.NewSpaceRecordKey(spaceID), space)
 	exists, err := get(ctx, tx, rec)

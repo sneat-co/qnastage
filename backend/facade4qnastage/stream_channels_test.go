@@ -89,8 +89,8 @@ func TestSpaceStreamChannels(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []StreamChannel{}, a.Channels)
 	require.Len(t, a.Presets, 8)
-	require.Equal(t, "https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-portrait.png", a.Presets[0].PortraitURL)
-	require.Equal(t, "https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp", a.Presets[0].ThumbURL)
+	require.Equal(t, "https://askstage.tv/assets/stream-backgrounds/sunrise-soft-portrait.png", a.Presets[0].PortraitURL)
+	require.Equal(t, "https://askstage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp", a.Presets[0].ThumbURL)
 	saved := []SavedDestination{{ID: "d1", Orientation: OrientationLandscape, KeyLast4: "x7Qa", Platform: "youtube"}}
 	ch.channels = []StreamChannel{{Platform: "youtube", ChannelID: channel.ChannelID, Title: "Alex Live"},
 		{Platform: "youtube", ChannelID: "UCb", Title: "Brand", Destinations: saved}}
@@ -140,19 +140,19 @@ func TestPictureValidation(t *testing.T) {
 }
 
 func TestStreamMark(t *testing.T) {
-	require.Equal(t, "QnAStage.tv/show/abc123 @alex", streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: "@alex"}))
-	require.Equal(t, "QnAStage.tv/show/abc123", streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: "@"}))
-	require.Equal(t, "QnAStage.tv", streamMark("", nil))
+	require.Equal(t, "AskStage.TV/show/abc123 @alex", streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: "@alex"}))
+	require.Equal(t, "AskStage.TV/show/abc123", streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: "@"}))
+	require.Equal(t, "AskStage.TV", streamMark("", nil))
 	long := strings.Repeat("h", 30)
-	require.Equal(t, "QnAStage.tv @"+long, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: long}))
+	require.Equal(t, "AskStage.TV @"+long, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: long}))
 	long = strings.Repeat("h", 35)
-	require.Equal(t, "QnAStage.tv @"+long, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: long}), "48 runes fit")
+	require.Equal(t, "AskStage.TV @"+long, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: long}), "48 runes fit")
 	h := strings.Repeat("h", 23)
-	require.Equal(t, "QnAStage.tv/show/abc123 @"+h, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: h}), "exactly 48 runes with the code")
+	require.Equal(t, "AskStage.TV/show/abc123 @"+h, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: h}), "exactly 48 runes with the code")
 	h = strings.Repeat("h", 24)
-	require.Equal(t, "QnAStage.tv @"+h, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: h}), "49 with the code: the code goes first")
-	require.Equal(t, "QnAStage.tv/show/abc123", streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: strings.Repeat("h", 40)}))
-	require.Equal(t, "QnAStage.tv", streamMark(strings.Repeat("c", 40), &dbo4qnastage.ShowChannel{Handle: strings.Repeat("h", 40)}))
+	require.Equal(t, "AskStage.TV @"+h, streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: h}), "49 with the code: the code goes first")
+	require.Equal(t, "AskStage.TV/show/abc123", streamMark("abc123", &dbo4qnastage.ShowChannel{Handle: strings.Repeat("h", 40)}))
+	require.Equal(t, "AskStage.TV", streamMark(strings.Repeat("c", 40), &dbo4qnastage.ShowChannel{Handle: strings.Repeat("h", 40)}))
 }
 
 func TestValidateVertical(t *testing.T) {
@@ -186,7 +186,7 @@ func TestStartVideoShowWithChannel(t *testing.T) {
 	require.Equal(t, landB, *st.SecondTarget)
 	require.Equal(t, portrait, *st.Vertical)
 	require.Equal(t, bgURLs, st.Background)
-	require.Equal(t, "QnAStage.tv/show/"+v.code+" @alexlive", st.Mark)
+	require.Equal(t, "AskStage.TV/show/"+v.code+" @alexlive", st.Mark)
 	s := v.stored()
 	require.Equal(t, &dbo4qnastage.ShowChannel{Platform: "youtube", ChannelID: channel.ChannelID, Handle: "alexlive"}, s.Channel)
 	require.True(t, s.Stream.Vertical)

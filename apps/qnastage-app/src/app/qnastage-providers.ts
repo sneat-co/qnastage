@@ -1,4 +1,4 @@
-// The QnAStage app's root providers: Sneat's standard set (getStandardSneatProviders
+// The AskStage app's root providers: Sneat's standard set (getStandardSneatProviders
 // in @sneat/app 0.27.51) WITHOUT analytics and error reporting (review M6 and
 // minor 5 of the #6 re-review).
 //
@@ -61,7 +61,7 @@ import { provideReferralCapture } from './referral-capture';
 import { noAnalytics } from './no-analytics';
 
 /**
- * QnAStage offers exactly three sign-in options: email, Google and Microsoft.
+ * AskStage offers exactly three sign-in options: email, Google and Microsoft.
  * No Telegram, GitHub, Apple or Facebook, and no company SSO (showCompanySso
  * is off by default since @sneat/auth-ui 0.27.53; it is set explicitly here).
  */

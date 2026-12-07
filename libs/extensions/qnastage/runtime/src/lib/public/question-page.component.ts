@@ -1,4 +1,4 @@
-// qnastage.tv/show/{code}/q/{questionId}[/{slug}]: one aired question of a
+// askstage.tv/show/{code}/q/{questionId}[/{slug}]: one aired question of a
 // public show, with the part of the recording that answers it (A11).
 // Entry: search results, shares, the edge's server-rendered links. Exits:
 // "Back to the show" → /show/{code}; not public → "Open the show". The slug
@@ -143,7 +143,7 @@ export function clipEmbedUrl(
             <section class="hero enter" data-test="question">
               <p class="eyebrow">
                 <a [routerLink]="['/show', code()]" data-test="show-title">{{
-                  a.show.title || 'QnAStage.tv show'
+                  a.show.title || 'AskStage.TV show'
                 }}</a>
                 @if (a.question.number) {
                   · Question {{ a.question.number }}

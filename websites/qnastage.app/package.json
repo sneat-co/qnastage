@@ -3,7 +3,7 @@
   "type": "module",
   "version": "1.0.0",
   "private": true,
-  "description": "qnastage.app — coming-soon page for QnAStage text Q&A boards",
+  "description": "qnastage.app — defensive domain 301 redirect to https://askstage.tv/",
   "scripts": {
     "test": "node --test site.test.mjs",
     "deploy": "wrangler deploy"

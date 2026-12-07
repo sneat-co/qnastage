@@ -70,7 +70,7 @@ describe('N2: refusals are translated by code', () => {
     expect(lim()).toBe('You have reached the limit of shows.');
   });
 
-  it('never says "space" (QnAStage never shows that word)', () => {
+  it('never says "space" (AskStage never shows that word)', () => {
     const codes = readdirSync(CONTRACT)
       .filter((f) => f.startsWith('error_'))
       .map(

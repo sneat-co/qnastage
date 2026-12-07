@@ -47,7 +47,7 @@ const channel: StreamChannel = {
 };
 
 describe('go-live picture', () => {
-  it('lists 8 presets served by qnastage.tv, sunrise-soft first', () => {
+  it('lists 8 presets served by askstage.tv, sunrise-soft first', () => {
     expect(PRESETS.map((p) => p.id)).toEqual([
       'sunrise-soft',
       'peach-haze',
@@ -59,10 +59,10 @@ describe('go-live picture', () => {
       'coral-calm',
     ]);
     expect(PRESETS[0].landscapeURL).toBe(
-      'https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-landscape.png',
+      'https://askstage.tv/assets/stream-backgrounds/sunrise-soft-landscape.png',
     );
     expect(PRESETS[7].portraitURL).toBe(
-      'https://qnastage.tv/assets/stream-backgrounds/coral-calm-portrait.png',
+      'https://askstage.tv/assets/stream-backgrounds/coral-calm-portrait.png',
     );
   });
   it('offers the channel backgrounds first, then the presets', () => {
@@ -127,7 +127,7 @@ describe('picker thumbnails', () => {
   it('uses the small preset thumbnail, else the landscape image', async () => {
     const { thumbURL } = await import('./video-picture');
     expect(thumbURL(PRESETS[0])).toBe(
-      'https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp',
+      'https://askstage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp',
     );
     expect(thumbURL(channel.backgrounds[0])).toBe('https://media.test/l.png');
     expect(

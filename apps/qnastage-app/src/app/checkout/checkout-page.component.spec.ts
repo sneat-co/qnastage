@@ -14,7 +14,7 @@ import { filter, firstValueFrom } from 'rxjs';
 import { qnastageRouterRoutes } from '../app-router';
 import { checkoutSelection } from './checkout-selection';
 
-describe('QnAStage checkout offer amounts', () => {
+describe('AskStage checkout offer amounts', () => {
   const expected = [
     { pack5: 75, pack10: 110, pack1: 19, single: 19, weekly: 36, monthly: 96 },
     { pack5: 100, pack10: 160, pack1: 24, single: 24, weekly: 56, monthly: 144 },
@@ -58,7 +58,7 @@ describe('QnAStage checkout offer amounts', () => {
   });
 });
 
-describe('public QnAStage checkout route', () => {
+describe('public AskStage checkout route', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
       providers: [

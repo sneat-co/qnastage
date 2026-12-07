@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { qnastageAppEnvironmentConfig } from '../environments/environment';
 import { noAnalytics, withoutAnalytics } from './no-analytics';
 
-describe('no analytics on the QnAStage app (review M6)', () => {
+describe('no analytics on the AskStage app (review M6)', () => {
   it('has no analytics IDs in the config', () => {
     const c = qnastageAppEnvironmentConfig as unknown as Record<
       string,

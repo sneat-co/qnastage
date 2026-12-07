@@ -185,7 +185,7 @@ describe('MyShowsPageComponent', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Plan 0');
     expect(rows[0].querySelector('h3.row-title')).toBeTruthy();
-    expect(rows[0].textContent).toContain('qnastage.tv/show/rc8zf2');
+    expect(rows[0].textContent).toContain('askstage.tv/show/rc8zf2');
     expect(rows[0].textContent).toContain('Planned');
     expect((el(fixture, 'tabs') as unknown as { value: string }).value).toBe(
       'planning',
@@ -643,5 +643,78 @@ describe('MyShowsPageComponent', () => {
     await settle(fixture);
     expect(has(fixture, 'no-space')).toBe(false);
     expect(api.listCalls).toEqual([]);
+  });
+
+  describe('Ask page handle', () => {
+    it('lets an owner claim a handle and shows the claimed URL', async () => {
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(has(fixture, 'ask-page-card')).toBe(true);
+      expect(has(fixture, 'ask-handle-input')).toBe(true);
+
+      typeInto(fixture, 'ask-handle-input', 'Alex');
+      await settle(fixture);
+      expect(el(fixture, 'ask-handle-preview').textContent).toContain(
+        'askstage.tv/ask/alex',
+      );
+      find(fixture, '[data-test="ask-handle-save"]').click();
+      await settle(fixture);
+
+      expect(api.askPageClaims).toEqual([
+        { spaceID: 'spacezulu7q', handle: 'alex' },
+      ]);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alex',
+      );
+      expect(has(fixture, 'ask-handle-edit')).toBe(true);
+    });
+
+    it('lets an owner rename their Ask page handle and reports conflicts', async () => {
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex-old',
+        publishedAt: '2026-12-01T00:00:00Z',
+      });
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alex-old',
+      );
+
+      el(fixture, 'ask-handle-edit').click();
+      await settle(fixture);
+
+      typeInto(fixture, 'ask-handle-input', 'askstage');
+      find(fixture, '[data-test="ask-handle-save"]').click();
+      await settle(fixture);
+      expect(el(fixture, 'ask-handle-error').textContent).toContain(
+        'already taken',
+      );
+
+      typeInto(fixture, 'ask-handle-input', 'alex-new');
+      find(fixture, '[data-test="ask-handle-save"]').click();
+      await settle(fixture);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alex-new',
+      );
+    });
+
+    it('shows a retry state rather than claiming when loading Ask page fails transiently', async () => {
+      api.failNext.getAskPage = NO_ANSWER;
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(has(fixture, 'ask-load-error')).toBe(true);
+      expect(has(fixture, 'ask-handle-input')).toBe(false);
+
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex',
+        publishedAt: '2026-12-01T00:00:00Z',
+      });
+      find(fixture, '[data-test="ask-load-retry"]').click();
+      await settle(fixture);
+      expect(has(fixture, 'ask-load-error')).toBe(false);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alex',
+      );
+    });
   });
 });

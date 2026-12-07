@@ -5,8 +5,8 @@ describe('dev-only /dev/show-design gate', () => {
   it('matches only on localhost and 127.0.0.1', () => {
     expect(localhostOnly({ hostname: 'localhost' })).toBe(true);
     expect(localhostOnly({ hostname: '127.0.0.1' })).toBe(true);
-    expect(localhostOnly({ hostname: 'qnastage.tv' })).toBe(false);
-    expect(localhostOnly({ hostname: 'staging.qnastage.tv' })).toBe(false);
+    expect(localhostOnly({ hostname: 'askstage.tv' })).toBe(false);
+    expect(localhostOnly({ hostname: 'staging.askstage.tv' })).toBe(false);
   });
 
   it('guards every child with the hostname check', () => {
@@ -29,7 +29,7 @@ describe('dev-only /dev/show-design gate', () => {
     const match = route?.canMatch?.[0] as () => boolean;
     const original = globalThis.location;
     Object.defineProperty(globalThis, 'location', {
-      value: { hostname: 'qnastage.tv' },
+      value: { hostname: 'askstage.tv' },
       configurable: true,
     });
     try {

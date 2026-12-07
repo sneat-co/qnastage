@@ -1,5 +1,5 @@
 // The light footer of the public show page: the wordmark and the links back
-// to the qnastage.tv landing, as in its partials/footer.html.
+// to the askstage.tv landing, as in its partials/footer.html.
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import {
   QNASTAGE_SITE_URL,
@@ -25,16 +25,16 @@ export const QNASTAGE_FOOTER_LINKS: readonly {
   imports: [QnastageWordmarkComponent],
   template: `<footer class="footer">
     <qnastage-wordmark />
-    <nav aria-label="QnAStage.tv">
+    <nav aria-label="AskStage.TV">
       <ul>
         @for (l of links; track l.path) {
           <li>
             <a [href]="site + l.path">{{ l.label }}</a>
           </li>
         }
-        <li><a href="mailto:privacy@qnastage.tv">Privacy questions</a></li>
-        <li><a href="mailto:support@qnastage.tv">Support</a></li>
-        <li><a href="mailto:partnership@qnastage.tv">Partnerships</a></li>
+        <li><a href="mailto:privacy@askstage.tv">Privacy questions</a></li>
+        <li><a href="mailto:support@askstage.tv">Support</a></li>
+        <li><a href="mailto:partnership@askstage.tv">Partnerships</a></li>
       </ul>
     </nav>
     <p>A room full of people. A conversation together.</p>

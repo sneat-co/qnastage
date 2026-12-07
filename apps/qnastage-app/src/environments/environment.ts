@@ -1,13 +1,13 @@
 import { appEnvironmentConfig } from '@sneat/app';
 import { IEnvironmentConfig } from '@sneat/core';
 
-// Single environment for the QnAStage app — fail-safe by construction. appEnvironmentConfig
+// Single environment for the AskStage app — fail-safe by construction. appEnvironmentConfig
 // returns this production config on every deployed domain and the Firebase
 // emulator config only on localhost (decided at runtime from the hostname). No
 // environment.prod.ts / fileReplacements: a mis-built or mis-deployed bundle can
 // never point real users at the emulator.
 //
-// Reuses the shared sneat production Firebase project (sneat-eur3-1): the QnAStage app
+// Reuses the shared sneat production Firebase project (sneat-eur3-1): the AskStage app
 // shares auth, spaces and Firestore with the rest of the sneat ecosystem.
 export const qnastageAppEnvironmentConfig: IEnvironmentConfig =
   appEnvironmentConfig({
@@ -18,7 +18,7 @@ export const qnastageAppEnvironmentConfig: IEnvironmentConfig =
       appId: '1:588648831063:web:303af7e0c5f8a7b10d6b12',
       apiKey: 'AIzaSyCeQu1WC182yD0VHrRm4nHUxVf27fY-MLQ',
       // The shared production config defaults to Firebase-hosted auth.sneat.co,
-      // which serves the redirect handler for QnAStage's Cloudflare-hosted app.
+      // which serves the redirect handler for AskStage's Cloudflare-hosted app.
       messagingSenderId: '588648831063',
       // No measurementId, no posthog, no googleAnalytics: the public show page
       // sends no analytics until a consent design covers it (review M6). See
@@ -26,7 +26,7 @@ export const qnastageAppEnvironmentConfig: IEnvironmentConfig =
     },
     // Popup sign-in. The authDomain is the cross-site auth.sneat.co, and
     // browsers that partition cross-site storage (Chrome, Safari) drop a
-    // redirect sign-in's result (redirect-result-empty on qnastage.tv). A
+    // redirect sign-in's result (redirect-result-empty on askstage.tv). A
     // popup hands the result back to this page directly.
     signInMethod: 'popup',
   });

@@ -1,4 +1,4 @@
-// B2: share or copy a show's one link (qnastage.tv/show/{code}), on the show
+// B2: share or copy a show's one link (askstage.tv/show/{code}), on the show
 // page and in Studio. "Share" opens the device's share sheet where the browser
 // has one (Web Share); "Copy link" puts the link on the clipboard. Both stay
 // on this page; the result is announced politely.
@@ -18,7 +18,7 @@ import { IonButton } from '@ionic/angular/ion-button';
 
 /** The canonical address of a show's page. */
 export function showURL(code: string): string {
-  return `https://qnastage.tv/show/${code}`;
+  return `https://askstage.tv/show/${code}`;
 }
 
 @Component({
@@ -84,7 +84,7 @@ export class ShareLinkComponent {
   protected async share(): Promise<void> {
     try {
       await this.nav?.share({
-        title: this.title() || 'QnAStage show',
+        title: this.title() || 'AskStage show',
         text: 'Ask and vote on the questions',
         url: this.url(),
       });

@@ -142,7 +142,7 @@ const (
 // copy answers a show streamed without a channel.
 const (
 	DefaultBackgroundPreset = "sunrise-soft"
-	presetBaseURL           = "https://qnastage.tv/assets/stream-backgrounds/"
+	presetBaseURL           = "https://askstage.tv/assets/stream-backgrounds/"
 	maxBackgroundURLBytes   = 1024
 	maxPickerIDBytes        = 64
 	maxGoLiveDestinations   = 3
@@ -405,14 +405,14 @@ func (p *goLivePicture) checkVertical() error {
 }
 
 // streamMark is the short centred footer mark (lane contract, at most 48
-// runes, one line): "QnAStage.tv/show/{code} @{handle}" while it fits, then
+// runes, one line): "AskStage.TV/show/{code} @{handle}" while it fits, then
 // without the code, then without the handle.
 func streamMark(code string, ch *dbo4qnastage.ShowChannel) string {
 	handle := ""
 	if ch != nil && strings.TrimPrefix(ch.Handle, "@") != "" {
 		handle = " @" + strings.TrimPrefix(ch.Handle, "@")
 	}
-	site := "QnAStage.tv"
+	site := "AskStage.TV"
 	withCode := site
 	if code != "" {
 		withCode += "/show/" + code

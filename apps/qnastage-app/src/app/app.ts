@@ -35,7 +35,7 @@ import { landingRootHref } from './landing-root-href';
         <ion-header>
           <ion-toolbar color="light">
             <ion-title>
-              <a class="brand" [href]="landingHref()">QnAStage.tv</a>
+              <a class="brand" [href]="landingHref()">AskStage.TV</a>
             </ion-title>
           </ion-toolbar>
         </ion-header>

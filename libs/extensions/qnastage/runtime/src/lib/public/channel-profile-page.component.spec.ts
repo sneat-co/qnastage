@@ -62,12 +62,12 @@ describe('ChannelProfilePageComponent', () => {
       'No public shows yet',
     );
     const doc = TestBed.inject(DOCUMENT);
-    expect(doc.title).toBe('The Creator · QnAStage.tv');
+    expect(doc.title).toBe('The Creator · AskStage.TV');
     expect(
       doc.head.querySelector('meta[name="robots"]')?.getAttribute('content'),
     ).toBe('noindex');
     fixture.destroy();
-    expect(doc.title).toBe('QnAStage.tv');
+    expect(doc.title).toBe('AskStage.TV');
   });
 
   it('uses the answer the dispatcher kept, without a second read', async () => {

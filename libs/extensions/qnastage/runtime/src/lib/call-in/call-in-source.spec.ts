@@ -45,7 +45,7 @@ function golden(name: string): unknown {
   return body;
 }
 
-describe('frozen QnAStage call-in HTTP', () => {
+describe('frozen AskStage call-in HTTP', () => {
   it('uses only the signed-in offer body and exact private query shapes', async () => {
     const offerBody = golden('offer_call_in');
     const ownBody = golden('my_call_in');
@@ -117,7 +117,7 @@ describe('frozen QnAStage call-in HTTP', () => {
   });
 });
 
-describe('frozen QnAStage call-in invitation HTTP', () => {
+describe('frozen AskStage call-in invitation HTTP', () => {
   it('matches all four private Go goldens and sends only signed-in contract fields', async () => {
     const invitation = golden('prompt_call_in');
     const extension = golden('extend_call_in_prompt');
@@ -230,7 +230,7 @@ describe('frozen QnAStage call-in invitation HTTP', () => {
   });
 });
 
-describe('frozen QnAStage call-in turn HTTP', () => {
+describe('frozen AskStage call-in turn HTTP', () => {
   it('matches the five private Go goldens and sends only the approved revision and invitation identity', async () => {
     const accept = golden('accept_call_in');
     const stop = golden('stop_call_in');

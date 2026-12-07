@@ -15,13 +15,13 @@ import { IonCheckbox } from '@ionic/angular/ion-checkbox';
  * `WithdrawalConsentVersion` in backend/showpurchase/withdrawal_consent.go
  * (the spec checks they match). The server refuses any other version.
  */
-export const WITHDRAWAL_CONSENT_VERSION = 'qnastage-withdrawal-2026-11-21';
+export const WITHDRAWAL_CONSENT_VERSION = 'askstage-withdrawal-2026-12-07';
 
 /** The exact line for a checkout of `units` shows (1 for a single show). */
 export function withdrawalConsentText(units: number): string {
   return units === 1
-    ? 'Start my QnAStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once my show is delivered.'
-    : 'Start my QnAStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once all my shows are delivered.';
+    ? 'Start my AskStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once my show is delivered.'
+    : 'Start my AskStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once all my shows are delivered.';
 }
 
 /** The answer a new checkout request carries. */

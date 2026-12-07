@@ -68,7 +68,7 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 	e.clock.tick()
 	req := createReq(testRequestID)
 	req.Description = "We talk about home studios."
-	req.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "@example-channel"}
+	req.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", ChannelID: "UCexample123", Handle: "@example-channel"}
 	p, created, err := e.f.CreateShow(context.Background(), organiser, req)
 	if err != nil || !created {
 		t.Fatalf("CreateShow: %v, %v", err, created)
@@ -79,8 +79,9 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 		t.Fatalf("planned = %+v", p)
 	}
 	s := readRecord[dbo4qnastage.ShowDbo](t, e.db, dal4qnastage.NewShowKey(testShow))
+	wantChannel := dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "@example-channel"}
 	if s.Kind != dbo4qnastage.ShowKind || s.State != "planning" || s.Code != p.Code || s.StampID != "" ||
-		*s.Channel != *req.Channel || s.Settings != (dbo4qnastage.ShowSettings{Visibility: "unlisted", CallerSeconds: 120, Counters: 10}) {
+		*s.Channel != wantChannel || s.Settings != (dbo4qnastage.ShowSettings{Visibility: "unlisted", CallerSeconds: 120, Counters: 10}) {
 		t.Fatalf("stored show = %+v", s)
 	}
 	// The level is text, stored as its kind only (Sheet 1c, A), and the show

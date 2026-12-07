@@ -51,7 +51,7 @@ import {
           <ion-input
             name="email"
             type="email"
-            label="QnAStage sign-in email"
+            label="AskStage sign-in email"
             labelPlacement="stacked"
             [ngModel]="email()"
             (ngModelChange)="editEmail($event)"

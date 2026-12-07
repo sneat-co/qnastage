@@ -1,4 +1,4 @@
-// Channel link (R6/R6b): qnastage.tv/youtube/@TheCreator is a dispatcher, never
+// Channel link (R6/R6b): askstage.tv/youtube/@TheCreator is a dispatcher, never
 // a page. One live show → /show/{code}; otherwise → /youtube/@TheCreator/profile.
 // An unknown handle shows a not-found card without redirecting.
 import {
@@ -62,7 +62,7 @@ const STATES: readonly ChannelState[] = [
               <ion-list lines="none">
                 <ion-item
                   ><ion-label class="ion-text-wrap"
-                    >No QnAStage creator uses <b>youtube/&#64;NoSuchCreator</b>.
+                    >No AskStage creator uses <b>youtube/&#64;NoSuchCreator</b>.
                     Check the link, or enter a show code.</ion-label
                   ></ion-item
                 >
@@ -85,9 +85,9 @@ const STATES: readonly ChannelState[] = [
                 >TC</span
               >
               <div>
-                <p class="sd-eyebrow">YouTube channel on QnAStage</p>
+                <p class="sd-eyebrow">YouTube channel on AskStage</p>
                 <h1>The Creator</h1>
-                <span class="sd-code">qnastage.tv/youtube/&#64;TheCreator</span>
+                <span class="sd-code">askstage.tv/youtube/&#64;TheCreator</span>
               </div>
             </section>
             <div class="sd-grid">
@@ -188,7 +188,7 @@ const STATES: readonly ChannelState[] = [
                   ></ion-item-divider>
                   <div class="print">
                     <qnastage-sd-qr [size]="128" />
-                    <p class="sd-code">qnastage.tv/youtube/&#64;TheCreator</p>
+                    <p class="sd-code">askstage.tv/youtube/&#64;TheCreator</p>
                     <p class="sd-small">
                       One link that always opens what is live now, or the next
                       show.

@@ -53,7 +53,7 @@ export const appRoutes: Route[] = [
       ),
   },
   {
-    // "Host your AMA" on qnastage.tv: channel, sign-in in place, first show.
+    // "Host your AMA" on askstage.tv: channel, sign-in in place, first show.
     // Public: sign-in happens on the page, at submit.
     path: 'start',
     pathMatch: 'full',
@@ -118,6 +118,6 @@ export const appRoutes: Route[] = [
   // Space's owner or admin opens. Before qnastageRoutes: a plan shares the
   // audience page's address, and everyone else falls through to it.
   ...qnastagePlanningRoutes,
-  // qnastage.tv/show/{code}: the audience's show page.
+  // askstage.tv/show/{code}: the audience's show page.
   ...qnastageRoutes,
 ];

@@ -386,4 +386,39 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(show.state).toBe('cancelled');
     expect(show.start).toBeUndefined();
   });
+
+  it('GET qnastage/space_ask_page?spaceID=: answers null or {handle, publishedAt}', async () => {
+    const empty = setup({ askPage: null });
+    expect(await empty.api.getAskPage('spacezulu7q')).toBeNull();
+    expect(empty.calls).toEqual([
+      {
+        method: 'get',
+        path: 'qnastage/space_ask_page',
+        params: { spaceID: 'spacezulu7q' },
+      },
+    ]);
+
+    const { api } = setup({
+      askPage: { handle: 'alex', publishedAt: '2026-12-07T17:00:00Z' },
+    });
+    expect(await api.getAskPage('spacezulu7q')).toEqual({
+      handle: 'alex',
+      publishedAt: '2026-12-07T17:00:00Z',
+    });
+  });
+
+  it('POST qnastage/claim_ask_page: answers {askPage}', async () => {
+    const { api, calls } = setup({
+      askPage: { handle: 'alex', publishedAt: '2026-12-07T17:00:00Z' },
+    });
+    const saved = await api.claimAskPage('spacezulu7q', 'alex');
+    expect(calls).toEqual([
+      {
+        method: 'post',
+        path: 'qnastage/claim_ask_page',
+        body: { spaceID: 'spacezulu7q', handle: 'alex' },
+      },
+    ]);
+    expect(saved.handle).toBe('alex');
+  });
 });

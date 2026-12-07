@@ -18,9 +18,9 @@ describe('showMeta', () => {
       notFound: false,
     });
     expect(m).toEqual({
-      title: 'Cooking on a budget · QnAStage.tv',
+      title: 'Cooking on a budget · AskStage.TV',
       description: 'A live hour on cooking well for less.',
-      url: 'https://qnastage.tv/show/k7f2xm',
+      url: 'https://askstage.tv/show/k7f2xm',
       noindex: false,
       canonical: true,
     });
@@ -28,7 +28,7 @@ describe('showMeta', () => {
 
   it('falls back to a generic line without an agenda or title', () => {
     const m = showMeta({ code: 'abc', state: 'scheduled', notFound: false });
-    expect(m.title).toBe('Live AMA video show · QnAStage.tv');
+    expect(m.title).toBe('Live AMA video show · AskStage.TV');
     expect(m.description).toContain('“Live AMA video show”');
   });
 
@@ -83,7 +83,7 @@ describe('showMeta', () => {
   it('marks an unknown code noindex', () => {
     const m = showMeta({ code: 'zzz', notFound: true });
     expect(m.noindex).toBe(true);
-    expect(m.title).toBe('Show not found · QnAStage.tv');
+    expect(m.title).toBe('Show not found · AskStage.TV');
     // #14 review: no canonical link for a code that answers no show.
     expect(m.canonical).toBe(false);
   });
@@ -119,10 +119,10 @@ describe('questionMeta', () => {
       found,
     });
     expect(m).toEqual({
-      title: 'How do you plan a week of dinners for under €40? · QnAStage.tv',
+      title: 'How do you plan a week of dinners for under €40? · AskStage.TV',
       description:
-        'Question 3 from “Cooking on a budget” on QnAStage.tv: watch the answer. How do you plan a week of dinners for under €40?',
-      url: 'https://qnastage.tv/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-plan',
+        'Question 3 from “Cooking on a budget” on AskStage.TV: watch the answer. How do you plan a week of dinners for under €40?',
+      url: 'https://askstage.tv/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-plan',
       noindex: false,
       canonical: true,
     });
@@ -135,7 +135,7 @@ describe('questionMeta', () => {
       questionID: 'q_AbCdEf0123456789xY',
       found: { ...found, text, hasClip: false },
     });
-    expect(Array.from(m.title.replace(' · QnAStage.tv', '')).length).toBe(
+    expect(Array.from(m.title.replace(' · AskStage.TV', '')).length).toBe(
       QUESTION_META_TITLE_MAX,
     );
     expect(Array.from(m.description).length).toBe(SHOW_META_DESCRIPTION_MAX);
@@ -149,6 +149,6 @@ describe('questionMeta', () => {
     });
     expect(m.noindex).toBe(true);
     expect(m.canonical).toBe(false);
-    expect(m.title).toBe('Question not found · QnAStage.tv');
+    expect(m.title).toBe('Question not found · AskStage.TV');
   });
 });

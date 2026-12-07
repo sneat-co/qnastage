@@ -1,7 +1,7 @@
-// The audience's show page at qnastage.tv/show/{code}: the public question list
+// The audience's show page at askstage.tv/show/{code}: the public question list
 // (on air, up next by votes, answered), voting, and asking a typed question.
 // Flow map:
-//   stream shows qnastage.tv/show/{code} ──▶ this page
+//   stream shows askstage.tv/show/{code} ──▶ this page
 //   home page ("Join a show", code form) ──Open the show──▶ this page
 //   this page ──Vote while signed out──▶ /login#/{code} ──▶ back here
 //   this page ──Send question while signed out──▶ draft kept in the tab
@@ -198,7 +198,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
 })
 export class AudiencePageComponent implements OnDestroy {
   protected readonly appHome = inject(QNASTAGE_APP_HOME);
-  /** The show code, from the route (qnastage.tv/show/{code}). */
+  /** The show code, from the route (askstage.tv/show/{code}). */
   readonly code = input.required<string>();
 
   /** D22: the mailto report link, or undefined while no inbox is configured. */
@@ -560,7 +560,7 @@ export class AudiencePageComponent implements OnDestroy {
           title: this.$title(),
           startMs: ms,
           description: this.$preShow().description,
-          url: `https://qnastage.tv/show/${this.code()}`,
+          url: `https://askstage.tv/show/${this.code()}`,
         },
         this.$clock(),
       ),
@@ -573,7 +573,7 @@ export class AudiencePageComponent implements OnDestroy {
   );
 
   protected readonly $title = computed(
-    () => this.$live()?.header.title || 'QnAStage show',
+    () => this.$live()?.header.title || 'AskStage show',
   );
   protected readonly $notFound = computed(
     () => this.board.$liveError() && !this.$live(),

@@ -21,7 +21,7 @@ afterEach(() => TestBed.resetTestingModule());
 
 describe('caption rules', () => {
   it('accepts one line of 1..48 characters', () => {
-    expect(validCaptionLine(' Alex T - Founder of QnAStage.tv ')).toBe(true);
+    expect(validCaptionLine(' Alex T - Founder of AskStage.TV ')).toBe(true);
     expect(validCaptionLine('  ')).toBe(false);
     expect(validCaptionLine('a'.repeat(49))).toBe(false);
     expect(validCaptionLine('é'.repeat(48))).toBe(true);

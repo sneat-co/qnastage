@@ -13,7 +13,7 @@
 //   /studio (a published row) ──Cancel show, confirmed──▶ stays; "Cancelled"
 //   /studio/show/{code} ──"My shows"──▶ /studio?space=
 //
-// qnastage.tv/show/{code} is the audience's page (qnastageRoutes). A plan has the
+// askstage.tv/show/{code} is the audience's page (qnastageRoutes). A plan has the
 // same address from its creation (owner, Sheet 1a Q4): the planned page
 // matches it first, but only when show_by_code answers a plan to the signed-in
 // caller (its Space's owner or admin). Everyone else falls through to the
@@ -130,13 +130,13 @@ export const plannerGuard: CanActivateFn = async (_route, state) => {
   return router.parseUrl(loginRedirectPath(state.url));
 };
 
-/** Matches qnastage.tv/studio/show/{code}/edit (AP-1). */
+/** Matches askstage.tv/studio/show/{code}/edit (AP-1). */
 export function editShowMatcher(segments: UrlSegment[]): UrlMatchResult | null {
   return prefixedCodeMatcher(['studio', 'show'], segments, 'edit');
 }
 
 /**
- * qnastage.tv/show/{code} for the planned page: the audience page's matcher, as
+ * askstage.tv/show/{code} for the planned page: the audience page's matcher, as
  * its own function so the two routes stay told apart.
  */
 export function plannedShowMatcher(
@@ -146,7 +146,7 @@ export function plannedShowMatcher(
 }
 
 /**
- * qnastage.tv/studio/show/{code} for the planned page: the host dashboard's
+ * askstage.tv/studio/show/{code} for the planned page: the host dashboard's
  * matcher, as its own function so the two routes stay told apart.
  */
 export function studioPlannedShowMatcher(

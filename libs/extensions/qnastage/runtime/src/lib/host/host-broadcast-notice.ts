@@ -8,5 +8,5 @@ export const HOST_BROADCAST_NOTICE_ID = 'qnastage-host-broadcast-v1';
 
 export const HOST_BROADCAST_NOTICE: HostBroadcastWording = Object.freeze({
   wording: HOST_BROADCAST_NOTICE_ID,
-  text: 'I agree that my camera and microphone go out on the live stream while I am on stage. Viewers on the show’s public channels can see my video and hear my voice, and the streaming platforms can keep a permanent recording for public replay. I can withdraw consent for future broadcast, but QnAStage cannot remove what has already aired.',
+  text: 'I agree that my camera and microphone go out on the live stream while I am on stage. Viewers on the show’s public channels can see my video and hear my voice, and the streaming platforms can keep a permanent recording for public replay. I can withdraw consent for future broadcast, but AskStage cannot remove what has already aired.',
 });

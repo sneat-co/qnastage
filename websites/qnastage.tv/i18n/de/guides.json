@@ -1,13 +1,15 @@
 {
- "AMA guides for live creators — QnAStage.tv": "AMA-Ratgeber für Live-Creator — QnAStage.tv",
+ "AMA guides for live creators — AskStage.TV": "AMA-Ratgeber für Live-Creator — AskStage.TV",
  "Skip to content": "Zum Inhalt springen",
  "<span class=\"dot soft-glow\"></span>GUIDES": "<span class=\"dot soft-glow\"></span>RATGEBER",
  "Host a better <em>live AMA.</em>": "Hoste ein besseres <em>Live-AMA.</em>",
  "Practical guides to running an Ask Me Anything (AMA) on your own stream: how to run a good one on YouTube or Twitch, how to use video questions and callers, and why a regular show can help you grow.": "Praktische Ratgeber für ein AMA (Ask Me Anything) in deinem eigenen Stream: wie ein gutes AMA auf YouTube oder Twitch gelingt, wie du Videofragen und Anrufer einsetzt und warum eine regelmäßige Show dir beim Wachsen helfen kann.",
  "Choosing an AMA question queue for a live stream? Read <a class=\"text-link\" href=\"/compare/live-qa-question-tools/\">live Q&amp;A question tools for AMAs compared</a>.": "Suchst du eine AMA-Fragen-Warteschlange für einen Livestream? Lies <a class=\"text-link\" href=\"/compare/live-qa-question-tools/\">Live-Q&amp;A-Tools für AMAs im Vergleich</a>.",
+ "How to run a live Q&amp;A session": "So führst du eine Live-Q&amp;A-Session",
+ "Formats with short examples, a before, during and after run of show, moderation, and how to close the loop.": "Formate mit kurzen Beispielen, Ablauf vorher, während und nachher, Moderation und wie du den Kreis schließt.",
+ "Read the guide →": "Zum Ratgeber →",
  "Live AMA with no viewers? What to do": "Live-AMA ohne Zuschauer: Was tun",
  "A plan for a live stream with no viewers or nobody in chat: questions in advance, seed questions, a guest, and what to do after.": "Ein Plan für einen Livestream ohne Zuschauer oder ohne jemanden im Chat: Fragen im Voraus, Einstiegsfragen, ein Gast und was danach kommt.",
- "Read the guide →": "Zum Ratgeber →",
  "How to answer unanswered AMA questions": "Unbeantwortete AMA-Fragen beantworten",
  "Sort the leftover questions after a live stream, pick where to answer them, and use a short AMA follow-up template.": "Sortiere die übrigen Fragen nach einem Livestream, wähle den Ort für die Antworten und nutze eine kurze AMA-Follow-up-Vorlage.",
  "AMA question ideas for a live Q&amp;A": "AMA-Fragenideen für ein Live-Q&amp;A",
@@ -42,5 +44,6 @@
  "A host reads an open notebook by lamplight beside a window onto a dusk landscape, where signposts and a winding path lead to a lit stage.": "Eine Gastgeberin liest im Lampenlicht in einem aufgeschlagenen Notizbuch neben einem Fenster zur Abendlandschaft, in der Wegweiser und ein gewundener Pfad zu einer beleuchteten Bühne führen.",
  "AMA guides": "AMA-Ratgeber",
  "Live stream Q&A with audience upvotes": "Livestream-Q&A mit Upvotes aus dem Publikum",
- "AMA question ideas for a live Q&A": "AMA-Fragenideen für ein Live-Q&A"
+ "AMA question ideas for a live Q&A": "AMA-Fragenideen für ein Live-Q&A",
+ "How to run a live Q&A session": "So führst du eine Live-Q&A-Session"
 }

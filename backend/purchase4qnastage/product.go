@@ -631,8 +631,8 @@ func (p *Product) readHostedTargetTx(ctx context.Context, tx dal.ReadTransaction
 	if err != nil || !found || claim.Fenced || claim.InvoiceID == "" {
 		return hostedTarget{}, err
 	}
-	if claim.Owner.Scope.ProductID != ProductID {
-		return hostedTarget{}, fmt.Errorf("%w: payment %s belongs to %s", moneymodule.ErrInvalidSnapshot, pi, claim.Owner.Scope.ProductID)
+	if claim.Owner.ProductID != ProductID {
+		return hostedTarget{}, fmt.Errorf("%w: payment %s belongs to %s", moneymodule.ErrInvalidSnapshot, pi, claim.Owner.ProductID)
 	}
 	order, ok, err := ftx.Order(ctx, claim.Owner)
 	if err != nil || !ok {

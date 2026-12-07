@@ -1,4 +1,4 @@
-// Read-only presentation of QnAStage’s paid audience brackets. Checkout uses the server-verified tier.
+// Read-only presentation of AskStage’s paid audience brackets. Checkout uses the server-verified tier.
 export const paidShowAudienceBrackets = [
   { id: '0', label: 'Up to 999', single: 19, monthly: 8, roomPersonMinutes: 300 },
   { id: '1', label: '1,000+', single: 24, monthly: 12, roomPersonMinutes: 600 },

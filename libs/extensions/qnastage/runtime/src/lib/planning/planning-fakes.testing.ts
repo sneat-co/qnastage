@@ -12,14 +12,16 @@ import type {
   TabStore,
 } from './organiser-space';
 import type { AccountState, PlanningSpace } from './planner';
-import type {
-  CreateShowBody,
-  EditShowBody,
-  PlannedShow,
-  PlanningApi,
-  ShowDateBody,
-  ShowRefBody,
-  ShowVisibilityBody,
+import {
+  normalizeAskHandle,
+  type AskPageInfo,
+  type CreateShowBody,
+  type EditShowBody,
+  type PlannedShow,
+  type PlanningApi,
+  type ShowDateBody,
+  type ShowRefBody,
+  type ShowVisibilityBody,
 } from './planning-api';
 import type { ConfirmOptions, PlanningDialogs } from './planning-dialogs';
 
@@ -61,7 +63,7 @@ export function refusal(
   });
 }
 
-/** A lost answer: no QnAStage body. */
+/** A lost answer: no AskStage body. */
 export const NO_ANSWER = new HttpErrorResponse({ status: 0, error: null });
 
 type Step<T> = () => Promise<T>;
@@ -81,6 +83,10 @@ export class FakePlanningApi implements PlanningApi {
   /** Start moves since Publish, by show ID (Sheet 1b, D4: at most 2). */
   readonly moves = new Map<string, number>();
   shows: PlannedShow[] = [GOLDEN_SHOW];
+  readonly askPageReads: string[] = [];
+  readonly askPageClaims: { readonly spaceID: string; readonly handle: string }[] = [];
+  readonly askPages = new Map<string, AskPageInfo>();
+  readonly takenAskHandles = new Set<string>(['askstage', 'qnastage']);
   /** Set to make the next call of that kind fail (taken once). */
   failNext: Partial<
     Record<
@@ -95,7 +101,9 @@ export class FakePlanningApi implements PlanningApi {
       | 'setDate'
       | 'changeDate'
       | 'removeDate'
-      | 'visibility',
+      | 'visibility'
+      | 'getAskPage'
+      | 'claimAskPage',
       unknown
     >
   > = {};
@@ -261,6 +269,38 @@ export class FakePlanningApi implements PlanningApi {
       const s = this.shows.find((x) => x.code === code);
       if (!s) throw refusal(404, 'show_not_found');
       return s;
+    });
+  }
+
+  getAskPage(spaceID: string): Promise<AskPageInfo | null> {
+    this.askPageReads.push(spaceID);
+    return this.run('getAskPage', async () => this.askPages.get(spaceID) ?? null);
+  }
+
+  claimAskPage(spaceID: string, handle: string): Promise<AskPageInfo> {
+    this.askPageClaims.push({ spaceID, handle });
+    return this.run('claimAskPage', async () => {
+      const normalized = normalizeAskHandle(handle);
+      const bytes = new TextEncoder().encode(normalized).length;
+      if (bytes < 2 || bytes > 60) {
+        throw refusal(400, 'bad_request');
+      }
+      const existing = this.askPages.get(spaceID);
+      if (existing?.handle === normalized) return existing;
+      if (this.takenAskHandles.has(normalized)) {
+        throw refusal(409, 'ask_handle_unavailable');
+      }
+      const owner = [...this.askPages.entries()].find(
+        ([sid, info]) => sid !== spaceID && info.handle === normalized,
+      );
+      if (owner) throw refusal(409, 'ask_handle_unavailable');
+      if (existing) this.takenAskHandles.add(existing.handle);
+      const next: AskPageInfo = {
+        handle: normalized,
+        publishedAt: existing?.publishedAt ?? '2026-12-07T00:00:00Z',
+      };
+      this.askPages.set(spaceID, next);
+      return next;
     });
   }
 }

@@ -54,7 +54,7 @@ export const MANAGE_CHANNELS_ROUTE = '/videostreaming/channels';
 
 export const DEFAULT_PRESET = 'sunrise-soft';
 
-const PRESET_BASE = 'https://qnastage.tv/assets/stream-backgrounds/';
+const PRESET_BASE = 'https://askstage.tv/assets/stream-backgrounds/';
 
 /** The 8 built-in presets, used until (or when) the server's list is not available. */
 export const PRESETS: readonly BackgroundOption[] = [

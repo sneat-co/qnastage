@@ -1,4 +1,4 @@
-/* QnAStage.tv site script. Ported from design direction 4b "Raised Hands".
+/* AskStage.TV site script. Ported from design direction 4b "Raised Hands".
    Every block is guarded so one file serves every page. */
 (function () {
   // Translated pages set window.QNASTAGE_T (built from i18n/<locale>/common.json); English falls back to the key.

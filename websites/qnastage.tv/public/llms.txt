@@ -1,37 +1,38 @@
-# QnAStage.tv
+# AskStage.TV
 
-QnAStage.tv turns a creator's live stream into a live Q&A call-in show. The audience keeps watching on the creator's own YouTube or Twitch stream, asks short video questions (or types them) and upvotes them on an QnAStage.tv page (questions show after the host approves them), a viewer who asked can offer to call in, and the host approves callers and brings one on air at a time by default. Guests and callers wait backstage until the host brings them on. QnAStage.tv mixes the show and sends it straight to the creator's YouTube or Twitch channel, or to several channels at once; creators who use OBS can add the show as a browser source instead. Guests join from a browser link. Prices include VAT and scale by audience size (pick the row for your biggest channel). One show is pay once with no subscription; 5-packs and 10-packs are pay once; Weekly host covers 4 shows every 4 weeks (billed every 4 weeks) and Monthly host covers 12 shows a year (billed once a year). Each plan includes the same tools. Your tier uses the subscriber or follower count at purchase. Credits can be redeemed across the buyer’s channels up to the purchased size limit. QnAStage checks the show’s channel at redemption and rechecks the subscription before renewal. Any price change requires the payer’s acceptance. Bands: {{bands}}. A boundary belongs to the higher level. Viewers ask, vote and call in for free; they can also buy credits to boost a question, spent only when the question is taken on the show, and the host receives 80% of boost revenue after VAT. Each show includes room time for everyone in its rooms: 5 hours (300 person-minutes) at the smallest size and 5 more hours (300 person-minutes) at each size up. A creator referral program pays partners 25% of what referred creators pay for shows and 10% of what they earn from boosts, for 12 months. QnAStage.tv is part of the Sneat Co. product family.
+AskStage.TV turns a creator's live stream into a live Q&A call-in show. The audience keeps watching on the creator's own YouTube or Twitch stream, asks short video questions (or types them) and upvotes them on an AskStage.TV page (questions show after the host approves them), a viewer who asked can offer to call in, and the host approves callers and brings one on air at a time by default. Guests and callers wait backstage until the host brings them on. AskStage.TV mixes the show and sends it straight to the creator's YouTube or Twitch channel, or to several channels at once; creators who use OBS can add the show as a browser source instead. Guests join from a browser link. Prices include VAT and scale by audience size (pick the row for your biggest channel). One show is pay once with no subscription; 5-packs and 10-packs are pay once; Weekly host covers 4 shows every 4 weeks (billed every 4 weeks) and Monthly host covers 12 shows a year (billed once a year). Each plan includes the same tools. Your tier uses the subscriber or follower count at purchase. Credits can be redeemed across the buyer’s channels up to the purchased size limit. AskStage checks the show’s channel at redemption and rechecks the subscription before renewal. Any price change requires the payer’s acceptance. Bands: {{bands}}. A boundary belongs to the higher level. Viewers ask, vote and call in for free; they can also buy credits to boost a question, spent only when the question is taken on the show, and the host receives 80% of boost revenue after VAT. Each show includes room time for everyone in its rooms: 5 hours (300 person-minutes) at the smallest size and 5 more hours (300 person-minutes) at each size up. A creator referral program pays partners 25% of what referred creators pay for shows and 10% of what they earn from boosts, for 12 months. AskStage.TV is part of the Sneat Co. product family.
 
-- https://qnastage.tv/ — overview
-- https://qnastage.tv/how-it-works/ — a show, step by step
-- https://qnastage.tv/pricing/ — price per show by channel size
-- https://qnastage.tv/earn/ — estimate what a live Q&A could earn from tickets, question boosts and referrals
-- https://qnastage.tv/for-your-audience/ — what viewers, voters, callers and guests see
-- https://qnastage.tv/partners/ — creator referral and affiliate program
-- https://qnastage.tv/guides/ — guides to hosting a live AMA
-- https://qnastage.tv/compare/live-qa-question-tools/ — live Q&A question tools for AMAs compared: how viewers ask, upvotes, approval, call-ins, video questions and pricing for QnAStage.tv, StreamYard, Restream, Slido and Meld Studio
-- https://qnastage.tv/guides/regular-ama-grow-channel-faster/ — why a regular AMA can help a channel grow
-- https://qnastage.tv/guides/live-ama-tips/ — 7 tips for a successful live AMA video session
-- https://qnastage.tv/guides/bring-viewers-on-air-live-ama/ — how to bring viewers on air in a live AMA
-- https://qnastage.tv/guides/host-ama-youtube-live/ — how to host an AMA on YouTube Live
-- https://qnastage.tv/guides/host-ama-twitch/ — how to host an AMA on Twitch
-- https://qnastage.tv/guides/video-questions-live-ama/ — how to use video questions in a live AMA
-- https://qnastage.tv/guides/paid-ama-questions/ — Super Chat, Bits, question boosts and tickets compared
-- https://qnastage.tv/guides/earn-from-small-live-audience/ — YouTube and Twitch earning thresholds, and what a small audience can pay for first
-- https://qnastage.tv/guides/grow-as-ama-guest/ — growing a channel by appearing as a guest or expert on other creators' AMAs
-- https://qnastage.tv/guides/ama-for-large-audience/ — why big channels run AMAs (research, closeness, brand) and how to handle the volume
-- https://qnastage.tv/guides/live-stream-qa-upvotes/ — running a live stream Q&A where viewers upvote the questions they want answered
-- https://qnastage.tv/guides/handle-trolls-live-ama/ — how to deal with trolls on a live stream, screening the question queue and taking a guest off air
-- https://qnastage.tv/guides/ama-question-ideas/ — AMA question ideas, seed questions and how to word a prompt so viewers ask useful questions
-- https://qnastage.tv/guides/answer-unanswered-ama-questions/ — how to answer unanswered AMA questions after a live stream, with a follow-up template and checklist
-- https://qnastage.tv/guides/live-ama-no-viewers/ — what to do on a live AMA with no viewers or an empty chat: questions in advance, seed questions, a guest, and the recording afterwards
-- https://qnastage.tv/guides/set-a-measurable-ama-goal/ — setting one measurable goal for your next four AMAs and reviewing it after each show
-- https://qnastage.tv/about/tech-stack/ — current website technology
+- https://askstage.tv/ — overview
+- https://askstage.tv/how-it-works/ — a show, step by step
+- https://askstage.tv/pricing/ — price per show by channel size
+- https://askstage.tv/earn/ — estimate what a live Q&A could earn from tickets, question boosts and referrals
+- https://askstage.tv/for-your-audience/ — what viewers, voters, callers and guests see
+- https://askstage.tv/partners/ — creator referral and affiliate program
+- https://askstage.tv/guides/ — guides to hosting a live AMA
+- https://askstage.tv/guides/how-to-run-live-qa/ — how to run a live Q&A session: formats with examples, a run of show, moderation and closing the loop
+- https://askstage.tv/compare/live-qa-question-tools/ — live Q&A question tools for AMAs compared: how viewers ask, upvotes, approval, call-ins, video questions and pricing for AskStage.TV, StreamYard, Restream, Slido and Meld Studio
+- https://askstage.tv/guides/regular-ama-grow-channel-faster/ — why a regular AMA can help a channel grow
+- https://askstage.tv/guides/live-ama-tips/ — 7 tips for a successful live AMA video session
+- https://askstage.tv/guides/bring-viewers-on-air-live-ama/ — how to bring viewers on air in a live AMA
+- https://askstage.tv/guides/host-ama-youtube-live/ — how to host an AMA on YouTube Live
+- https://askstage.tv/guides/host-ama-twitch/ — how to host an AMA on Twitch
+- https://askstage.tv/guides/video-questions-live-ama/ — how to use video questions in a live AMA
+- https://askstage.tv/guides/paid-ama-questions/ — Super Chat, Bits, question boosts and tickets compared
+- https://askstage.tv/guides/earn-from-small-live-audience/ — YouTube and Twitch earning thresholds, and what a small audience can pay for first
+- https://askstage.tv/guides/grow-as-ama-guest/ — growing a channel by appearing as a guest or expert on other creators' AMAs
+- https://askstage.tv/guides/ama-for-large-audience/ — why big channels run AMAs (research, closeness, brand) and how to handle the volume
+- https://askstage.tv/guides/live-stream-qa-upvotes/ — running a live stream Q&A where viewers upvote the questions they want answered
+- https://askstage.tv/guides/handle-trolls-live-ama/ — how to deal with trolls on a live stream, screening the question queue and taking a guest off air
+- https://askstage.tv/guides/ama-question-ideas/ — AMA question ideas, seed questions and how to word a prompt so viewers ask useful questions
+- https://askstage.tv/guides/answer-unanswered-ama-questions/ — how to answer unanswered AMA questions after a live stream, with a follow-up template and checklist
+- https://askstage.tv/guides/live-ama-no-viewers/ — what to do on a live AMA with no viewers or an empty chat: questions in advance, seed questions, a guest, and the recording afterwards
+- https://askstage.tv/guides/set-a-measurable-ama-goal/ — setting one measurable goal for your next four AMAs and reviewing it after each show
+- https://askstage.tv/about/tech-stack/ — current website technology
 
-Translations: every page above also exists in Spanish, German, French, Brazilian Portuguese and Russian under a language prefix, same path after it (e.g. https://qnastage.tv/de/pricing/). English is the original; the privacy and terms pages stay in English in every language.
+Translations: every page above also exists in Spanish, German, French, Brazilian Portuguese and Russian under a language prefix, same path after it (e.g. https://askstage.tv/de/pricing/). English is the original; the privacy and terms pages stay in English in every language.
 
-- https://qnastage.tv/es/ — Español
-- https://qnastage.tv/de/ — Deutsch
-- https://qnastage.tv/fr/ — Français
-- https://qnastage.tv/pt-br/ — Português (BR)
-- https://qnastage.tv/ru/ — Русский
+- https://askstage.tv/es/ — Español
+- https://askstage.tv/de/ — Deutsch
+- https://askstage.tv/fr/ — Français
+- https://askstage.tv/pt-br/ — Português (BR)
+- https://askstage.tv/ru/ — Русский

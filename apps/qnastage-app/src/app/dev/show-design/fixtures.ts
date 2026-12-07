@@ -8,7 +8,7 @@ import {
 
 export const SHOW_CODE = 'k7f2xm';
 export const SHOW_TITLE = 'Cooking on a budget: ask me anything';
-export const SHOW_LINK = `qnastage.tv/show/${SHOW_CODE}`;
+export const SHOW_LINK = `askstage.tv/show/${SHOW_CODE}`;
 
 export type FrameState = 'scheduled' | 'preparing' | 'live' | 'ended';
 export const FRAME_STATES: readonly FrameState[] = [
@@ -81,14 +81,14 @@ export interface Caption {
 }
 
 export const INITIAL_CAPTIONS: Readonly<Record<string, Caption>> = {
-  u_alex: { name: '', note: 'Founder of QnAStage.tv' },
+  u_alex: { name: '', note: 'Founder of AskStage.TV' },
 };
 
 export function captionName(p: FixturePerson, c: Caption | undefined): string {
   return c?.name.trim() || displayTitle(p);
 }
 
-/** R4c: the MVP caption is one line, "Alex T - Founder of QnAStage.tv". */
+/** R4c: the MVP caption is one line, "Alex T - Founder of AskStage.TV". */
 export function oneLineCaption(
   p: FixturePerson,
   c: Caption | undefined,
@@ -202,7 +202,7 @@ export const STREAMS: readonly FixtureStream[] = [
   { id: 'kick', title: 'Kick', latency: '~5 s behind' },
 ];
 
-/** Local gradient thumbnails: the real preset images live on qnastage.tv, which the prototype never loads. */
+/** Local gradient thumbnails: the real preset images live on askstage.tv, which the prototype never loads. */
 const PRESET_COLORS: Record<string, [string, string]> = {
   'sunrise-soft': ['#fff0db', '#d2bce7'],
   'peach-haze': ['#ffd9c2', '#f3b8a4'],
