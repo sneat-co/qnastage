@@ -174,6 +174,50 @@ export interface ShowDateBody extends ShowRefBody {
   readonly durationMinutes: number;
 }
 
+export interface AskPageInfo {
+  readonly handle: string;
+  readonly publishedAt: string;
+}
+
+export interface SpaceAskPageAnswer {
+  readonly askPage: AskPageInfo | null;
+}
+
+export const MIN_ASK_HANDLE_BYTES = 2;
+export const MAX_ASK_HANDLE_BYTES = 60;
+
+/**
+ * Normalizes a raw Ask page handle identically to the server's `slugs.Normalize`:
+ * Unicode NFC, lowercased, non-letter/digit runs collapsed to '-', trimmed of '-'.
+ */
+export function normalizeAskHandle(raw: string): string {
+  const collapsed = raw
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{Nd}]+/gu, '-');
+  let start = 0;
+  while (start < collapsed.length && collapsed[start] === '-') start++;
+  let end = collapsed.length;
+  while (end > start && collapsed[end - 1] === '-') end--;
+  return collapsed.slice(start, end);
+}
+
+/** Validates a raw Ask page handle and returns `{ handle, problem? }`. */
+export function validateAskHandle(raw: string): {
+  readonly handle: string;
+  readonly problem?: string;
+} {
+  const handle = normalizeAskHandle(raw);
+  const bytes = new TextEncoder().encode(handle).length;
+  if (bytes < MIN_ASK_HANDLE_BYTES) {
+    return { handle, problem: 'Enter at least 2 letters or numbers.' };
+  }
+  if (bytes > MAX_ASK_HANDLE_BYTES) {
+    return { handle, problem: 'Use 60 bytes or fewer for your handle.' };
+  }
+  return { handle };
+}
+
 export interface ShowAnswer {
   readonly show: PlannedShow;
 }
@@ -231,6 +275,10 @@ export interface PlanningApi {
   removeShowDate(body: ShowRefBody): Promise<PlannedShow>;
   /** Public or unlisted (set_show_visibility); refused for a cancelled show. */
   setShowVisibility(body: ShowVisibilityBody): Promise<PlannedShow>;
+  /** Currently claimed permanent Ask page handle for the Space, if any. */
+  getAskPage?(spaceID: string): Promise<AskPageInfo | null>;
+  /** Reserves or renames the Space's permanent Ask page handle. */
+  claimAskPage?(spaceID: string, handle: string): Promise<AskPageInfo>;
 }
 
 export const QNASTAGE_PLANNING_API = new InjectionToken<PlanningApi>(
@@ -336,5 +384,28 @@ export class SneatPlanningApi implements PlanningApi {
       ),
     );
     return a.show;
+  }
+
+  async getAskPage(spaceID: string): Promise<AskPageInfo | null> {
+    const a = await firstValueFrom(
+      this.api.get<SpaceAskPageAnswer>(
+        'qnastage/space_ask_page',
+        new HttpParams({ fromObject: { spaceID } }),
+      ),
+    );
+    return a?.askPage ?? null;
+  }
+
+  async claimAskPage(spaceID: string, handle: string): Promise<AskPageInfo> {
+    const a = await firstValueFrom(
+      this.api.post<SpaceAskPageAnswer>('qnastage/claim_ask_page', {
+        spaceID,
+        handle,
+      }),
+    );
+    if (!a?.askPage) {
+      throw new Error('Ask page answer missing');
+    }
+    return a.askPage;
   }
 }

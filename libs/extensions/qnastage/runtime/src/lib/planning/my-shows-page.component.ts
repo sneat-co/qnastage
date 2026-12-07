@@ -46,6 +46,7 @@ import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
+import { IonInput } from '@ionic/angular/ion-input';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
@@ -69,12 +70,16 @@ import { startText, STATE_TEXT } from './plan-labels';
 import {
   QNASTAGE_PLANNING_API,
   NOT_STARTED_LIMIT,
+  type AskPageInfo,
   type PlannedShow,
+  validateAskHandle,
 } from './planning-api';
 import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
 import { QNASTAGE_PLANNING_DIALOGS } from './planning-dialogs';
+import { errorCode } from '../api-errors';
 import { planningErrorText } from './planning-errors';
 import { ChangeDateFormComponent } from './change-date-form.component';
+import { CopyLinkComponent } from './copy-link.component';
 import { QnastageDiscountLinks } from './discount-links';
 import { StudioDiscountsComponent } from './studio-discounts.component';
 
@@ -95,6 +100,7 @@ type ListState =
   imports: [
     ShowCodeEntryComponent,
     ChangeDateFormComponent,
+    CopyLinkComponent,
     StudioDiscountsComponent,
     RouterLink,
     IonBadge,
@@ -103,6 +109,7 @@ type ListState =
     IonCard,
     IonContent,
     IonHeader,
+    IonInput,
     IonItem,
     IonItemDivider,
     IonLabel,
@@ -221,6 +228,132 @@ type ListState =
             </div>
           </ion-card>
         } @else {
+          @let sid = $spaceID();
+          @if (sid) {
+            @let askPage = $askPage();
+            <ion-card data-test="ask-page-card">
+              <ion-item-divider color="light">
+                <ion-label><h2>Your Ask page</h2></ion-label>
+                @if (askPage && !$askEditing()) {
+                  <ion-button
+                    slot="end"
+                    fill="clear"
+                    size="small"
+                    data-test="ask-handle-edit"
+                    (click)="editAskHandle()"
+                    >Change handle</ion-button
+                  >
+                }
+              </ion-item-divider>
+              @if ($askLoading() && askPage === undefined && !$askEditing()) {
+                <ion-list lines="none">
+                  <ion-item
+                    ><ion-skeleton-text animated style="width: 55%"
+                  /></ion-item>
+                </ion-list>
+              } @else if ($askLoadError(); as loadErr) {
+                <ion-list lines="none">
+                  <ion-item lines="none" data-test="ask-load-error">
+                    <ion-label class="ion-text-wrap problem">{{
+                      loadErr
+                    }}</ion-label>
+                    <ion-button
+                      slot="end"
+                      fill="outline"
+                      data-test="ask-load-retry"
+                      (click)="loadAskPage(sid)"
+                      >Retry</ion-button
+                    >
+                  </ion-item>
+                </ion-list>
+              } @else if (askPage && !$askEditing()) {
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-label class="ion-text-wrap">
+                      <h3 data-test="ask-page-url">
+                        askstage.tv/ask/{{ askPage.handle }}
+                      </h3>
+                      <p>Audience question page</p>
+                    </ion-label>
+                    <qnastage-copy-link
+                      slot="end"
+                      [compact]="true"
+                      [url]="'https://askstage.tv/ask/' + askPage.handle"
+                    />
+                  </ion-item>
+                </ion-list>
+                <div class="actions">
+                  <ion-button
+                    fill="outline"
+                    size="small"
+                    data-test="ask-page-open"
+                    [routerLink]="['/ask', askPage.handle]"
+                    >Open Ask page</ion-button
+                  >
+                </div>
+              } @else {
+                <form (submit)="$event.preventDefault(); saveAskHandle()">
+                  <ion-list lines="none">
+                    <ion-item>
+                      <ion-input
+                        data-test="ask-handle-input"
+                        label="Ask page handle"
+                        labelPlacement="stacked"
+                        placeholder="alex"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        [value]="$askDraft()"
+                        (ionInput)="onAskDraftInput($event.detail.value ?? '')"
+                      />
+                    </ion-item>
+                    @if ($askPreview().handle) {
+                      <ion-item lines="none">
+                        <ion-note class="ion-text-wrap hint" data-test="ask-handle-preview">
+                          Your public link: askstage.tv/ask/{{
+                            $askPreview().handle
+                          }}
+                        </ion-note>
+                      </ion-item>
+                    }
+                    @if (askPage) {
+                      <ion-item lines="none">
+                        <ion-note
+                          class="ion-text-wrap hint"
+                          data-test="ask-handle-rename-note"
+                          >Changing your handle permanently retires
+                          askstage.tv/ask/{{ askPage.handle }}.</ion-note
+                        >
+                      </ion-item>
+                    }
+                    @if ($askError(); as askErr) {
+                      <ion-item lines="none" data-test="ask-handle-error">
+                        <ion-note color="danger" class="ion-text-wrap">{{
+                          askErr
+                        }}</ion-note>
+                      </ion-item>
+                    }
+                  </ion-list>
+                  <div class="actions">
+                    <ion-button
+                      type="submit"
+                      data-test="ask-handle-save"
+                      [disabled]="$askBusy() || !!$askPreview().problem"
+                      >{{ $askBusy() ? 'Saving…' : 'Save handle' }}</ion-button
+                    >
+                    @if (askPage) {
+                      <ion-button
+                        fill="outline"
+                        data-test="ask-handle-cancel"
+                        [disabled]="$askBusy()"
+                        (click)="cancelAskEdit()"
+                        >Cancel</ion-button
+                      >
+                    }
+                  </div>
+                </form>
+              }
+            </ion-card>
+          }
           @let tab = $tab();
           <ion-card>
             <ion-item-divider color="light" class="shows-head">
@@ -583,6 +716,19 @@ export class MyShowsPageComponent {
     { readonly id: string; readonly text: string } | undefined
   >(undefined);
   private generation = 0;
+  private askGeneration = 0;
+  protected readonly $askPage = signal<AskPageInfo | null | undefined>(
+    undefined,
+  );
+  protected readonly $askLoading = signal(false);
+  protected readonly $askLoadError = signal<string | undefined>(undefined);
+  protected readonly $askEditing = signal(false);
+  protected readonly $askDraft = signal('');
+  protected readonly $askBusy = signal(false);
+  protected readonly $askError = signal<string | undefined>(undefined);
+  protected readonly $askPreview = computed(() =>
+    validateAskHandle(this.$askDraft()),
+  );
 
   constructor() {
     effect(() => {
@@ -601,6 +747,7 @@ export class MyShowsPageComponent {
       if (spaceID)
         untracked(() => {
           this.load(spaceID);
+          this.loadAskPage(spaceID);
           if (this.endedFor !== spaceID) {
             // Another team: drop the previous one's Completed list and any
             // answer still on its way for it.
@@ -717,6 +864,82 @@ export class MyShowsPageComponent {
       });
     } finally {
       this.$cancelling.set(undefined);
+    }
+  }
+
+  protected editAskHandle(): void {
+    this.$askDraft.set(this.$askPage()?.handle ?? '');
+    this.$askError.set(undefined);
+    this.$askEditing.set(true);
+  }
+
+  protected cancelAskEdit(): void {
+    this.$askError.set(undefined);
+    this.$askEditing.set(false);
+  }
+
+  protected onAskDraftInput(value: string): void {
+    this.$askDraft.set(value);
+    this.$askError.set(undefined);
+  }
+
+  protected async saveAskHandle(): Promise<void> {
+    const spaceID = this.$spaceID();
+    if (!spaceID || this.$askBusy() || !this.api.claimAskPage) return;
+    const { handle, problem } = this.$askPreview();
+    if (problem) {
+      this.$askError.set(problem);
+      return;
+    }
+    this.$askBusy.set(true);
+    this.$askError.set(undefined);
+    try {
+      const saved = await this.api.claimAskPage(spaceID, handle);
+      if (this.$spaceID() === spaceID) {
+        this.$askPage.set(saved);
+        this.$askEditing.set(false);
+      }
+    } catch (err) {
+      if (this.$spaceID() === spaceID) {
+        this.$askError.set(
+          errorCode(err) === 'ask_handle_unavailable'
+            ? 'That Ask page handle is already taken. Try another.'
+            : planningErrorText(
+                err,
+                'We could not save your Ask page handle. Please try again.',
+              ),
+        );
+      }
+    } finally {
+      this.$askBusy.set(false);
+    }
+  }
+
+  protected async loadAskPage(spaceID: string): Promise<void> {
+    const gen = ++this.askGeneration;
+    this.$askEditing.set(false);
+    this.$askError.set(undefined);
+    this.$askLoadError.set(undefined);
+    if (!this.api.getAskPage) {
+      this.$askPage.set(null);
+      return;
+    }
+    this.$askLoading.set(true);
+    this.$askPage.set(undefined);
+    try {
+      const askPage = await this.api.getAskPage(spaceID);
+      if (gen === this.askGeneration) this.$askPage.set(askPage);
+    } catch (err) {
+      if (gen === this.askGeneration) {
+        this.$askLoadError.set(
+          planningErrorText(
+            err,
+            'We could not load your Ask page right now. Retry.',
+          ),
+        );
+      }
+    } finally {
+      if (gen === this.askGeneration) this.$askLoading.set(false);
     }
   }
 

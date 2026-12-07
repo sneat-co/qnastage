@@ -186,6 +186,13 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	if err := req.checkRequestID(); err != nil {
 		return nil, false, err
 	}
+	if req.Channel != nil && req.Channel.ChannelID != "" {
+		// channel.channelID is set only at go live, from a verified
+		// videostreaming channel (stream_channels.go); a plan never stores it.
+		c := *req.Channel
+		c.ChannelID = ""
+		req.Channel = &c
+	}
 	show := dal4qnastage.ShowRef{SpaceID: req.SpaceID, ShowID: ShowIDFor(req.SpaceID, caller.UserID, req.RequestID)}
 	var adm admission // one call: a transaction's retry is the same action
 	var s *dbo4qnastage.ShowDbo

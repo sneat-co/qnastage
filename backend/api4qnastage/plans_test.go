@@ -328,6 +328,13 @@ func TestPlanningBodies(t *testing.T) {
 	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, strings.Replace(good, `{"platform":"youtube","handle":"@example-channel"}`, `null`, 1)); w.Code != http.StatusCreated {
 		t.Fatalf("null channel: %d %s", w.Code, w.Body)
 	}
+	// A channel with a platform channelID (as /start sends after YouTube claim) is accepted.
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner,
+		strings.Replace(
+			strings.Replace(good, `rq-bodies-test-0001`, `rq-bodies-test-0003`, 1),
+			`"handle":"@example-channel"`, `"channelID":"UCexample123","handle":"@example-channel"`, 1)); w.Code != http.StatusCreated {
+		t.Fatalf("channel with channelID: %d %s", w.Code, w.Body)
+	}
 	// The largest valid agenda, sent as escapes, fits; a body over the cap does not.
 	agenda := strings.Repeat(`\`+"u003c", 5000) // 6 bytes for each byte of the agenda
 	big := `{"spaceID":"` + string(spaceID) + `","requestID":"rq-bodies-test-0002","title":"T","description":"` + agenda + `","settings":{"callerSeconds":1,"counters":10}}`

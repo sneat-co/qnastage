@@ -40,14 +40,14 @@
   #main.studio-showcase .primary { background: var(--plum); color: var(--on-plum); }
   #main.studio-showcase .secondary { background: transparent; color: var(--plum); }
   #main.studio-showcase :is(.action,.switcher button):hover { filter: brightness(1.12); }
-  #main.studio-showcase .hero { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.04fr); align-items: center; gap: clamp(1.35rem,4cqw,3rem); padding-block: clamp(2.2rem,6.6cqw,4.4rem); background: radial-gradient(ellipse at top right,var(--lavender),transparent 72%),linear-gradient(130deg,var(--apricot),var(--paper) 83%); }
+  #main.studio-showcase .hero { display: grid; grid-template-columns: minmax(0,.92fr) minmax(0,1.22fr); align-items: center; gap: clamp(1.35rem,4cqw,3rem); padding-block: clamp(2.2rem,6.6cqw,4.4rem); background: radial-gradient(ellipse at top right,var(--lavender),transparent 72%),linear-gradient(130deg,var(--apricot),var(--paper) 83%); }
   #main.studio-showcase .eyebrow { color: var(--orchid); font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 740; }
   #main.studio-showcase .headline .eyebrow { margin-bottom: .8rem; }
   #main.studio-showcase .headline p { color: var(--soft-ink); max-width: 34ch; margin: 1.1rem 0 1.35rem; font-size: 1rem; }
   #main.studio-showcase .quiet-link { display: block; margin-top: .65rem; font-size: .85rem; text-decoration: underline; text-underline-offset: .24em; }
   #main.studio-showcase .live-dot { display: inline-block; vertical-align: .09em; width: .45em; height: .45em; margin-right: .35em; border-radius: 50%; background: var(--orchid); }
-  #main.studio-showcase .show-picture { display: grid; min-width: 0; padding: 1.1rem 0 .28rem; }
-  #main.studio-showcase .show-picture .desk { margin-inline-end: 18%; }
+  #main.studio-showcase .show-picture { display: grid; grid-template-columns: minmax(0,1fr) clamp(11rem,30%,14rem); align-items: start; column-gap: clamp(.65rem,1.4cqw,1rem); min-width: 0; padding: .85rem 0 .28rem; }
+  #main.studio-showcase .show-picture .desk { margin-inline-end: 0; min-width: 0; }
   #main.studio-showcase .desk { color: #f8edf9; background: #2d1f36; border: 1px solid #70597a; border-radius: 16px; box-shadow: 0 16px 30px #28123437; overflow: hidden; }
   #main.studio-showcase .device-header, #main.studio-showcase .desk-foot, #main.studio-showcase .stage-label { display: flex; justify-content: space-between; align-items: center; gap: .4rem; font-size: .69rem; }
   #main.studio-showcase .device-header, #main.studio-showcase .desk-foot { padding: .55rem .72rem; }
@@ -64,7 +64,7 @@
   #main.studio-showcase .desk-question { display: flex; align-items: center; gap: .55rem; border-bottom: 1px solid #654a6e; padding: .55rem .7rem; font-size: .76rem; }
   #main.studio-showcase .desk-question small { display: block; color: #dfc9e9; font-size: .7rem; }
   #main.studio-showcase .desk-index { color: #ffcb9b; font-weight: 730; white-space: nowrap; }
-  #main.studio-showcase .phone { position: relative; justify-self: end; width: 39%; min-width: 125px; margin-top: -4rem; color: #2d1638; background: #fff9ef; border: 4px solid #36213f; border-radius: 17px; box-shadow: 0 12px 23px #24112d52; padding: .45rem; font-size: .7rem; }
+  #main.studio-showcase .phone { position: relative; justify-self: stretch; width: 100%; min-width: 0; margin-top: 0; color: #2d1638; background: #fff9ef; border: 4px solid #36213f; border-radius: 17px; box-shadow: 0 12px 23px #24112d52; padding: .45rem; font-size: .7rem; }
   #main.studio-showcase .phone-top { font-size: .61rem; font-weight: 760; letter-spacing: .1em; margin-bottom: .35rem; }
   #main.studio-showcase .phone-screen { padding: .36rem .42rem; color: #fff7ef; background: radial-gradient(ellipse at bottom right,#b66e67,#613761 70%); border-radius: 8px; }
   #main.studio-showcase .phone-screen strong { display: block; font: 530 1.15rem/1.02 var(--serif); }
@@ -72,6 +72,14 @@
   #main.studio-showcase .phone-q { padding: .17rem 0; border-top: 1px solid #e9d9e3; }
   #main.studio-showcase .phone-q span { color: #823767; white-space: nowrap; font-weight: 780; }
   #main.studio-showcase .phone-ask { display: block; margin-top: .3rem; padding: .19rem; text-align: center; color: #fff6fc; background: #43234f; border-radius: 10px; }
+  #main.studio-showcase .studio-phone { display: grid; min-width: 0; margin-top: clamp(1.5rem,3cqw,2.5rem); }
+  #main.studio-showcase .studio-phone .phone { display: flex; flex-direction: column; min-height: clamp(20rem,25cqw,23rem); height: auto; aspect-ratio: auto; overflow: clip; transform: none; }
+  #main.studio-showcase .studio-phone .phone-questions { margin: .45rem 0 .5rem; gap: .25rem; }
+  #main.studio-showcase .studio-phone .question { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .3rem; align-items: center; padding: .3rem 0; font-size: .67rem; }
+  #main.studio-showcase .studio-phone .q-body { min-width: 0; overflow-wrap: anywhere; }
+  #main.studio-showcase .studio-phone .q-body small { display: block; font-size: .55rem; }
+  #main.studio-showcase .studio-phone .vote { min-width: 0; min-height: 2rem; padding: .22rem .3rem; font-size: .65rem; }
+  #main.studio-showcase .studio-phone .phone-ask { margin-top: auto; padding: .3rem .4rem; color: #fff6fc; }
   #main.studio-showcase :is(.demo,.how,.crew,.claim,.faq,.earn) { padding-block: clamp(1.65rem,4.7cqw,3rem); }
   #main.studio-showcase .section-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .32rem; }
   #main.studio-showcase .section-lede { color: var(--soft-ink); margin-top: .47rem; }
@@ -421,17 +429,24 @@
   #main.studio-showcase .earn-total span { font-weight: 700; white-space: nowrap; }
   #main.studio-showcase .earn-total strong { margin-inline-start: auto; color: var(--orchid); font-size: clamp(1.25rem,3.4cqw,2.2rem); }
   #main.studio-showcase .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @container (max-width: 960px) {
+    #main.studio-showcase .hero { grid-template-columns: minmax(0,1fr); }
+    #main.studio-showcase .show-picture { max-width: 44rem; width: 100%; }
+  }
   @container (max-width: 850px) {
     #main.studio-showcase .scene-chooser { grid-template-columns: repeat(3,minmax(0,1fr)); }
     #main.studio-showcase .earn-panel { grid-template-columns: 1fr; }
   }
   @container (max-width: 660px) {
-    #main.studio-showcase :is(.hero,.demo-grid,.claim,.channel-faq) { grid-template-columns: minmax(0,1fr); }
-    #main.studio-showcase .show-picture { max-width: 415px; width: 100%; }
+    #main.studio-showcase :is(.demo-grid,.claim,.channel-faq) { grid-template-columns: minmax(0,1fr); }
     #main.studio-showcase .headline p { max-width: 45ch; }
     #main.studio-showcase .earn-inputs .earn-field { grid-template-columns: minmax(0,1fr) clamp(5rem,20cqw,7rem); }
   }
   @container (max-width: 545px) {
+    #main.studio-showcase .show-picture { grid-template-columns: minmax(0,1fr); }
+    #main.studio-showcase .show-picture .desk { margin-inline-end: 0; }
+    #main.studio-showcase .studio-phone { margin-top: .75rem; }
+    #main.studio-showcase .studio-phone .phone { justify-self: end; width: min(72%,14rem); min-height: 0; }
     #main.studio-showcase .illustrated-hero { grid-template-columns: minmax(0,1fr); }
     #main.studio-showcase .hero-illustration { aspect-ratio: 16 / 9; height: auto; object-fit: cover; object-position: center 32%; }
     #main.studio-showcase .plans { grid-template-columns: 1fr; }
@@ -470,10 +485,3 @@
 #main.studio-showcase .earn-next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 1rem; padding-block: 1.25rem 1.45rem; border-top: 1px solid var(--rule); }
 #main.studio-showcase .earn-next > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 #main.studio-showcase svg.lucide { display: inline-block; flex-shrink: 0; }
-#main.studio-showcase .studio-phone { display: grid; }
-#main.studio-showcase .studio-phone .phone { min-height: 0; aspect-ratio: 9 / 16; overflow: clip; transform: none; }
-#main.studio-showcase .studio-phone .question { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .3rem; align-items: center; padding: .3rem 0; font-size: .67rem; }
-#main.studio-showcase .studio-phone .q-body { min-width: 0; overflow-wrap: anywhere; }
-#main.studio-showcase .studio-phone .q-body small { display: block; font-size: .55rem; }
-#main.studio-showcase .studio-phone .vote { min-width: 0; padding: .22rem .3rem; font-size: .65rem; }
-#main.studio-showcase .studio-phone .phone-ask { color: #fff6fc; }

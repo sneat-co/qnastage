@@ -18,7 +18,15 @@ import (
 const (
 	teamAskHandle          = "qnastage"
 	canonicalTeamAskHandle = "askstage"
+	minAskHandleBytes      = 2
+	maxAskHandleBytes      = 60
 )
+
+// ClaimAskPageRequest claims or renames a Space's public Ask page handle.
+type ClaimAskPageRequest struct {
+	SpaceID coretypes.SpaceID `json:"spaceID"`
+	Handle  string            `json:"handle"`
+}
 
 func isTeamAskHandle(handle string) bool {
 	return handle == teamAskHandle || handle == canonicalTeamAskHandle
@@ -26,6 +34,90 @@ func isTeamAskHandle(handle string) bool {
 
 func askNamespace() slugs.Namespace {
 	return slugs.Namespace{ExtensionID: const4qnastage.ExtensionID, Kind: "askPage"}
+}
+
+func mapAskClaimError(err error) error {
+	if slugs.IsSlugTaken(err) || slugs.IsSlugReserved(err) {
+		return ErrAskHandleTaken
+	}
+	return err
+}
+
+// ReadSpaceAskPage returns the Space's currently claimed Ask page, if any.
+func (f *Facade) ReadSpaceAskPage(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) (*dbo4qnastage.AskPage, error) {
+	if !caller.FullSignIn || caller.UserID == "" {
+		return nil, ErrUnauthenticated
+	}
+	if err := checkSpaceID(spaceID); err != nil {
+		return nil, err
+	}
+	var askPage *dbo4qnastage.AskPage
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		if err := askPageManager(ctx, tx, spaceID, caller.UserID); err != nil {
+			return err
+		}
+		space, _, _, err := readSpaceRecord(ctx, tx, spaceID)
+		if err != nil {
+			return err
+		}
+		askPage = space.AskPage
+		return nil
+	})
+	return askPage, err
+}
+
+// ClaimAskPage reserves or renames a Space's permanent Ask page handle.
+func (f *Facade) ClaimAskPage(ctx context.Context, caller Caller, spaceID coretypes.SpaceID, rawHandle string) (*dbo4qnastage.AskPage, error) {
+	if !caller.FullSignIn || caller.UserID == "" {
+		return nil, ErrUnauthenticated
+	}
+	if err := checkSpaceID(spaceID); err != nil {
+		return nil, err
+	}
+	handle := slugs.Normalize(rawHandle)
+	if len(handle) < minAskHandleBytes || len(handle) > maxAskHandleBytes {
+		return nil, ErrBadRequest
+	}
+	var askPage *dbo4qnastage.AskPage
+	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := askPageManager(ctx, tx, spaceID, caller.UserID); err != nil {
+			return err
+		}
+		if spaceID == teamAskHandle {
+			return ErrAskHandleTaken
+		}
+		space, rec, exists, err := readSpaceRecord(ctx, tx, spaceID)
+		if err != nil {
+			return err
+		}
+		if space.AskPage != nil && space.AskPage.Handle == handle {
+			askPage = space.AskPage
+			return nil
+		}
+		opts := []slugs.Option{
+			slugs.WithClaimedBy(caller.UserID),
+			slugs.WithReservedWords(teamAskHandle, canonicalTeamAskHandle),
+		}
+		if space.AskPage == nil {
+			claimed, err := slugs.Claim(ctx, tx, askNamespace(), handle, string(spaceID), "space", opts...)
+			if err != nil {
+				return mapAskClaimError(err)
+			}
+			space.AskPage = &dbo4qnastage.AskPage{Handle: string(claimed), PublishedAt: f.clock().UTC()}
+		} else {
+			renamed, err := slugs.Rename(ctx, tx, askNamespace(), space.AskPage.Handle, handle, string(spaceID), "space", opts...)
+			if err != nil {
+				return mapAskClaimError(err)
+			}
+			space.AskPage.Handle = string(renamed)
+		}
+		askPage = space.AskPage
+		if !exists {
+			return tx.Insert(ctx, rec)
+		}
+		return write(ctx, tx, rec.Key(), set(space.AskPage, "askPage"))
+	})
+	return askPage, err
 }
 
 // ProvisionTeamAskPage reserves and publishes the handle for the existing operator Space.

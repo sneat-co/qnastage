@@ -13,7 +13,9 @@ import {
   QNASTAGE_SPACE_CREATOR,
   type PlanningSpace,
   type SpaceCreator,
+  normalizeAskHandle,
   QNASTAGE_PLANNING_API,
+  type AskPageInfo,
   type CreateShowBody,
   type EditShowBody,
   type PlannedShow,
@@ -228,6 +230,26 @@ export class DemoPlanningApi implements PlanningApi {
     const show = this.shows.find((s) => s.code === code);
     if (!show) throw notFound();
     return show;
+  }
+
+  private readonly askPages = new Map<string, AskPageInfo>();
+
+  async getAskPage(spaceID: string): Promise<AskPageInfo | null> {
+    return this.askPages.get(spaceID) ?? null;
+  }
+
+  async claimAskPage(spaceID: string, rawHandle: string): Promise<AskPageInfo> {
+    const handle = normalizeAskHandle(rawHandle);
+    if (handle === 'askstage' || handle === 'qnastage') {
+      throw conflict('ask_handle_unavailable');
+    }
+    const existing = this.askPages.get(spaceID);
+    const next: AskPageInfo = {
+      handle,
+      publishedAt: existing?.publishedAt ?? new Date().toISOString(),
+    };
+    this.askPages.set(spaceID, next);
+    return next;
   }
 }
 

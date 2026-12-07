@@ -102,12 +102,16 @@ export {
 } from './lib/planning/planning-routes';
 export {
   QNASTAGE_PLANNING_API,
+  type AskPageInfo,
   COUNTERS_OF,
   type CreateShowBody,
   DEFAULT_CALLER_SECONDS,
   DEFAULT_VISIBILITY,
   type EditShowBody,
+  MAX_ASK_HANDLE_BYTES,
+  MIN_ASK_HANDLE_BYTES,
   NOT_STARTED_LIMIT,
+  normalizeAskHandle,
   type PlannedShow,
   type PlanningApi,
   type ShowLevelKind,
@@ -116,6 +120,8 @@ export {
   type ShowRefBody,
   type ShowVisibilityBody,
   type ShowState as PlannedShowState,
+  type SpaceAskPageAnswer,
+  validateAskHandle,
 } from './lib/planning/planning-api';
 export { QNASTAGE_TIME_ZONE } from './lib/planning/plan-dates';
 export { newPlanRequestID } from './lib/planning/plan-form';

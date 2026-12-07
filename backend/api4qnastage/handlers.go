@@ -94,6 +94,8 @@ func (a *API) routes() *http.ServeMux {
 	if a.options.EnableAskPages && a.options.FullSignIn != nil {
 		public("ask/{handle}", a.readAskPage)
 		get("ask_moderation", a.readAskModeration)
+		get("space_ask_page", a.readSpaceAskPage)
+		post("claim_ask_page", a.claimAskPage)
 		post("submit_ask_question", a.submitAskQuestion)
 		post("update_ask_question", a.updateAskQuestion)
 	}

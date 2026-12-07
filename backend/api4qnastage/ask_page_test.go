@@ -97,3 +97,42 @@ func teamAskScenario(t *testing.T) []recorded {
 		{update, approved},
 	}
 }
+
+func spaceAskScenario(t *testing.T) []recorded {
+	t.Helper()
+	e := newEnv(t)
+	space := dbo4spaceus.NewSpaceEntry(spaceID)
+	space.Data.Status = dbmodels.StatusActive
+	space.Data.UserIDs = []string{uidOwner}
+	owner := dbo4userus.NewUserEntry(uidOwner)
+	owner.Data.Status = dbmodels.StatusActive
+	owner.Data.SpaceIDs = []string{string(spaceID)}
+	owner.Data.Spaces = map[string]*dbo4userus.UserSpaceBrief{string(spaceID): {Roles: []string{f.SpaceRoleOwner}}}
+	require.NoError(t, e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return dal.WithoutValidation(tx).InsertMulti(ctx, []record.Record{space.Record, owner.Record})
+	}))
+	options := options(e.clock, 2)
+	options.EnableAskPages = true
+	options.FullSignIn = func(tok *sneatauth.Token) bool { return tok.UID != uidOutsider }
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, options)
+
+	emptyRead := e.do(http.MethodGet, "space_ask_page?spaceID="+string(spaceID), uidOwner, "")
+	require.Equal(t, http.StatusOK, emptyRead.Code)
+	var got SpaceAskPageAnswer
+	require.NoError(t, json.Unmarshal(emptyRead.Body.Bytes(), &got))
+	require.Nil(t, got.AskPage)
+
+	claimed := e.do(http.MethodPost, "claim_ask_page", uidOwner, `{"spaceID":"`+string(spaceID)+`","handle":"alex"}`)
+	require.Equal(t, http.StatusOK, claimed.Code)
+	require.NoError(t, json.Unmarshal(claimed.Body.Bytes(), &got))
+	require.NotNil(t, got.AskPage)
+	require.Equal(t, "alex", got.AskPage.Handle)
+
+	readBack := e.must(http.MethodGet, "space_ask_page?spaceID="+string(spaceID), uidOwner, "")
+	w := e.do(http.MethodPost, "claim_ask_page", uidOwner, `{"spaceID":"`+string(spaceID)+`","handle":"askstage"}`)
+	require.Equal(t, http.StatusConflict, w.Code)
+	return []recorded{
+		{"space_ask_page", readBack},
+		{"claim_ask_page", claimed},
+	}
+}
