@@ -15,8 +15,8 @@ overrides:
   # just papering over the chokidar peer warning.
   '@angular-devkit/core': 22.3.0 # keep in sync with the @angular/build devDependency pin
   '@angular-devkit/schematics': 22.3.0 # keep in sync with the @angular/build devDependency pin
-  '@angular/platform-server': 22.3.0
-  '@angular/platform-browser-dynamic': 22.3.0
+  '@angular/platform-server': 22.3.2
+  '@angular/platform-browser-dynamic': 22.3.2
   '@sneat/api-firebase-auth': 0.27.53
   '@sneat/api-public': 0.27.53
   '@sneat/app-auth': 0.27.53
@@ -49,20 +49,20 @@ overrides:
   # fractures HttpParams and friends against this app's 21.2.19. Also collapses
   # the second @angular/core variant that @angular/fire@20 ->
   # @angular/platform-browser-dynamic@20 -> @angular/compiler@20 used to drag in.
-  '@angular/animations': 22.3.0
-  '@angular/common': 22.3.0
-  '@angular/compiler': 22.3.0
-  '@angular/core': 22.3.0
-  '@angular/forms': 22.3.0
-  '@angular/platform-browser': 22.3.0
-  '@angular/router': 22.3.0
+  '@angular/animations': 22.3.2
+  '@angular/common': 22.3.2
+  '@angular/compiler': 22.3.2
+  '@angular/core': 22.3.2
+  '@angular/forms': 22.3.2
+  '@angular/platform-browser': 22.3.2
+  '@angular/router': 22.3.2
   # Ionic fractures the same way, and less obviously: with two Ionic versions in
   # the tree pnpm instantiates @sneat/space-services TWICE at the SAME 0.24.0
   # version — same version, different peer resolution — and ModuleSpaceItemService
   # from one instance is not assignable to the other. Deduping the version alone
   # is not enough; the peers have to agree too.
-  '@ionic/angular': 9.0.14
-  '@ionic/core': 9.0.14
+  '@ionic/angular': 9.0.15
+  '@ionic/core': 9.0.15
   # Dependabot CVE fixes forced onto transitive deps (firebase@12 / dev tooling).
   # `>=` floors so pnpm resolves the highest compatible patched version rather
   # than pinning. Prune an entry once the direct dep that pulls the vulnerable
