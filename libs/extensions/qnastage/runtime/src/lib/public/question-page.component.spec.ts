@@ -80,13 +80,13 @@ describe('QuestionPageComponent', () => {
     expect(q(fixture, 'back')?.getAttribute('href')).toBe('/show/k7f2xm');
     expect(robots()).toBeNull();
     expect(canonical()).toBe(
-      `https://qnastage.tv${QUESTION_ANSWER.question.path}`,
+      `https://askstage.tv${QUESTION_ANSWER.question.path}`,
     );
     expect(TestBed.inject(DOCUMENT).title).toContain('How do you plan a week');
 
     fixture.destroy();
     expect(canonical()).toBeNull();
-    expect(TestBed.inject(DOCUMENT).title).toBe('QnAStage.tv');
+    expect(TestBed.inject(DOCUMENT).title).toBe('AskStage.TV');
   });
 
   it('says "No recording yet" when the answer has no clip', async () => {
@@ -138,7 +138,7 @@ describe('QuestionPageComponent', () => {
     const d = document; // the same jsdom document the TestBed hands out
     const link = d.createElement('link');
     link.rel = 'canonical';
-    link.href = 'https://qnastage.tv/show/k7f2xm/q/' + QID + '/edge-slug';
+    link.href = 'https://askstage.tv/show/k7f2xm/q/' + QID + '/edge-slug';
     d.head.appendChild(link);
     let answer!: (a: PublicQuestionAnswer) => void;
     const { fixture } = mount(
@@ -159,7 +159,7 @@ describe('QuestionPageComponent', () => {
     const text = await settle(fixture);
     expect(text).not.toContain('Question undefined');
     expect(canonical()).toBe(
-      'https://qnastage.tv' + QUESTION_ANSWER.question.path,
+      'https://askstage.tv' + QUESTION_ANSWER.question.path,
     );
   });
 

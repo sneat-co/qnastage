@@ -11,12 +11,12 @@ const at = (hostname: string, search: string, pathname = '/k7f2xm') => ({
 describe('demo gate', () => {
   it('asks for the demo only on localhost with ?demo', async () => {
     expect(demoAsked(undefined)).toBe(false);
-    expect(demoAsked(at('qnastage.tv', '?demo'))).toBe(false);
+    expect(demoAsked(at('askstage.tv', '?demo'))).toBe(false);
     expect(demoAsked(at('localhost', ''))).toBe(false);
     expect(demoAsked(at('127.0.0.1', '?demo=live'))).toBe(true);
-    expect(await demoProviders(at('qnastage.tv', '?demo'))).toEqual([]);
+    expect(await demoProviders(at('askstage.tv', '?demo'))).toEqual([]);
     expect(
-      await demoProviders(at('qnastage.tv', '?demo', '/studio/show/k7f2xm')),
+      await demoProviders(at('askstage.tv', '?demo', '/studio/show/k7f2xm')),
     ).toEqual([]);
     expect(
       (await demoProviders(at('localhost', '?demo&as=member'))).length,

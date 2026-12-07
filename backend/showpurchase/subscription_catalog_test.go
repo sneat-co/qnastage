@@ -30,14 +30,14 @@ func TestSubscriptionCatalogAndLiveBoundedOrders(t *testing.T) {
 	gotPrice, notice, err := cat.Price(wOffer)
 	require.NoError(t, err)
 	require.Equal(t, weekly0, gotPrice)
-	require.Equal(t, "I authorize EUR 36.00 every 4 weeks for 4 QnAStage shows.", notice)
+	require.Equal(t, "I authorize EUR 36.00 every 4 weeks for 4 AskStage shows.", notice)
 
 	mOffer, err := SelectOffer("monthly", "5")
 	require.NoError(t, err)
 	gotPrice, notice, err = cat.Price(mOffer)
 	require.NoError(t, err)
 	require.Equal(t, monthly5, gotPrice)
-	require.Equal(t, "I authorize EUR 336.00 every year for 12 QnAStage shows.", notice)
+	require.Equal(t, "I authorize EUR 336.00 every year for 12 AskStage shows.", notice)
 
 	// Missing tier returns ErrCheckoutPlanUnavailable
 	w1, _ := SelectOffer("weekly", "1")

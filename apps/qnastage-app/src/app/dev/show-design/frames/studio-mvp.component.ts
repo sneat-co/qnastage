@@ -48,7 +48,7 @@ export interface CaptionAgreement {
 
 const INITIAL: Record<string, CaptionAgreement> = {
   u_alex: {
-    user: { name: '', note: 'Founder of QnAStage.tv' },
+    user: { name: '', note: 'Founder of AskStage.TV' },
     status: 'agreed',
   },
   u_mira: {

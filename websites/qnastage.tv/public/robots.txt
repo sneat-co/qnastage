@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://qnastage.tv/sitemap.xml
+Sitemap: https://askstage.tv/sitemap.xml

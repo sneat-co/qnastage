@@ -36,14 +36,14 @@ func subscriptionNotice(offer Offer) string {
 	if offer.OfferVersion != "" {
 		term, _ := offer.versionedTerm()
 		if term.Interval == "month" {
-			return fmt.Sprintf("I authorize EUR %d.%02d every month for 1 QnAStage show.", euros, cents)
+			return fmt.Sprintf("I authorize EUR %d.%02d every month for 1 AskStage show.", euros, cents)
 		}
 		weekly = term.Interval == "week"
 	}
 	if weekly {
-		return fmt.Sprintf("I authorize EUR %d.%02d every 4 weeks for 4 QnAStage shows.", euros, cents)
+		return fmt.Sprintf("I authorize EUR %d.%02d every 4 weeks for 4 AskStage shows.", euros, cents)
 	}
-	return fmt.Sprintf("I authorize EUR %d.%02d every year for 12 QnAStage shows.", euros, cents)
+	return fmt.Sprintf("I authorize EUR %d.%02d every year for 12 AskStage shows.", euros, cents)
 }
 
 func subscriptionOfferV1(plan, tier string) (Offer, error) {

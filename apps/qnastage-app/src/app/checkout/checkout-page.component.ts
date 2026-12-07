@@ -55,7 +55,7 @@ import { landingPageHref, landingRootHref } from '../landing-root-href';
     <ion-header>
       <ion-toolbar color="light">
         <ion-title>
-          <a class="brand-link" [href]="landingHref()">QnAStage.tv</a>
+          <a class="brand-link" [href]="landingHref()">AskStage.TV</a>
           <span aria-hidden="true"> · </span>
           <span>Checkout</span>
         </ion-title>
@@ -377,7 +377,7 @@ import { landingPageHref, landingRootHref } from '../landing-root-href';
         }
         <p class="support-note">
           Questions or running into an issue? Email
-          <a href="mailto:support@qnastage.tv">support&#64;qnastage.tv</a>.
+          <a href="mailto:support@askstage.tv">support&#64;askstage.tv</a>.
         </p>
       </main>
     </ion-content>

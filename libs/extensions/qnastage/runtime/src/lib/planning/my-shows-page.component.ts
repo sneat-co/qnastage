@@ -122,7 +122,7 @@ type ListState =
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title
-          ><a [routerLink]="appHome" class="brand">QnAStage.tv</a></ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.TV</a></ion-title
         >
       </ion-toolbar>
     </ion-header>
@@ -312,7 +312,7 @@ type ListState =
                       >
                         <ion-label>
                           <h3 class="row-title">{{ show.title }}</h3>
-                          <p>qnastage.tv/show/{{ show.code }}</p>
+                          <p>askstage.tv/show/{{ show.code }}</p>
                           @if (endedText(show); as when) {
                             <p data-test="ended-at">{{ when }}</p>
                           }
@@ -364,7 +364,7 @@ type ListState =
                                 >{{ show.title }}</a
                               >
                             </h3>
-                            <p>qnastage.tv/show/{{ show.code }}</p>
+                            <p>askstage.tv/show/{{ show.code }}</p>
                             @if (startOf(show); as when) {
                               <p data-test="row-start">{{ when }}</p>
                             }
@@ -408,7 +408,7 @@ type ListState =
                         >
                           <ion-label>
                             <h3 class="row-title">{{ show.title }}</h3>
-                            <p>qnastage.tv/show/{{ show.code }}</p>
+                            <p>askstage.tv/show/{{ show.code }}</p>
                           </ion-label>
                           @for (s of [show.state]; track s) {
                             <ion-badge

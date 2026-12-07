@@ -16,6 +16,12 @@ import { readAsk, readPublic, rewriteHead } from './head.mjs';
 // here; every other path is served or is a 404.
 const showsPage = '/shows/';
 const showsRedirects = new Set(['/shows', '/show', '/show/']);
+const canonicalHost = 'askstage.tv';
+const legacyHosts = new Set([
+  'qnastage.tv',
+  'www.qnastage.tv',
+  'www.askstage.tv',
+]);
 
 const documentPaths = new Set([...appPages].filter((path) => path !== '/'));
 const reservedAppPath = /^\/(?:__|api|v0)(?:\/|$)/i;
@@ -93,6 +99,19 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (legacyHosts.has(url.hostname.toLowerCase())) {
+      // Defensive/contingency domains redirect permanently to askstage.tv
+      // preserving path and query; canonical askstage.tv, *.workers.dev, and
+      // localhost never redirect (zero loops).
+      const target = new URL(url.href);
+      target.protocol = 'https:';
+      target.hostname = canonicalHost;
+      target.port = '';
+      return new Response(null, {
+        status: 301,
+        headers: { ...publicHeaders, Location: target.href },
+      });
+    }
     if (showsRedirects.has(url.pathname)) {
       // Founder, 2026-11-19: "/shows, /show and /show/ all redirect (308) to
       // /shows/". A convenience redirect, the only one here; the query stays.

@@ -335,3 +335,39 @@ func TestClaimedAskPageUsesItsSpaceAuthority(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, public.Questions)
 }
+
+func TestCanonicalAskStageHandleResolvesOperatorSpace(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	manager := seedAskSpace(t, e, teamAskHandle, "team-owner")
+	require.NoError(t, e.f.ProvisionTeamAskPage(ctx, manager.UserID))
+
+	author := Caller{UserID: "reader-personal-id", FullSignIn: true}
+	id, err := e.f.SubmitAskQuestion(ctx, author, AskSubmission{
+		Handle: canonicalTeamAskHandle, RequestID: "askstage-saved-request-id", Text: "When is the next AskStage show?", ConsentVersion: AskConsentVersion,
+	})
+	require.NoError(t, err)
+	require.NoError(t, e.f.UpdateAskQuestion(ctx, manager, AskQuestionCommand{Handle: canonicalTeamAskHandle, QuestionID: id, Action: "approve"}))
+
+	viaCanonical, err := e.f.ReadAskPage(ctx, canonicalTeamAskHandle, "")
+	require.NoError(t, err)
+	require.Equal(t, canonicalTeamAskHandle, viaCanonical.Handle)
+	require.Len(t, viaCanonical.Questions, 1)
+
+	viaLegacy, err := e.f.ReadAskPage(ctx, teamAskHandle, "")
+	require.NoError(t, err)
+	require.Equal(t, teamAskHandle, viaLegacy.Handle)
+	require.Len(t, viaLegacy.Questions, 1)
+
+	// Other spaces must never hijack the canonical "askstage" handle.
+	const otherSpace = coretypes.SpaceID("space_hijack")
+	seedAskSpace(t, e, otherSpace, "other-owner")
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if _, err := slugs.Claim(ctx, tx, askNamespace(), canonicalTeamAskHandle, string(otherSpace), "space"); err != nil {
+			return err
+		}
+		return write(ctx, tx, dal4qnastage.NewSpaceRecordKey(otherSpace), set(&dbo4qnastage.AskPage{Handle: canonicalTeamAskHandle, PublishedAt: e.clock.now()}, "askPage"))
+	}))
+	_, err = e.f.ReadAskPage(ctx, canonicalTeamAskHandle, "")
+	require.ErrorIs(t, err, ErrAskPageNotFound)
+}

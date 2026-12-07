@@ -1,8 +1,8 @@
-# QnAStage app delivery preparation
+# AskStage app delivery preparation
 
 This directory prepares the production Angular build for **`/app/`**. Nothing
 here deploys, configures a Cloudflare account, or changes the marketing Worker.
-It is not a complete web launch. Public `https://qnastage.tv/show/{code}` links remain
+It is not a complete web launch. Public `https://askstage.tv/show/{code}` links remain
 unchanged and need a separately reviewed marketing/short-link routing design.
 
 ## Prefix handler
@@ -62,7 +62,7 @@ It is preserved beside `receipt.json` and its digest is recorded there.
 The fallback route inventory follows `apps/qnastage-app/src/app/app-router.ts`
 (`app.routes.ts`, the app/planning routes, and `@sneat/auth-ui` 0.27.53's auth
 routes; company SSO pages are not routed, qnastage#141). Static paths are `/`,
-`/signed-out`, `/my`, `/show`, `/shows` (public URL `qnastage.tv/shows/`),
+`/signed-out`, `/my`, `/show`, `/shows` (public URL `askstage.tv/shows/`),
 `/studio`, `/studio/show/new`, `/checkout`, `/purchases`, `/login` and
 `/sign-in-from-email-link`. Dynamic paths are `/show/{code}`,
 `/studio/show/{code}` and `/studio/show/{code}/edit` (the six-character

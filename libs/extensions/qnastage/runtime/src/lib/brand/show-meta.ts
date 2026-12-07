@@ -31,14 +31,14 @@ export interface ShowMeta {
 
 /** index.html's defaults, restored when the show page is left. Keep them in step. */
 export const SITE_META_DEFAULTS = {
-  title: 'QnAStage.tv',
+  title: 'AskStage.TV',
   description:
-    'Ask and upvote questions for a live Ask Me Anything (AMA) video show on QnAStage.tv.',
+    'Ask and upvote questions for a live Ask Me Anything (AMA) video show on AskStage.TV.',
 } as const;
 
-export const SHOW_META_SUFFIX = ' · QnAStage.tv';
+export const SHOW_META_SUFFIX = ' · AskStage.TV';
 export const SHOW_META_DESCRIPTION_MAX = 160;
-export const SHOW_META_IMAGE = 'https://qnastage.tv/assets/og.jpg';
+export const SHOW_META_IMAGE = 'https://askstage.tv/assets/og.jpg';
 
 function clip(s: string, max: number): string {
   const one = s.replace(/\s+/g, ' ').trim();
@@ -52,11 +52,11 @@ function clip(s: string, max: number): string {
 }
 
 export function showMeta(input: ShowMetaInput): ShowMeta {
-  const url = `https://qnastage.tv/show/${input.code}`;
+  const url = `https://askstage.tv/show/${input.code}`;
   if (input.notFound) {
     return {
       title: 'Show not found' + SHOW_META_SUFFIX,
-      description: 'No QnAStage.tv show answers to this code.',
+      description: 'No AskStage.TV show answers to this code.',
       url,
       noindex: true,
       canonical: false,
@@ -71,7 +71,7 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
         : '';
   const about = input.description?.trim()
     ? input.description
-    : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on QnAStage.tv.`;
+    : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on AskStage.TV.`;
   const noindex = input.visibility !== 'public' || input.state === 'planning';
   return {
     title: name + SHOW_META_SUFFIX,
@@ -110,21 +110,21 @@ export function questionMeta(input: QuestionMetaInput): ShowMeta {
   if (!q) {
     return {
       title: 'Question not found' + SHOW_META_SUFFIX,
-      description: 'This QnAStage.tv question is not public.',
-      url: `https://qnastage.tv/show/${input.code}/q/${input.questionID}`,
+      description: 'This AskStage.TV question is not public.',
+      url: `https://askstage.tv/show/${input.code}/q/${input.questionID}`,
       noindex: true,
       canonical: false,
     };
   }
   const show = q.showTitle?.trim() || 'a live AMA video show';
   const about =
-    `${q.number ? `Question ${q.number}` : 'A question'} from “${show}” on QnAStage.tv` +
+    `${q.number ? `Question ${q.number}` : 'A question'} from “${show}” on AskStage.TV` +
     (q.hasClip ? ': watch the answer. ' : '. ') +
     q.text;
   return {
     title: clip(q.text, QUESTION_META_TITLE_MAX) + SHOW_META_SUFFIX,
     description: clip(about, SHOW_META_DESCRIPTION_MAX),
-    url: `https://qnastage.tv${q.path}`,
+    url: `https://askstage.tv${q.path}`,
     noindex: false,
     canonical: true,
   };

@@ -1,4 +1,4 @@
-// qnastage.tv/show/{code}/edit: change a plan's title and agenda (edit_show).
+// askstage.tv/show/{code}/edit: change a plan's title and agenda (edit_show).
 // Entry: the planned page's Edit. Exits: Save → /{code} (replaceUrl), with
 // the saved plan; Cancel → /{code}. A refusal stays here with its text.
 
@@ -80,7 +80,7 @@ type PageState =
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title
-          ><a [routerLink]="appHome" class="brand">QnAStage.tv</a></ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.TV</a></ion-title
         >
       </ion-toolbar>
     </ion-header>

@@ -305,9 +305,9 @@ describe('NewShowPageComponent', () => {
     ],
     [refusal(404, 'show_not_found'), 'No such show.'],
     [refusal(429, 'too_fast'), 'One action a second.'],
-    [refusal(503, 'try_again'), 'QnAStage is busy.'],
+    [refusal(503, 'try_again'), 'AskStage is busy.'],
     [refusal(413, 'body_too_large'), 'This is too long to send.'],
-    [refusal(503, 'unavailable'), 'QnAStage is not available right now.'],
+    [refusal(503, 'unavailable'), 'AskStage is not available right now.'],
     [
       refusal(409, 'something_new'),
       'We could not tell whether the plan was made.',

@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SITE = 'https://qnastage.tv';
+export const SITE = 'https://askstage.tv';
 // order = selector order. path: URL prefix and i18n/ folder; lang: <html lang>, hreflang.
 export const LOCALES = [
   { path: '', lang: 'en', og: 'en_US', name: 'English', short: 'EN' },
@@ -36,7 +36,7 @@ const VOID = new Set(['br', 'wbr', 'img', 'meta', 'link', 'input', 'source', 'hr
 const ATTRS = ['alt', 'aria-label', 'title', 'placeholder', 'data-question', 'aria-roledescription'];
 const META = new Set(['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image:alt']);
 // text that stays as is in every language (product names, handles) or has no words
-const KEEP = /^(?:QnAStage\.tv|QnAStage|CommittedMe|Sneat Co\.|@\w+|YouTube|Twitch)$/;
+const KEEP = /^(?:AskStage\.TV|AskStage|CommittedMe|Sneat Co\.|@\w+|YouTube|Twitch)$/;
 const hasWords = (s) => /\p{L}/u.test(s);
 export const plain = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;|&#\d+;/g, 'x').replace(/\s+/g, ' ').trim();
 const translatable = (s) => hasWords(plain(s)) && !plain(s).split(' ').every((w) => KEEP.test(w) || !hasWords(w));

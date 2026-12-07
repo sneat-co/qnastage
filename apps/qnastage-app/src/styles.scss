@@ -22,5 +22,5 @@
 
 @include meta.load-css('@sneat/components/src/sneat-styles.scss');
 
-/* QnAStage.tv brand: tokens and the Ionic palette (after sneat styles, so it wins). */
+/* AskStage.TV brand: tokens and the Ionic palette (after sneat styles, so it wins). */
 @include meta.load-css('qnastage-theme');

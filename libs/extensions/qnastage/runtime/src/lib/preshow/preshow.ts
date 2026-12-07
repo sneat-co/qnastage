@@ -101,11 +101,11 @@ export function buildIcs(show: IcsShow, nowMs: number): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//QnAStage.tv//Show//EN',
+    'PRODID:-//AskStage.TV//Show//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${show.code}@qnastage.tv`,
+    `UID:${show.code}@askstage.tv`,
     `DTSTAMP:${icsTime(nowMs)}`,
     `DTSTART:${icsTime(show.startMs)}`,
     `DTEND:${icsTime(show.startMs + ICS_DURATION_MIN * 60_000)}`,

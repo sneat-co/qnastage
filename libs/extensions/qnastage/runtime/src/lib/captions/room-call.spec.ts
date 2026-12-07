@@ -40,7 +40,7 @@ function fakeAdapter() {
 
 afterEach(() => TestBed.resetTestingModule());
 
-describe('the room call QnAStage reaches', () => {
+describe('the room call AskStage reaches', () => {
   it("reconnects only this person through the room's own lost-call path", async () => {
     const { inner } = fakeAdapter();
     const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);

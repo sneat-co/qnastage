@@ -187,7 +187,7 @@ export function refusalText(err: unknown): string {
         } @else {
           <ion-item lines="none">
             <ion-label class="ion-text-wrap">
-              Someone at QnAStage gave you free shows. Claim them for your team;
+              Someone at AskStage gave you free shows. Claim them for your team;
               they work like a show pack, with nothing to pay.
             </ion-label>
           </ion-item>

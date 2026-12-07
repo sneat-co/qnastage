@@ -32,7 +32,7 @@ function readStoredLang(storage?: Pick<Storage, 'getItem'> | null): string {
 
 /**
  * Returns the root landing-page href ('/' or '/<locale>/') respecting the
- * current language from ?lang= (passed by qnastage.tv links) or
+ * current language from ?lang= (passed by askstage.tv links) or
  * localStorage['sneat.lang'] (saved by the site language selector).
  * Use with a plain document [href] so the Angular router does not intercept it.
  */

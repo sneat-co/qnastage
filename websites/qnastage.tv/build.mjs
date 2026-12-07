@@ -232,7 +232,7 @@ const checkCoreLd = (out, f, loc, url) => {
   const title = plain(out.match(/<title>([^<]*)<\/title>/)[1]);
   const desc = decodeEntities((out.match(/<meta name="description" content="([^"]*)"/) || [])[1]);
   const bad = [];
-  if (`${page.name} — QnAStage.tv` !== title) bad.push('name is not the <title> without " — QnAStage.tv"');
+  if (`${page.name} — AskStage.TV` !== title) bad.push('name is not the <title> without " — AskStage.TV"');
   if (page.description !== desc) bad.push('description is not the meta description');
   if (page.url !== self) bad.push(`url is not ${self}`);
   if (page.inLanguage !== loc.lang) bad.push(`inLanguage is not ${loc.lang}`);
@@ -258,7 +258,7 @@ const checkGuideLd = (out, f, loc, url) => {
   if (article.mainEntityOfPage !== self) bad.push(`mainEntityOfPage is not ${self}`);
   if (article.inLanguage !== loc.lang) bad.push(`inLanguage is not ${loc.lang}`);
   if (article.image !== image) bad.push('image is not the og:image');
-  if (article.author?.name !== 'QnAStage.tv' || article.publisher?.name !== 'QnAStage.tv') bad.push('author/publisher must be QnAStage.tv');
+  if (article.author?.name !== 'AskStage.TV' || article.publisher?.name !== 'AskStage.TV') bad.push('author/publisher must be AskStage.TV');
   const items = crumbs.itemListElement || [];
   if (items.length !== 3 || items[0].item !== home || items[1].item !== guides || items[2].item !== self
       || items.some((it, i) => it.position !== i + 1 || !it.name) || items[2].name !== article.headline) {
@@ -272,7 +272,7 @@ const checkGuideLlms = () => {
   const slugs = fs.readdirSync('public/guides', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
   for (const slug of slugs) {
     const pathUrl = `/guides/${slug}/`;
-    if (!new RegExp(`^- https://qnastage\\.tv${pathUrl.replaceAll('/', '\\/')} — `, 'm').test(llms)) {
+    if (!new RegExp(`^- https://askstage\\.tv${pathUrl.replaceAll('/', '\\/')} — `, 'm').test(llms)) {
       throw new Error(`llms.txt: missing guide ${pathUrl}`);
     }
   }
@@ -321,7 +321,7 @@ for (const f of walk('public')) {
       for (const k of Object.keys(page)) if (!used.has(k)) problems.push(`i18n/${loc.path}/${pageFile(url)}.json: unused key ${JSON.stringify(k)}`);
       translateBuild = (k) => t(k) || (missing.push({ key: k, where: 'build', loc: loc.path, file: `${I18N}/${loc.path}/common.json` }), k);
       out = out.replace('<html lang="en">', `<html lang="${loc.lang}">`)
-        .replace(/(<meta property="og:url" content=")https:\/\/qnastage\.tv(\/[^"]*)(">)/, (all, a, u, z) => pageUrls.has(u) ? a + SITE + href(loc, u) + z : a + SITE + `/${loc.path}` + u + z);
+        .replace(/(<meta property="og:url" content=")https:\/\/askstage\.tv(\/[^"]*)(">)/, (all, a, u, z) => pageUrls.has(u) ? a + SITE + href(loc, u) + z : a + SITE + `/${loc.path}` + u + z);
       if (LEGAL.includes(url)) out = out.replace(' data-i18n-skip>', '>').replace('<div class="hero-art">', `<div class="hero-art" lang="${loc.lang}">`).replace('<div class="prose">', `<div class="prose"><p class="draft-flag" role="note" lang="${loc.lang}">${translateBuild('The legal text is available in English only for now.')}</p>`);
       out = localDates(out, loc);
       // strings for scripts (site.js etc. read window.QNASTAGE_T through their t())
@@ -394,7 +394,7 @@ let pages = 0;
 const sitemapSrc = read('dist/sitemap.xml');
 const sitemap = sitemapSrc
   .replace('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">')
-  .replace(/<url><loc>https:\/\/qnastage\.tv(\/[^<]*)<\/loc><\/url>/g, (all, url) => {
+  .replace(/<url><loc>https:\/\/askstage\.tv(\/[^<]*)<\/loc><\/url>/g, (all, url) => {
     pages++;
     const src = path.join('public', url, 'index.html');
     if (!url.endsWith('/') || !fs.existsSync(src)) throw new Error(`sitemap.xml: no page source ${src} for ${url}`);

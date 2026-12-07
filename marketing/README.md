@@ -1,6 +1,6 @@
-# QnAStage marketing scouting
+# AskStage marketing scouting
 
-Read-only market scouting for QnAStage.tv: competitors, public complaints QnAStage can solve, and creators who run AMA / live Q&A / call-in shows (pilot candidates). Everything is public data with a source link. Counts are as displayed on the platform on the `as_of` date (YouTube shows rounded values, e.g. 16K is stored as 16000). Anything not confirmed is marked `unverified`.
+Read-only market scouting for AskStage.TV: competitors, public complaints AskStage can solve, and creators who run AMA / live Q&A / call-in shows (pilot candidates). Everything is public data with a source link. Counts are as displayed on the platform on the `as_of` date (YouTube shows rounded values, e.g. 16K is stored as 16000). Anything not confirmed is marked `unverified`.
 
 The rules are simple: nobody is contacted from this repo, `outreach_status` changes only when Alexander does outreach, and no outreach copy is kept here.
 
@@ -21,7 +21,7 @@ The rules are simple: nobody is contacted from this repo, `outreach_status` chan
 | name, url | product and main page |
 | category | short type |
 | pricing | published pricing as read on `last_checked` |
-| overlap | high / medium / low overlap with QnAStage |
+| overlap | high / medium / low overlap with AskStage |
 | stronger_than_qnastage / weaker_than_qnastage | lists |
 | verdict | one-line take |
 | sources | links used |
@@ -48,7 +48,7 @@ The rules are simple: nobody is contacted from this repo, `outreach_status` chan
 | ama_evidence[] | `url`, `date`, `note`: public posts showing AMA / live Q&A / call-ins |
 | contact_route | pointer only (e.g. "link in X bio"); never a message |
 | timezone, region | IANA-style zone and Europe / Americas / LatAm / APAC / Africa |
-| why_fit | why QnAStage fits them |
+| why_fit | why AskStage fits them |
 | priority | high / medium |
 | top10_rank | 1-10 or null |
 | outreach_status | `not_contacted` by default; changed only by Alexander |

@@ -1,6 +1,6 @@
 // The public channel link and question pages (A10, A11). Flow map:
 //
-//   stream description / printed link qnastage.tv/youtube/@{handle}
+//   stream description / printed link askstage.tv/youtube/@{handle}
 //     ──one live public show──▶ /show/{liveCode} (replaceUrl; convenience redirect)
 //     ──otherwise, or any error──▶ /youtube/@{handle}/profile (replaceUrl)
 //   /youtube/@{handle}/profile ──"Open on YouTube"──▶ youtube.com/@{handle}

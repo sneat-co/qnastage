@@ -1,4 +1,4 @@
-# QnAStage.tv backend
+# AskStage.TV backend
 
 Go module `github.com/sneat-co/qnastage/backend`.
 

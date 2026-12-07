@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CopyLinkComponent } from './copy-link.component';
 import { settle } from './planning-fakes.testing';
 
-const URL1 = 'https://qnastage.tv/studio?voucher=V7K2QX9MPA';
+const URL1 = 'https://askstage.tv/studio?voucher=V7K2QX9MPA';
 
 function mount(inputs: Record<string, unknown>) {
   TestBed.configureTestingModule({ imports: [CopyLinkComponent] });

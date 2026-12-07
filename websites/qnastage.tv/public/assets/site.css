@@ -1,4 +1,4 @@
-/* QnAStage.tv site styles. Ported from design direction 4b "Raised Hands" (polished). */
+/* AskStage.TV site styles. Ported from design direction 4b "Raised Hands" (polished). */
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:24px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}

@@ -5,7 +5,7 @@
 // Spike S6 (2026-11-19, recorded in the lane notes): a public YouTube video
 // embeds by ID (oEmbed 200) and plays muted with autoplay=1&mute=1; Twitch's
 // player answers `frame-ancestors` built from every `parent`: https for a
-// real host, http only for localhost. So the parents are qnastage.tv plus the
+// real host, http only for localhost. So the parents are askstage.tv plus the
 // page's own host.
 
 import type { StreamWatch } from '../board/board-answers';
@@ -43,8 +43,8 @@ export const LAG_SEC: Readonly<Record<StreamWatch['platform'], number>> = {
 
 /** The hosts Twitch's embed must name as `parent` (S6). */
 export function twitchParents(pageHost: string | undefined): string[] {
-  const parents = ['qnastage.tv'];
-  if (pageHost && pageHost !== 'qnastage.tv') parents.push(pageHost);
+  const parents = ['askstage.tv'];
+  if (pageHost && pageHost !== 'askstage.tv') parents.push(pageHost);
   return parents;
 }
 

@@ -1,4 +1,4 @@
-// Main entry point for the QnAStage app (qnastage.tv).
+// Main entry point for the AskStage app (askstage.tv).
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideAppInfo, provideRolesByType } from '@sneat/app';
 import type { SneatApp } from '@sneat/core';
@@ -33,7 +33,7 @@ Promise.all([
       providers: withoutAnalytics([
         ...qnastageAppProviders(qnastageAppEnvironmentConfig),
         ...provideQnastage(),
-        { provide: QNASTAGE_SUPPORT_EMAIL, useValue: 'support@qnastage.tv' },
+        { provide: QNASTAGE_SUPPORT_EMAIL, useValue: 'support@askstage.tv' },
         // Local preview only (localhost with ?demo): an in-memory show instead of
         // the board and host routes, which the HTTP slices add; on /host/{code}
         // the host demo also answers the public board.
@@ -52,7 +52,7 @@ Promise.all([
         // `as SneatApp`: 'qnastage' is not in @sneat/core's SneatApp union yet.
         provideAppInfo({
           appId: 'qnastage' as SneatApp,
-          appTitle: 'QnAStage.tv',
+          appTitle: 'AskStage.TV',
         }),
         ...provideQnastageRouter(),
         provideRolesByType(undefined),

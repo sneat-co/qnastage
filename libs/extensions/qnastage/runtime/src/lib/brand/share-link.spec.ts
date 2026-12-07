@@ -32,13 +32,13 @@ describe('ShareLinkComponent (B2)', () => {
   it('copies the canonical show link', async () => {
     const writeText = vi.fn(async () => undefined);
     const { cmp, fixture } = mountShare({ clipboard: { writeText } });
-    expect(showURL('bcdf23')).toBe('https://qnastage.tv/show/bcdf23');
+    expect(showURL('bcdf23')).toBe('https://askstage.tv/show/bcdf23');
     expect(cmp.canShare).toBe(false);
     expect(
       fixture.nativeElement.querySelector('[data-test=share-link]'),
     ).toBeNull();
     await cmp.copy();
-    expect(writeText).toHaveBeenCalledWith('https://qnastage.tv/show/bcdf23');
+    expect(writeText).toHaveBeenCalledWith('https://askstage.tv/show/bcdf23');
     expect(cmp.said()).toBe('Link copied');
   });
 
@@ -48,7 +48,7 @@ describe('ShareLinkComponent (B2)', () => {
     });
     const { cmp } = mountShare({ clipboard: { writeText } });
     await cmp.copy();
-    expect(cmp.said()).toBe('Copy this link: https://qnastage.tv/show/bcdf23');
+    expect(cmp.said()).toBe('Copy this link: https://askstage.tv/show/bcdf23');
   });
 
   it('opens the share sheet, and stays quiet when the viewer closes it', async () => {
@@ -61,7 +61,7 @@ describe('ShareLinkComponent (B2)', () => {
     expect(share).toHaveBeenCalledWith({
       title: 'Friday Q&A',
       text: 'Ask and vote on the questions',
-      url: 'https://qnastage.tv/show/bcdf23',
+      url: 'https://askstage.tv/show/bcdf23',
     });
     share.mockRejectedValueOnce(
       Object.assign(new Error('x'), { name: 'AbortError' }),
@@ -98,7 +98,7 @@ describe('Find a show (A5) and the shared code entry', () => {
 
   it('opens /show/{code} from a code or a pasted link', () => {
     const { cmp, navigate, type } = mountEntry();
-    type('qnastage.tv/show/K7F2XM');
+    type('askstage.tv/show/K7F2XM');
     cmp.go();
     expect(navigate).toHaveBeenCalledWith('/show/k7f2xm');
   });

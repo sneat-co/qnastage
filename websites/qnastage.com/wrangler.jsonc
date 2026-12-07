@@ -1,12 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "qnastage-com",
+  "main": "worker.mjs",
   "compatibility_date": "2025-01-01",
-  "assets": {
-    "directory": "./public",
-    "html_handling": "auto-trailing-slash",
-    "not_found_handling": "single-page-application"
-  },
   "routes": [
     { "pattern": "qnastage.com", "custom_domain": true }
   ],

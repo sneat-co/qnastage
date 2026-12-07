@@ -1,4 +1,4 @@
-// The public, signed-out reads behind qnastage.tv's indexable pages (A10, A11):
+// The public, signed-out reads behind askstage.tv's indexable pages (A10, A11):
 //   GET /v0/qnastage/channel/{platform}/{handle}   the channel link dispatcher
 //   GET /v0/qnastage/public_page/{code}            a show's public header
 //   GET /v0/qnastage/public_page/{code}/q/{id}     one aired question

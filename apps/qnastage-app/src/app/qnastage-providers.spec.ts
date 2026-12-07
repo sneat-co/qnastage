@@ -9,7 +9,7 @@ import {
   consoleErrorLogger,
 } from './qnastage-providers';
 
-describe('QnAStage root providers (no analytics or error-reporting libraries)', () => {
+describe('AskStage root providers (no analytics or error-reporting libraries)', () => {
   it('builds the standard list without throwing', () => {
     expect(qnastageAppProviders(qnastageAppEnvironmentConfig)).toHaveLength(8);
   });

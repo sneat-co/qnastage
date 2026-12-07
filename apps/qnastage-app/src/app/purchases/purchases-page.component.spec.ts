@@ -610,7 +610,7 @@ describe('organizer purchase management', () => {
     );
     await settle(h);
     const link =
-      'a[href="mailto:support@qnastage.tv?subject=Channel%20audience%20verification"]';
+      'a[href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"]';
     for (const [status, code] of [
       [409, 'purchase_audience_unverified'],
       [503, 'purchase_audience_unavailable'],
@@ -860,7 +860,7 @@ describe('organizer purchase management', () => {
     await settle(h);
     expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     const bookingHelp =
-      'a[href="mailto:support@qnastage.tv?subject=Reserved%20show"]';
+      'a[href="mailto:support@askstage.tv?subject=Reserved%20show"]';
     expect(
       h.routeNativeElement?.querySelector(bookingHelp)?.textContent,
     ).toContain('Get help with a reserved show');
@@ -1373,7 +1373,7 @@ describe('organizer purchase management', () => {
     await reviewPrice(h);
     expect(
       h.routeNativeElement?.querySelector(
-        'a[href^="mailto:support@qnastage.tv"]',
+        'a[href^="mailto:support@askstage.tv"]',
       ),
     ).toBeTruthy();
     expect(button(h, 'Continue to payment')).toBeUndefined();
@@ -1383,7 +1383,7 @@ describe('organizer purchase management', () => {
     await reviewPrice(h);
     expect(
       h.routeNativeElement?.querySelector(
-        'a[href^="mailto:support@qnastage.tv"]',
+        'a[href^="mailto:support@askstage.tv"]',
       ),
     ).toBeNull();
     expect(api.checkout).not.toHaveBeenCalled();
@@ -1396,7 +1396,7 @@ describe('organizer purchase management', () => {
     await reviewPrice(h);
     expect(
       h.routeNativeElement?.querySelector(
-        'a[href^="mailto:support@qnastage.tv"]',
+        'a[href^="mailto:support@askstage.tv"]',
       ),
     ).toBeTruthy();
     expect(button(h, 'Continue to payment')).toBeUndefined();

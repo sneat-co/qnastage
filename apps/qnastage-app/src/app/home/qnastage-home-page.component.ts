@@ -18,11 +18,11 @@ import {
   showCodeFrom,
 } from '@sneat/extension-qnastage';
 
-/** Accepts "k7f2xm", "qnastage.tv/show/k7f2xm" or a full link; returns the code or undefined. */
+/** Accepts "k7f2xm", "askstage.tv/show/k7f2xm" or a full link; returns the code or undefined. */
 export const codeFrom = showCodeFrom;
 
 // Public landing: the visitor types the show code shown on the stream and
-// goes to that show's page. Exit: qnastage.tv/show/{code}; hosts and moderators
+// goes to that show's page. Exit: askstage.tv/show/{code}; hosts and moderators
 // go on to /studio.
 @Component({
   selector: 'qnastage-home-page',
@@ -49,7 +49,7 @@ export const codeFrom = showCodeFrom;
         <ion-buttons slot="start">
           <ion-menu-button />
         </ion-buttons>
-        <ion-title><a class="brand" [href]="landingHref()">QnAStage.tv</a></ion-title>
+        <ion-title><a class="brand" [href]="landingHref()">AskStage.TV</a></ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>

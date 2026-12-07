@@ -23,7 +23,7 @@ completes green. In CI it does what manual steps 1 to 5 below do:
    the run summary), then runs `wrangler versions upload` and
    `wrangler versions deploy <id>@100%` from the bundle. It prints the version
    and deployment ids.
-4. It runs the step-5 route checks against qnastage.tv, retrying for about 2.5
+4. It runs the step-5 route checks against askstage.tv, retrying for about 2.5
    minutes (the landing caches a public_page 404 for 30 s).
 5. If the deploy or a check fails, it redeploys the recorded version and the job
    fails. Read the run summary for the ids.
@@ -144,9 +144,9 @@ Roll back by deploying the previous version id the same way
 ## 5. Verify (CD runs these curls)
 
 ```sh
-curl -sI -H 'Accept: text/html' https://qnastage.tv/show/<code>   # 200, x-robots-tag: noindex
-curl -s  -o /dev/null -w '%{http_code}\n' https://qnastage.tv/<code>   # 404 (no bare-code route)
-for p in /show /show/ /shows; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" https://qnastage.tv$p; done   # 308 to /shows/
+curl -sI -H 'Accept: text/html' https://askstage.tv/show/<code>   # 200, x-robots-tag: noindex
+curl -s  -o /dev/null -w '%{http_code}\n' https://askstage.tv/<code>   # 404 (no bare-code route)
+for p in /show /show/ /shows; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" https://askstage.tv$p; done   # 308 to /shows/
 ```
 
 In a browser: `/show/<code>` carries `<meta name="robots" content="noindex">` and
@@ -156,9 +156,9 @@ no `<link rel="canonical">`; `/shows/` stays at `/shows/` (signed out it goes to
 Studio (once the Studio release is live; batch review M1, qnastage#133):
 
 ```sh
-for p in /studio /studio/show/new /studio/show/<code>; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://qnastage.tv$p; done   # 200 each
-curl -sI -H 'Accept: text/html' https://qnastage.tv/studio/show/<code> | grep -i x-robots-tag   # noindex
-for p in /host /host/<code> /follow-up/<code>; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://qnastage.tv$p; done   # 404 (clean cut)
+for p in /studio /studio/show/new /studio/show/<code>; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 200 each
+curl -sI -H 'Accept: text/html' https://askstage.tv/studio/show/<code> | grep -i x-robots-tag   # noindex
+for p in /host /host/<code> /follow-up/<code>; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 (clean cut)
 ```
 
 ## 6. After the Studio release
@@ -171,8 +171,8 @@ pages (`/sso`, `/sso/callback`, `/sso/setup`, `.../settings/sso`), which the app
 stopped routing in qnastage#141, are no longer forwarded. Check after deploy:
 
 ```sh
-for p in /studio /studio/show/new /studio/show/<code> /studio/show/<code>/edit /show/<code> /login /my; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://qnastage.tv$p; done   # 200 each
-for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso /space/team/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://qnastage.tv$p; done   # 404 each, no redirect
+for p in /studio /studio/show/new /studio/show/<code> /studio/show/<code>/edit /show/<code> /login /my; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 200 each
+for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso /space/team/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 each, no redirect
 ```
 
 Backend: the single-show checkout returns to `/studio/show/{code}`

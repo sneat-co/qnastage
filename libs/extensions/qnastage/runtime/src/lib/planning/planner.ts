@@ -5,7 +5,7 @@
 // come from the user record's Space briefs; they only choose which Spaces the
 // screens offer. The server checks the roles again on every call.
 //
-// QnAStage never says "Space" (owner, 2026-11-15 13:49Z): an organiser with
+// AskStage never says "Space" (owner, 2026-11-15 13:49Z): an organiser with
 // none gets one made on their first "Plan a show" (organiser-space.ts).
 //
 // Only GROUP Spaces count (owner-default ruling on review finding 3,
@@ -46,7 +46,7 @@ export interface Planner {
    * (a team they were invited to). `undefined` unless the account is `ready`.
    */
   readonly memberSpaces: Observable<number | undefined>;
-  /** The name a new organiser Space is given (never shown in QnAStage). */
+  /** The name a new organiser Space is given (never shown in AskStage). */
   readonly displayName: Observable<string | undefined>;
 }
 
@@ -59,7 +59,7 @@ interface SpaceBrief {
   readonly roles?: readonly string[];
 }
 
-/** The only Space type QnAStage plans in (see the header). */
+/** The only Space type AskStage plans in (see the header). */
 export const PLANNING_SPACE_TYPE = 'group';
 
 const isGroup = (b: SpaceBrief | undefined) => b?.type === PLANNING_SPACE_TYPE;

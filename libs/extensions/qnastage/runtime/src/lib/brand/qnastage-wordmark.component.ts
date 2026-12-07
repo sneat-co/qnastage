@@ -1,15 +1,15 @@
-// The QnAStage.tv logo mark and wordmark, as on the qnastage.tv landing
+// The AskStage.TV logo mark and wordmark, as on the askstage.tv landing
 // (sneat-sites websites/qnastage.tv partials/nav.html). Inline SVG, not an
 // <img>, so it needs no asset and inherits nothing from the page.
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /** The marketing site; the show page's logo and footer link back to it. */
-export const QNASTAGE_SITE_URL = 'https://qnastage.tv';
+export const QNASTAGE_SITE_URL = 'https://askstage.tv';
 
 @Component({
   selector: 'qnastage-wordmark',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<a class="wordmark" [href]="href()" aria-label="QnAStage.tv home"
+  template: `<a class="wordmark" [href]="href()" aria-label="AskStage.TV home"
     ><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
       <g transform="rotate(-6 31 34)">
         <rect x="7" y="10" width="45" height="50" rx="10" fill="#f6d38a" />
@@ -52,7 +52,7 @@ export const QNASTAGE_SITE_URL = 'https://qnastage.tv';
           />
         </g>
       </g></svg
-    ><span class="text"><b>QnA</b>Stage<span class="tv">.tv</span></span></a
+    ><span class="text"><b>Ask</b>Stage<span class="tv">.TV</span></span></a
   >`,
   styles: `
     :host {

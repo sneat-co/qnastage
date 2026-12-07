@@ -36,7 +36,7 @@ function fixture(answers: readonly ReferralObservation[] = []) {
   return { config, store };
 }
 
-describe('QnAStage referral landing adapter', () => {
+describe('AskStage referral landing adapter', () => {
   it('requires explicit compatible-server configuration for capture', () => {
     const url = `${landing}?ref=${code(0)}&src=email`;
     const { config, store } = fixture();
@@ -90,7 +90,7 @@ describe('QnAStage referral landing adapter', () => {
   });
 });
 
-describe('QnAStage first New show referral body', () => {
+describe('AskStage first New show referral body', () => {
   it('preserves the original request without affirmative compatible server and first-show eligibility', () => {
     const { config, store } = fixture([{ code: code(0), at }]);
     const laterShow = { ...createBody, requestID: 'later-show-request-001' };

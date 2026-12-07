@@ -293,7 +293,7 @@ type Page = {
   $mine(): { id: string; withdrawable: boolean }[];
 };
 
-/** An QnAStage refusal as Angular's HttpClient delivers it (goldens error_*.json). */
+/** An AskStage refusal as Angular's HttpClient delivers it (goldens error_*.json). */
 function refusal(
   status: number,
   code: string,
@@ -911,7 +911,7 @@ describe('private audience call-in Offer', () => {
     expect(description).toContain('creator manages the replay');
     expect(description).toContain('withdraw consent for future broadcast');
     expect(description).toContain(
-      'QnAStage cannot remove what has already aired',
+      'AskStage cannot remove what has already aired',
     );
     expect(description).toContain(copy);
     expect(opener()).toBe(trigger);
@@ -2229,14 +2229,14 @@ describe('#14 review: <head> and landmarks', () => {
     const { fixture, render } = await mount();
     answerList();
     await render(10);
-    expect(meta('property="og:url"')).toBe('https://qnastage.tv/show/k7f2xm');
+    expect(meta('property="og:url"')).toBe('https://askstage.tv/show/k7f2xm');
     expect(meta('name="robots"')).toBe('noindex');
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
     fixture.destroy();
     expect(meta('name="robots"')).toBeNull();
-    expect(document.title).toBe('QnAStage.tv');
+    expect(document.title).toBe('AskStage.TV');
     expect(meta('name="description"')).toContain('Ask and upvote questions');
-    expect(meta('property="og:title"')).toBe('QnAStage.tv');
+    expect(meta('property="og:title"')).toBe('AskStage.TV');
     expect(meta('property="og:description"')).toContain(
       'Ask and upvote questions',
     );
@@ -2257,7 +2257,7 @@ describe('#14 review: <head> and landmarks', () => {
     expect(meta('name="robots"')).toBeNull();
     expect(
       head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
-    ).toBe('https://qnastage.tv/show/k7f2xm');
+    ).toBe('https://askstage.tv/show/k7f2xm');
     fixture.destroy();
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
   });
@@ -2280,7 +2280,7 @@ describe('#14 review: <head> and landmarks', () => {
     });
     const { fixture, render } = await mount();
     await render(10);
-    expect(document.title).toBe('Friday Q&A · QnAStage.tv');
+    expect(document.title).toBe('Friday Q&A · AskStage.TV');
     expect(meta('name="description"')).toBe('Live now. Ask me anything.');
     expect(meta('name="robots"')).toBeNull();
     fixture.destroy();
@@ -2300,14 +2300,14 @@ describe('#14 review: <head> and landmarks', () => {
     );
     const link = document.createElement('link');
     link.rel = 'canonical';
-    link.href = 'https://qnastage.tv/show/k7f2xm';
+    link.href = 'https://askstage.tv/show/k7f2xm';
     head().appendChild(link);
-    document.title = 'Edge title · QnAStage.tv';
+    document.title = 'Edge title · AskStage.TV';
     const { fixture, render } = await mount();
     answerList();
     await render(10);
     // The first code's read is pending: the edge's head stands.
-    expect(document.title).toBe('Edge title · QnAStage.tv');
+    expect(document.title).toBe('Edge title · AskStage.TV');
     expect(
       head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
     ).toBe(link.href);

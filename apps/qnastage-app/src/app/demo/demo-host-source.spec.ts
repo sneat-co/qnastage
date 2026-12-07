@@ -23,7 +23,7 @@ describe('provideDemoHostSourceIfAsked', () => {
     expect(provideDemoHostSourceIfAsked(undefined)).toEqual([]);
     expect(
       provideDemoHostSourceIfAsked(
-        at('/studio/show/k7f2xm', '?demo', 'qnastage.tv'),
+        at('/studio/show/k7f2xm', '?demo', 'askstage.tv'),
       ),
     ).toEqual([]);
     expect(provideDemoHostSourceIfAsked(at('/k7f2xm', '?demo'))).toEqual([]);

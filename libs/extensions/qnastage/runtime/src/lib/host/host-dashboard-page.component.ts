@@ -232,7 +232,7 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly $role = computed(() => this.$answer()?.role);
   protected readonly $perm = computed(() => permissionsOf(this.$role()));
   protected readonly $title = computed(
-    () => this.$answer()?.header.title || 'QnAStage show',
+    () => this.$answer()?.header.title || 'AskStage show',
   );
   // P6: the public fields from the highest version seen (BoardSync takes the
   // staff answer's fields too), so the dashboard and the list agree.

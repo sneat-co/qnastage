@@ -68,7 +68,7 @@ interface DemoQuestion {
   n?: number;
 }
 
-/** An QnAStage refusal as HttpClient delivers it: `{"error":{"code","message"}}` (goldens error_*.json). */
+/** An AskStage refusal as HttpClient delivers it: `{"error":{"code","message"}}` (goldens error_*.json). */
 function httpError(status: number, code?: string) {
   return Object.assign(new Error(code ?? `HTTP ${status}`), {
     status,

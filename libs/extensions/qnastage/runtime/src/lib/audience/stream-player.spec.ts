@@ -51,7 +51,7 @@ describe('playableStreams', () => {
       'youtube-3',
     ]);
     expect(streams[0].embedURL).toBe(
-      'https://player.twitch.tv/?channel=thecreator&parent=qnastage.tv&parent=localhost&autoplay=true&muted=true',
+      'https://player.twitch.tv/?channel=thecreator&parent=askstage.tv&parent=localhost&autoplay=true&muted=true',
     );
     expect(streams[0].watchURL).toBe('https://www.twitch.tv/thecreator');
     expect(streams[1].embedURL).toBe(
@@ -64,18 +64,18 @@ describe('playableStreams', () => {
     expect(playableStreams(undefined, undefined)).toEqual([]);
   });
 
-  it('names qnastage.tv as the Twitch parent once (S6)', () => {
-    expect(twitchParents('qnastage.tv')).toEqual(['qnastage.tv']);
-    expect(twitchParents(undefined)).toEqual(['qnastage.tv']);
+  it('names askstage.tv as the Twitch parent once (S6)', () => {
+    expect(twitchParents('askstage.tv')).toEqual(['askstage.tv']);
+    expect(twitchParents(undefined)).toEqual(['askstage.tv']);
     expect(twitchParents('staging.qnastage.workers.dev')).toEqual([
-      'qnastage.tv',
+      'askstage.tv',
       'staging.qnastage.workers.dev',
     ]);
   });
 });
 
 describe('pickStream (P-7 precedence)', () => {
-  const streams = playableStreams([yt, tw], 'qnastage.tv');
+  const streams = playableStreams([yt, tw], 'askstage.tv');
   it('takes the address, then the remembered choice, then the host default', () => {
     expect(pickStream(streams, 'twitch', 'youtube')).toMatchObject({
       stream: { id: 'twitch' },

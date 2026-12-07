@@ -46,11 +46,11 @@ describe('calendar file (works without sign-in)', () => {
         title: 'Budget cooking; ask me, anything',
         startMs: Date.UTC(2026, 10, 18, 19),
         description: 'Line one\nLine two '.repeat(6),
-        url: 'https://qnastage.tv/k7f2xm',
+        url: 'https://askstage.tv/k7f2xm',
       },
       Date.UTC(2026, 10, 15, 7),
     );
-    expect(ics).toContain('UID:k7f2xm@qnastage.tv\r\n');
+    expect(ics).toContain('UID:k7f2xm@askstage.tv\r\n');
     expect(ics).toContain('DTSTART:20261118T190000Z\r\n');
     expect(ics).toContain('DTEND:20261118T200000Z\r\n');
     expect(ics).toContain('SUMMARY:Budget cooking\\; ask me\\, anything\r\n');

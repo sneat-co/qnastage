@@ -17,7 +17,7 @@ import type { BoardRow } from './board-sync';
 
 /** Set only when the approved-file gate is configured for this application. */
 export const QNASTAGE_PUBLIC_CLIP_PLAYBACK = new InjectionToken<boolean>(
-  'QnAStage approved question playback',
+  'AskStage approved question playback',
 );
 
 @Directive({ selector: 'video[qnastageReleaseClip]' })

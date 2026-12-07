@@ -60,7 +60,7 @@ describe('local TEST checkout plans', () => {
   });
 
   it('opens nothing when any guard fails', () => {
-    expect(localTestCheckoutPlans(at('qnastage.tv'), true, true)).toEqual([]);
+    expect(localTestCheckoutPlans(at('askstage.tv'), true, true)).toEqual([]);
     expect(localTestCheckoutPlans(at('localhost'), false, true)).toEqual([]);
     expect(localTestCheckoutPlans(at('localhost'), true, false)).toEqual([]);
     expect(localTestCheckoutPlans(undefined, true, true)).toEqual([]);
@@ -124,7 +124,7 @@ describe('local TEST checkout plans', () => {
     );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: provideLocalTestCheckoutPlans(at('qnastage.tv'), true, true),
+      providers: provideLocalTestCheckoutPlans(at('askstage.tv'), true, true),
     });
     expect(TestBed.inject(QNASTAGE_OPEN_CHECKOUT_PLANS)).toEqual([]);
     expect(TestBed.inject(QNASTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED)).toBe(
