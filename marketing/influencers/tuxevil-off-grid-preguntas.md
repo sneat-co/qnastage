@@ -7,10 +7,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 3800
+  count: 3820
   source: https://www.youtube.com/channel/UCP6De4UmSzSwdPP2B-96SEg
-  as_of: '2026-12-05'
-  note: subscriber count shown on the YouTube channel page (read with curl)
+  as_of: '2026-12-06'
+  note: subscriber count shown on the YouTube channel page (read with curl) (was 3,800 on 2026-12-05)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=pKqWwDDAGXo
@@ -25,13 +25,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Tech and lifestyle topic; nothing unsafe seen; first Q&A-titled live seen, so confirm it took place
 first_seen: '2026-12-05'
-last_checked: '2026-12-05'
+last_checked: '2026-12-06'
 ---
 
 # tuxevil (off-grid tech in the Ecuadorian Andes, live Q&A)
 
 - **Handles:** youtube: channel UCP6De4UmSzSwdPP2B-96SEg
-- **Audience:** YouTube 3,800 ([source](https://www.youtube.com/channel/UCP6De4UmSzSwdPP2B-96SEg), 2026-12-05)
+- **Audience:** YouTube 3,820 ([source](https://www.youtube.com/channel/UCP6De4UmSzSwdPP2B-96SEg), 2026-12-06)
 - **Band:** 1k-50k
 - **Time zone:** America/Guayaquil (channel country Ecuador) (LatAm)
 - **Priority:** medium

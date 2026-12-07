@@ -2,7 +2,7 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 24
+frequency: 29
 platforms:
 - X / Twitch
 - Reddit
@@ -12,7 +12,7 @@ platforms:
 - X / Restream
 - X / Riverside
 first_seen: '2026-11-15'
-last_checked: '2026-12-03'
+last_checked: '2026-12-07'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -158,13 +158,43 @@ posts:
   platform: X / StreamYard
   severity: 2
   gist: 'Host replying about his show audio: "Both Streamyard and Rumble have been having issues lately. Normally I never have any issues"'
+- url: https://x.com/SunTruthseeker/status/2129397820721381448
+  author: '@SunTruthseeker (195 followers)'
+  date: '2026-12-06'
+  platform: X Spaces
+  severity: 2
+  gist: 'To the host: "Looks like my request to speak is broken on both desktop and mobile."'
+- url: https://x.com/funkandseoul/status/2129329025562956249
+  author: '@funkandseoul (1,111 followers)'
+  date: '2026-12-05'
+  platform: X Spaces
+  severity: 1
+  gist: '"Wait why can''t I request to speak"'
+- url: https://x.com/unoraza44/status/2129781230250152294
+  author: '@unoraza44 (556 followers)'
+  date: '2026-12-07'
+  platform: X Spaces
+  severity: 2
+  gist: 'To the host: "The request to speak failed. Please rejoin the space and try again in a few seconds."'
+- url: https://x.com/lee1982007/status/2129704982815572402
+  author: '@lee1982007 (309 followers)'
+  date: '2026-12-06'
+  platform: X Spaces
+  severity: 2
+  gist: 'Quoting the error to the host: "The request to speak failed. Please rejoin the space and try again in a few second"'
+- url: https://x.com/chooset0change/status/2129623283956089088
+  author: '@chooset0change (1,359 followers)'
+  date: '2026-12-06'
+  platform: X Spaces
+  severity: 2
+  gist: '"NOW I CANT EVEN REQUEST TO SPEAK😭😭😭😭"'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 24 · **Theme severity:** 3/5
+**Posts found:** 29 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -192,3 +222,8 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-12-01 | X / StreamYard | @Anglican_Man (1,883 followers) | 2 | Turning down a StreamYard guest invite: "last time I joined a streamyard, my mic was acting weird ... it's only on streamyard that it does this" | [post](https://x.com/Anglican_Man/status/2127833528230433114) |
 | 2026-12-03 | X / StreamYard | @NewsBlast17 (45,793 followers) | 2 | "Podcasts that use Streamyard and share screen always have the worst audio. Podcasters, please look into this and fix your audio." Follow-up: "The pc is not the issue with Streamyard." | [post](https://x.com/NewsBlast17/status/2128287678567506148) |
 | 2026-12-03 | X / StreamYard | @DcLidstone (42,847 followers) | 2 | Host replying about his show audio: "Both Streamyard and Rumble have been having issues lately. Normally I never have any issues" | [post](https://x.com/DcLidstone/status/2128296357018710480) |
+| 2026-12-06 | X Spaces | @SunTruthseeker (195 followers) | 2 | To the host: "Looks like my request to speak is broken on both desktop and mobile." | [post](https://x.com/SunTruthseeker/status/2129397820721381448) |
+| 2026-12-05 | X Spaces | @funkandseoul (1,111 followers) | 1 | "Wait why can't I request to speak" | [post](https://x.com/funkandseoul/status/2129329025562956249) |
+| 2026-12-07 | X Spaces | @unoraza44 (556 followers) | 2 | To the host: "The request to speak failed. Please rejoin the space and try again in a few seconds." | [post](https://x.com/unoraza44/status/2129781230250152294) |
+| 2026-12-06 | X Spaces | @lee1982007 (309 followers) | 2 | Quoting the error to the host: "The request to speak failed. Please rejoin the space and try again in a few second" | [post](https://x.com/lee1982007/status/2129704982815572402) |
+| 2026-12-06 | X Spaces | @chooset0change (1,359 followers) | 2 | "NOW I CANT EVEN REQUEST TO SPEAK😭😭😭😭" | [post](https://x.com/chooset0change/status/2129623283956089088) |
