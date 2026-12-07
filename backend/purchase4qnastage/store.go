@@ -170,7 +170,7 @@ func (store *Store) ReadAvailability(ctx context.Context, scope s.Scope, at time
 			if p.Closed || p.Restricted || (!at.Before(p.End) && p.Pending == nil) {
 				continue
 			}
-			err = store.funding.CheckFunding(ctx, tx, scope, p.OrderID, p.ID, p.PaymentID)
+			err = store.checkPurchaseFunding(ctx, tx, *p)
 			if errors.Is(err, s.ErrFundingRestricted) {
 				p.Restricted = true
 			} else if err != nil {
@@ -190,26 +190,12 @@ func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice
 	if order.Offer.Recurring() {
 		return s.ErrConflict
 	}
-	return store.applyPaid(ctx, order, paid, nil, apply)
-}
-func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice, ref *s.ProviderRenewalReference, apply func(*s.Book) error) error {
 	if !validScope(order.Scope) || !validID(paid.ID) || order.ID != paid.OrderID || apply == nil {
 		return s.ErrInvalid
 	}
 	var first *f.FirstPurchaseStep
 	err := store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		first = nil
-		if ref == nil && order.Offer.Recurring() {
-			owner, ok := store.funding.(interface {
-				VerifyLegacyRecurringPayment(context.Context, dal.ReadTransaction, s.Order, s.Invoice) error
-			})
-			if !ok {
-				return s.ErrConflict
-			}
-			if err := owner.VerifyLegacyRecurringPayment(ctx, tx, order, paid); err != nil {
-				return err
-			}
-		}
 		commit, err := store.funding.PrepareGrant(ctx, tx, order, paid)
 		if err != nil {
 			return err
@@ -220,15 +206,6 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		b, err := readList(ctx, tx, order.Scope, "orderID", order.ID)
 		if err != nil {
 			return err
-		}
-		if ref != nil && ref.PreviousInvoice != "" {
-			previous, e := readScoped(ctx, tx, order.Scope, ref.PreviousInvoice)
-			if e != nil {
-				return e
-			}
-			if !s.MatchesAuthorizedRenewal(previous, order, paid, *ref) {
-				return s.ErrConflict
-			}
 		}
 		before := len(b)
 		if err = apply(&b); err != nil {
@@ -253,9 +230,7 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 				return err
 			}
 		}
-		// Any eligible paid creator purchase uses up the first purchase, a
-		// subscription's first period included; its renewals change nothing.
-		if store.first != nil && (!order.Offer.Recurring() || ref == nil || ref.PreviousInvoice == "") {
+		if store.first != nil {
 			if first, err = store.first.PrepareFirstPurchaseTx(ctx, tx, order.Scope.PayerUserID, firstDiscountCode, order.ID, p.PaidAt); err != nil {
 				return err
 			}

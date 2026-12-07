@@ -14,10 +14,10 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record/update"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -350,7 +350,7 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 		terms = &dbo4qnastage.ShowTerms{Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
 	return singleShowCheckoutSnapshot{quote: quote, show: s, discount: plan, charge: charge, attempt: attempt, original: p.DirectChargeOriginalRequest{
-		OpenRequest: p.DirectChargeOpenRequest{Mode: p.DirectChargeTestMode, ProductKey: productKey, PayerUserID: terms.By,
+		DirectChargeOpenRequest: p.DirectChargeOpenRequest{Mode: p.DirectChargeTestMode, ProductKey: productKey, PayerUserID: terms.By,
 			SpaceID: string(show.SpaceID), Amount: paid, Currency: "EUR", Description: description, Discount: discount,
 			ProductRefs: map[string]string{"spaceID": string(show.SpaceID), "showID": show.ShowID, "quote": quote.QuoteRevision, "consent": singleShowDigest(*terms)}},
 		Consumer: SingleShowChargeConsumer, TaxCode: f.singleShowCheckout.TaxCode,

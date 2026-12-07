@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -123,7 +123,7 @@ func TestConfiguredVideoOperationsSerializeTwoFacades(t *testing.T) {
 	_, err = h.HandleDirectChargeEvent(ctx, event)
 	cancel()
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	require.Equal(t, int64(1), v.stored().Charge.LastSeq)
+	require.Zero(t, v.stored().Charge.CancelEpisode)
 	close(release)
 	require.NoError(t, <-done)
 	answer, err := h.HandleDirectChargeEvent(t.Context(), event)

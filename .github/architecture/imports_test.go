@@ -25,6 +25,31 @@ const meetingus = "github.com/sneat-co/meetingus/backend/"
 var peerBackend = regexp.MustCompile(`^github\.com/sneat-co/([^/]+)/backend(/|$)`)
 var extension = regexp.MustCompile(`^ext-[a-z0-9-]+$`)
 
+// paymentusCapabilities are the generic Paymentus capability packages that
+// AskStage's payment, purchase and referral packages consume directly
+// (plan generic-paymentus, lane C-Q1).
+var paymentusCapabilities = map[string]bool{
+	paymentus + "capabilities":      true,
+	paymentus + "exactlyonce":       true,
+	paymentus + "hostedfundingdal":  true,
+	paymentus + "hostedteststore":   true,
+	paymentus + "moneymodule":       true,
+	paymentus + "paymentreversal":   true,
+	paymentus + "stripesubs":        true,
+	paymentus + "wallets":           true,
+	paymentus + "wallets/walletdbo": true,
+	paymentus + "stripeevents":      true,
+	paymentus + "stripemeta":        true,
+}
+
+var paymentusConsumers = map[string]bool{
+	"purchase4qnastage": true,
+	"showpurchase":      true,
+	"facade4qnastage":   true,
+	"api4qnastage":      true,
+	"qnastageext":       true,
+}
+
 func allowed(file, dependency string) bool {
 	for _, forbidden := range []string{"github.com/sneat-co/sneat-go", "github.com/sneat-co/sneat-bots", "github.com/bots-go-framework"} {
 		if dependency == forbidden || strings.HasPrefix(dependency, forbidden+"/") {
@@ -35,10 +60,24 @@ func allowed(file, dependency string) bool {
 	if peer == nil || peer[1] == "qnastage" || extension.MatchString(peer[1]) || dependency == paymentus+"contract4paymentus" || dependency == meetingus+"contract4meetingus" {
 		return true
 	}
-	// Paymentus's hosted TEST contract takes a provider client. Only organizer
-	// API tests compose that client with their offline HTTP transport. Go does
-	// not compile their helpers into application packages.
-	return dependency == paymentus+"stripeplumbing" && path.Dir(file) == "api4qnastage" && strings.HasSuffix(file, "_test.go")
+	dir := path.Dir(file)
+	if paymentusCapabilities[dependency] && paymentusConsumers[dir] {
+		return true
+	}
+	// G7 stripesubs exposes stripeplumbing types directly in its public hook
+	// signatures (Approval.Approved() -> stripeplumbing.SubscriptionPrice,
+	// SaveCard/UpdateCard -> stripeplumbing.SetupCheckout). Allow stripeplumbing
+	// in purchase4qnastage only, keeping stripeplumbing/internal forbidden.
+	if dependency == paymentus+"stripeplumbing" && dir == "purchase4qnastage" {
+		return true
+	}
+	// Paymentus's hosted TEST contract takes a provider client and test owner
+	// metadata. Only payment/purchase/API tests compose that client with their
+	// offline HTTP transport; Go does not compile them into application packages.
+	if strings.HasSuffix(file, "_test.go") && paymentusConsumers[dir] {
+		return dependency == paymentus+"stripeplumbing" || dependency == paymentus+"stripemeta/stripemetatest"
+	}
+	return false
 }
 
 func checkImports(file string, source []byte) error {
@@ -84,8 +123,32 @@ func TestCapabilityBoundary(t *testing.T) {
 		wantAllowed      bool
 	}{
 		{"showpurchase/estimate.go", paymentus + "contract4paymentus", true},
+		{"purchase4qnastage/product.go", paymentus + "capabilities", true},
+		{"purchase4qnastage/product.go", paymentus + "exactlyonce", true},
+		{"purchase4qnastage/product.go", paymentus + "hostedfundingdal", true},
+		{"purchase4qnastage/product.go", paymentus + "hostedteststore", true},
+		{"purchase4qnastage/product.go", paymentus + "moneymodule", true},
+		{"purchase4qnastage/product.go", paymentus + "paymentreversal", true},
+		{"purchase4qnastage/product.go", paymentus + "stripesubs", true},
+		{"purchase4qnastage/product.go", paymentus + "wallets", true},
+		{"purchase4qnastage/product.go", paymentus + "wallets/walletdbo", true},
+		{"purchase4qnastage/product.go", paymentus + "stripeevents", true},
+		{"purchase4qnastage/product.go", paymentus + "stripemeta", true},
+		{"purchase4qnastage/product.go", paymentus + "purchasereturn", false},
+		{"purchase4qnastage/product.go", paymentus + "subscriptions", false},
+		{"purchase4qnastage/product.go", paymentus + "directcharge", false},
+		{"purchase4qnastage/product.go", paymentus + "wallets/walletdal", false},
+		{"dbo4qnastage/records.go", paymentus + "capabilities", false},
+		{"internal/helper.go", paymentus + "capabilities", false},
 		{"api4qnastage/hosted_test.go", paymentus + "stripeplumbing", true},
+		{"api4qnastage/hosted_test.go", paymentus + "stripemeta/stripemetatest", true},
+		{"purchase4qnastage/product_test.go", paymentus + "stripeplumbing", true},
+		{"purchase4qnastage/product_test.go", paymentus + "stripemeta/stripemetatest", true},
 		{"api4qnastage/hosted.go", paymentus + "stripeplumbing", false},
+		{"api4qnastage/hosted.go", paymentus + "stripemeta/stripemetatest", false},
+		{"purchase4qnastage/product.go", paymentus + "stripeplumbing", true},
+		{"purchase4qnastage/product.go", paymentus + "stripeplumbing/internal", false},
+		{"purchase4qnastage/product.go", paymentus + "stripemeta/stripemetatest", false},
 		{"internal/helper.go", paymentus + "stripeplumbing", false},
 		{"internal/helper_test.go", paymentus + "stripeplumbing", false},
 		{"api4qnastage/hosted_test.go", paymentus + "stripeplumbing/internal", false},

@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 
 	"github.com/dal-go/dalgo/dal"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -101,20 +101,19 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 			return ErrInvalidState
 		}
 		charge := s.Charge
-		if charge.LastSeq >= payment.Seq {
+		switch charge.State {
+		case "expired", "paid":
 			return nil
-		}
-		if charge.LastSeq != payment.Seq-1 {
+		case "cancelled":
+			if s.State == dbo4qnastage.ShowStateCancelled {
+				return nil
+			}
+			return ErrInvalidState
+		case "checkout":
+		default:
 			return ErrInvalidState
 		}
 		key := dal4qnastage.NewShowKey(show)
-		seq := set(payment.Seq, "charge", "lastSeq")
-		if s.State == dbo4qnastage.ShowStateCancelled && charge.State == "cancelled" {
-			return write(ctx, tx, key, seq)
-		}
-		if charge.State != "checkout" && charge.State != "expired" {
-			return ErrInvalidState
-		}
 		// Paymentus proves the checkout expired unpaid: its discount claim is
 		// released (read first). A late payment would still settle and
 		// consume the discount again (PrepareFirstPurchaseTx).
@@ -126,7 +125,7 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if err = release.Write(ctx, tx); err != nil {
 			return err
 		}
-		return write(ctx, tx, key, seq, set("expired", "charge", "state"))
+		return write(ctx, tx, key, set("expired", "charge", "state"))
 	})
 	if err != nil {
 		return "retry_later", err

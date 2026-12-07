@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
@@ -237,7 +237,7 @@ func TestDiscountedSingleShowCheckoutReservesPaysAndConsumes(t *testing.T) {
 	s := x.readShow()
 	require.Equal(t, &dbo4qnastage.ShowCharge{ID: "dc_unit_original", State: "checkout", DiscountCents: 1000, DiscountCode: code}, s.Charge)
 	require.Equal(t, int64(900), s.PaidMinor())
-	original := x.port.prepared.Original.OpenRequest
+	original := x.port.prepared.Original.DirectChargeOpenRequest
 	require.Equal(t, int64(900), original.Amount)
 	until := x.clock.t.Add(SingleShowDiscountHold).UTC().Truncate(time.Microsecond)
 	// The checkout stops being payable ReleaseSkew before the claim ends.

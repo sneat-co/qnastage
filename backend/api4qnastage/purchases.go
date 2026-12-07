@@ -184,10 +184,9 @@ func (a *API) showPurchases(w http.ResponseWriter, r *http.Request, f *facade4qn
 			purchases = []showpurchase.Summary{}
 		}
 		return struct {
-			Purchases            []showpurchase.Summary `json:"purchases"`
-			ImmediateCardReturns bool                   `json:"immediateCardReturns,omitempty"`
-			CheckoutObservation  bool                   `json:"checkoutObservation,omitempty"`
-		}{purchases, a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil, a.options.PurchaseCheckoutObserver != nil}, purchaseError(err)
+			Purchases           []showpurchase.Summary `json:"purchases"`
+			CheckoutObservation bool                   `json:"checkoutObservation,omitempty"`
+		}{purchases, a.options.PurchaseCheckoutObserver != nil}, purchaseError(err)
 	})
 }
 func (a *API) quoteShowReturn(w http.ResponseWriter, r *http.Request, f *facade4qnastage.Facade) {

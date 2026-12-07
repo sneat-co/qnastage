@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/facade4qnastage"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/sneatauth"
 	"github.com/stretchr/testify/require"
 )

@@ -25,10 +25,7 @@ type bookings struct {
 }
 
 func (b *bookings) CheckShowFunding(ctx context.Context, tx dal.ReadTransaction, p s.Purchase) error {
-	if IsGrantID(p.ID) {
-		return nil // a free-show grant has no payment to check
-	}
-	return b.funding.CheckFunding(ctx, tx, p.Scope, p.OrderID, p.ID, p.PaymentID)
+	return b.checkPurchaseFunding(ctx, tx, p)
 }
 func (store *Store) ShowReservations(e ShowEvidence) (f.PurchasedShows, error) {
 	switch evidence := e.(type) {

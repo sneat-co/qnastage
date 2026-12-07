@@ -78,8 +78,7 @@
                     is
                     <strong>{{
                       offer.currentAmountMinor / 100 | currency: 'EUR'
-                    }}</strong
-                    >. The next period starts
+                    }}</strong>. The next period starts
                     {{ offer.periodStart | date: 'medium' : 'UTC' }} UTC at
                     <strong>{{
                       offer.amountMinor / 100 | currency: 'EUR'
@@ -322,149 +321,192 @@
             </section>
           }
           @for (p of list; track p.purchaseID) {
-            <section>
-              <h2>{{ names[p.plan] }}</h2>
-              <p>{{ audience(p.tier) }} subscribers or followers</p>
-              <p>
-                {{
-                  p.closed || p.expired || p.restricted || p.pendingReturn
-                    ? 0
-                    : p.available
-                }}
-                available · {{ p.reserved }} reserved ·
-                {{ p.delivered }} delivered
-              </p>
-              @if (p.periodEnd) {
-                <p>
-                  Valid through
-                  {{ p.periodEnd | date: 'medium' : 'UTC' }} UTC
-                </p>
-              }
-              @if (p.closed) {
-                <p>Closed</p>
-              } @else if (p.restricted) {
-                <p>This purchase is on hold while its payment is reviewed.</p>
-              } @else if (p.pendingReturn; as pending) {
-                <p>
-                  Your return of
-                  {{ pending.refundCents / 100 | currency: 'EUR' }} to your
-                  shared euro balance is pending.
-                </p>
-                <button [disabled]="busy()" (click)="confirm(p)">
-                  Resume return
-                </button>
-              } @else if (p.expired) {
-                <p>Expired</p>
-              } @else {
-                @if (p.scheduledGrants?.length) {
-                  <p>Your next shows become available on these dates</p>
-                  <ul>
-                    @for (at of p.scheduledGrants; track at) {
-                      <li>{{ at | date: 'medium' : 'UTC' }} UTC</li>
-                    }
-                  </ul>
-                }
-                @if (p.renewing) {
-                  <p>
-                    <a
-                      routerLink="/purchases"
-                      [queryParams]="{ billing: '1', space: space() }"
-                      [fragment]="'plan-' + p.purchaseID"
-                      >Manage this plan’s renewal</a
-                    >
-                  </p>
-                  <p>
-                    Stopping renewal keeps shows scheduled through the end of
-                    this paid period.
-                  </p>
-                  <button [disabled]="busy()" (click)="stop(p)">
-                    Stop renewal
-                  </button>
-                }
-                @let q = quote();
-                @if (p.reserved > 0) {
-                  <p>
-                    Refunds are on hold while this purchase has a reserved show.
-                    After a show ends, we check how much of it aired. Refresh
-                    purchases to see your refund options once all bookings are
-                    settled.
-                  </p>
-                  <a href="mailto:support@askstage.tv?subject=Reserved%20show"
-                    >Get help with a reserved show</a
+            <ion-card data-test="purchase-card">
+              <ion-item-divider color="light">
+                <ion-label
+                  ><h2>{{ names[p.plan] }}</h2></ion-label
+                >
+                @if (p.closed) {
+                  <ion-badge
+                    slot="end"
+                    color="medium"
+                    data-test="purchase-status"
+                    >Closed</ion-badge
                   >
-                } @else if (q && q.purchaseID === p.purchaseID) {
-                  @if (q.refundCents > 0) {
-                    <fieldset class="return-destination">
-                      <legend>Return to wallet</legend>
-                      <p>
-                        Return all {{ q.remaining }} remaining shows for
-                        {{ q.refundCents / 100 | currency: 'EUR' }} in your
-                        shared euro balance?
-                      </p>
-                      @if (p.plan === 'weekly' || p.plan === 'monthly') {
-                        <p>
-                          Confirming ends this paid period, cancels future show
-                          grants and stops renewal.
-                        </p>
-                      }
-                      <button
-                        [disabled]="busy()"
-                        (click)="quote.set(undefined)"
-                      >
-                        Keep shows
-                      </button>
-                      <button
-                        class="confirm"
-                        [disabled]="
-                          busy() || unresolvedCards().has(cardKey(p.purchaseID))
-                        "
-                        (click)="confirm(p)"
-                      >
-                        Confirm return to balance
-                      </button>
-                    </fieldset>
-                  } @else if (q.remaining === 0) {
-                    <p>
-                      The return value is €0. This purchase has no shows left to
-                      return.
-                    </p>
-                  } @else {
-                    <p>
-                      The return value is €0. You keep your remaining shows.
-                    </p>
-                  }
-                } @else {
-                  <button [disabled]="busy()" (click)="preview(p)">
-                    @if (p.refundEstimateCents === 0) {
-                      See refund calculation
-                    } @else if (
-                      p.refundEstimateCents && p.refundEstimateCents > 0
-                    ) {
-                      Get refund (up to
-                      {{
-                        p.refundEstimateCents / 100
-                          | currency: 'EUR' : 'symbol' : '1.0-2'
-                      }})
-                    } @else {
-                      Check refund amount
-                    }
-                  </button>
+                } @else if (p.disputeLost) {
+                  <ion-badge
+                    slot="end"
+                    color="medium"
+                    data-test="purchase-status"
+                    >Dispute lost</ion-badge
+                  >
+                } @else if (p.restricted || p.disputeOpen) {
+                  <ion-badge
+                    slot="end"
+                    color="warning"
+                    data-test="purchase-status"
+                    >Frozen</ion-badge
+                  >
+                } @else if (p.pendingReturn) {
+                  <ion-badge
+                    slot="end"
+                    color="warning"
+                    data-test="purchase-status"
+                    >Return pending</ion-badge
+                  >
+                } @else if (p.expired) {
+                  <ion-badge
+                    slot="end"
+                    color="medium"
+                    data-test="purchase-status"
+                    >Expired</ion-badge
+                  >
                 }
-              }
-              @if (cardReturnsEnabled() && scope(); as current) {
-                <qnastage-purchase-card-return
-                  [userID]="current.userID"
-                  [spaceID]="current.spaceID"
-                  [purchase]="p"
-                  [scopeCurrent]="currentCardScope"
-                  (unresolved)="markCardRequest(p.purchaseID, $event)"
-                  [preview]="
-                    quote()?.purchaseID === p.purchaseID ? quote() : undefined
-                  "
-                  (changed)="cardReturnChanged($event)"
-                />
-              }
-            </section>
+              </ion-item-divider>
+              <ion-card-content>
+                <p>{{ audience(p.tier) }} subscribers or followers</p>
+                <p>
+                  {{
+                    p.closed || p.expired || isFrozen(p) || p.pendingReturn
+                      ? 0
+                      : p.available
+                  }}
+                  available · {{ p.reserved }} reserved ·
+                  {{ p.delivered }} delivered
+                </p>
+                @if (p.periodEnd) {
+                  <p>
+                    Valid through
+                    {{ p.periodEnd | date: 'medium' : 'UTC' }} UTC
+                  </p>
+                }
+                @if (p.closed) {
+                  <p>Closed</p>
+                } @else if (p.disputeLost) {
+                  <p
+                    role="status"
+                    class="rights-notice rights-notice--ended"
+                    data-test="rights-status"
+                  >
+                    Unused show rights remain frozen because a payment dispute
+                    was lost. Shows already delivered are unaffected.
+                  </p>
+                } @else if (p.restricted || p.disputeOpen) {
+                  <p
+                    role="status"
+                    class="rights-notice"
+                    data-test="rights-status"
+                  >
+                    Frozen while a refund or dispute is open. Unused show rights
+                    are paused until it resolves; shows already delivered are
+                    unaffected.
+                  </p>
+                } @else if (p.pendingReturn; as pending) {
+                  <p>
+                    Your return of
+                    {{ pending.refundCents / 100 | currency: 'EUR' }} to your
+                    shared euro balance is pending.
+                  </p>
+                  <button [disabled]="busy()" (click)="confirm(p)">
+                    Resume return
+                  </button>
+                } @else if (p.expired) {
+                  <p>Expired</p>
+                } @else {
+                  @if (p.scheduledGrants?.length) {
+                    <p>Your next shows become available on these dates</p>
+                    <ul>
+                      @for (at of p.scheduledGrants; track at) {
+                        <li>{{ at | date: 'medium' : 'UTC' }} UTC</li>
+                      }
+                    </ul>
+                  }
+                  @if (p.renewing) {
+                    <p>
+                      <a
+                        routerLink="/purchases"
+                        [queryParams]="{ billing: '1', space: space() }"
+                        [fragment]="'plan-' + p.purchaseID"
+                        >Manage this plan’s renewal</a
+                      >
+                    </p>
+                    <p>
+                      Stopping renewal keeps shows scheduled through the end of
+                      this paid period.
+                    </p>
+                    <button [disabled]="busy()" (click)="stop(p)">
+                      Stop renewal
+                    </button>
+                  }
+                  @let q = quote();
+                  @if (p.reserved > 0) {
+                    <p>
+                      Refunds are on hold while this purchase has a reserved
+                      show. After a show ends, we check how much of it aired.
+                      Refresh purchases to see your refund options once all
+                      bookings are settled.
+                    </p>
+                    <a href="mailto:support@askstage.tv?subject=Reserved%20show"
+                      >Get help with a reserved show</a
+                    >
+                  } @else if (q && q.purchaseID === p.purchaseID) {
+                    @if (q.refundCents > 0) {
+                      <div class="return-confirmation">
+                        <p>
+                          Return all {{ q.remaining }} remaining shows for
+                          {{ q.refundCents / 100 | currency: 'EUR' }} in your
+                          shared euro balance?
+                        </p>
+                        @if (p.plan === 'weekly' || p.plan === 'monthly') {
+                          <p>
+                            Confirming ends this paid period, cancels future
+                            show grants and stops renewal.
+                          </p>
+                        }
+                        <button
+                          [disabled]="busy()"
+                          (click)="quote.set(undefined)"
+                        >
+                          Keep shows
+                        </button>
+                        <button
+                          class="confirm"
+                          [disabled]="busy()"
+                          (click)="confirm(p)"
+                        >
+                          Confirm return to balance
+                        </button>
+                      </div>
+                    } @else if (q.remaining === 0) {
+                      <p>
+                        The return value is €0. This purchase has no shows left
+                        to return.
+                      </p>
+                    } @else {
+                      <p>
+                        The return value is €0. You keep your remaining shows.
+                      </p>
+                    }
+                  } @else {
+                    <button [disabled]="busy()" (click)="preview(p)">
+                      @if (p.refundEstimateCents === 0) {
+                        See refund calculation
+                      } @else if (
+                        p.refundEstimateCents && p.refundEstimateCents > 0
+                      ) {
+                        Get refund (up to
+                        {{
+                          p.refundEstimateCents / 100
+                            | currency: 'EUR' : 'symbol' : '1.0-2'
+                        }})
+                      } @else {
+                        Check refund amount
+                      }
+                    </button>
+                  }
+                }
+              </ion-card-content>
+            </ion-card>
           }
           <a
             routerLink="/checkout"

@@ -124,7 +124,7 @@ func (p *PrivatePackOffers) ReleaseExpired(ctx context.Context, scope s.Scope, o
 	})
 }
 
-func preparePrivatePackRedemption(ctx context.Context, tx dal.ReadwriteTransaction, order s.Order, invoice s.Invoice) (func() error, error) {
+func preparePrivatePackRedemptionRead(ctx context.Context, tx dal.ReadTransaction, order s.Order, invoice s.Invoice) (func(dal.ReadwriteTransaction) error, error) {
 	if !validPrivatePackKey(order.Scope.PayerUserID, order.DiscountCode) {
 		return nil, s.ErrConflict
 	}
@@ -138,8 +138,16 @@ func preparePrivatePackRedemption(ctx context.Context, tx dal.ReadwriteTransacti
 		(held.InvoiceID != "" && held.InvoiceID != invoice.ID) {
 		return nil, s.ErrConflict
 	}
-	return func() error {
+	return func(wtx dal.ReadwriteTransaction) error {
 		held.InvoiceID = invoice.ID
-		return tx.Set(ctx, rec)
+		return wtx.Set(ctx, rec)
 	}, nil
+}
+
+func preparePrivatePackRedemption(ctx context.Context, tx dal.ReadwriteTransaction, order s.Order, invoice s.Invoice) (func() error, error) {
+	write, err := preparePrivatePackRedemptionRead(ctx, tx, order, invoice)
+	if err != nil {
+		return nil, err
+	}
+	return func() error { return write(tx) }, nil
 }

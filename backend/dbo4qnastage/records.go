@@ -190,7 +190,6 @@ type ShowSettings struct {
 type ShowCharge struct {
 	ID            string `json:"id" firestore:"id"`
 	State         string `json:"state" firestore:"state"`
-	LastSeq       int64  `json:"lastSeq" firestore:"lastSeq"`
 	CancelEpisode int64  `json:"cancelEpisode" firestore:"cancelEpisode"`
 	// Dispute's shape is not defined by the sheet; it is kept as stored.
 	Dispute any `json:"dispute" firestore:"dispute"`

@@ -46,4 +46,9 @@ func TestAPI_SweepShows(t *testing.T) {
 	if sum, err := a.SweepShows(context.Background(), due); err != nil || sum != (facade4qnastage.SweepSummary{Cleared: 1}) {
 		t.Fatalf("at due = %+v, %v", sum, err)
 	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := a.SweepShows(cancelled, due); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled = %v", err)
+	}
 }

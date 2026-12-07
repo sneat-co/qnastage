@@ -8,11 +8,11 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/qnastage/backend/showclock4qnastage"
-	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
 // Demo claims (qnastage-demo-show, L36, L37, L39): ext/qnastage/demos/{demoID},

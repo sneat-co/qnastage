@@ -11,17 +11,18 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/exactlyonce"
+	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
+	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	store "github.com/sneat-co/qnastage/backend/purchase4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
-	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
-	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
-	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -32,7 +33,6 @@ type emulatorFunding struct {
 	order     s.Order
 	invoice   s.Invoice
 	at        time.Time
-	stopped   bool
 	reference string
 }
 
@@ -121,38 +121,98 @@ func (e *emulatorFunding) CheckFunding(_ context.Context, _ dal.ReadTransaction,
 	}
 	return nil
 }
-func (e *emulatorFunding) PrepareStop(_ context.Context, _ dal.ReadwriteTransaction, scope s.Scope, order string) (time.Time, func() error, error) {
-	if !e.stopped || scope != e.order.Scope || order != e.order.ID {
-		return time.Time{}, nil, s.ErrConflict
-	}
-	return e.at, func() error { return nil }, nil
-}
+
+// payerPersonalSpace is the payer's Personal Space, frozen by the order as its
+// paying wallet; never the show space.
+const payerPersonalSpace = "payerpersonal1"
+
 func (e *emulatorFunding) Open(_ context.Context, id string) (string, error) {
 	if id != e.order.ID {
 		return "", s.ErrConflict
 	}
 	return "https://checkout.stripe.com/c/pay/synthetic", nil
 }
-func (e *emulatorFunding) VerifyReturnEligible(_ context.Context, paid p.TestHostedPayment) error {
-	if paid.InvoiceID != e.invoice.ID || paid.PaymentID != e.invoice.PaymentID || paid.OrderID != e.order.ID {
-		return s.ErrConflict
-	}
-	return nil
+
+type emulatorReturnRunner struct {
+	db    dal.DB
+	ports *emulatorFunding
+	store **store.Store
+	now   func() time.Time
 }
-func (e *emulatorFunding) StopRenewal(_ context.Context, id string) error {
-	if id != e.order.ID {
-		return s.ErrConflict
+
+func (r emulatorReturnRunner) RunAction(ctx context.Context, act exactlyonce.Action) (exactlyonce.Result, error) {
+	scope := s.Scope{SpaceID: act.Refs["space"], PayerUserID: act.Refs["payer"]}
+	id, rev := act.Refs["purchase"], act.Refs["rev"]
+	b, err := (*r.store).Read(ctx, scope)
+	if err != nil {
+		return exactlyonce.Result{}, err
 	}
-	e.stopped = true
-	return nil
+	lot, err := b.Find(scope, id)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	if lot.Closed {
+		if lot.Receipt == nil || lot.Receipt.Revision != rev {
+			return exactlyonce.Result{}, exactlyonce.ErrRefused
+		}
+		return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+	}
+	q, err := lot.QuoteReturn(r.now())
+	if err != nil || q.Revision != rev || q.RefundCents <= 0 {
+		return exactlyonce.Result{}, exactlyonce.ErrRefused
+	}
+	err = r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		ctx = wallets.WithTxScope(ctx)
+		key := dal4qnastage.NewPurchaseKey(coretypes.SpaceID(scope.SpaceID), id)
+		var row dbo4qnastage.PurchaseDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		if row.Closed {
+			if row.ReturnReceipt == nil || row.ReturnReceipt.Revision != rev {
+				return exactlyonce.ErrRefused
+			}
+			return nil
+		}
+		if err := r.ports.CheckFunding(ctx, tx, scope, row.OrderID, id, row.PaymentID); err != nil {
+			return err
+		}
+		plan, err := wallets.PlanMoves(ctx, tx, []wallets.SpaceWalletMove{{
+			SpaceID: payerPersonalSpace,
+			Actor:   wallets.Person(scope.PayerUserID),
+			Legs: []wallets.Leg{{
+				Kind:           wallets.MoveCredit,
+				Product:        "qnastage",
+				Currency:       "EUR",
+				Amount:         q.RefundCents,
+				Operation:      "return",
+				IdempotencyKey: hostedfundingdal.ReturnKey("qnastage", lot.PaymentID, "EUR"),
+			}},
+		}})
+		if err != nil {
+			return err
+		}
+		row.Closed = true
+		row.PendingReturn = nil
+		row.ReturnReceipt = &dbo4qnastage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
+		row.Revision++
+		if err := tx.Set(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		return wallets.WritePlan(ctx, tx, plan)
+	})
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
 }
+
 func TestPurchasePartialReturnOnFirestore(t *testing.T) {
-	const product = "qnastage"
-	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
+	require.NoError(t, p.RegisterWalletProducts(p.WalletProductSpec{Product: "qnastage", Currencies: []string{"EUR"}, TopUpAllowed: true}))
 	for _, tc := range []struct {
 		plan   string
 		refund int64
-	}{{"pack5", 5600}, {"weekly", 1700}} {
+	}{{"pack5", 5600}} {
 		t.Run(tc.plan, func(t *testing.T) {
 			ctx := t.Context()
 			db := emulatorDB(t)
@@ -162,10 +222,6 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			at := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 			invoiceAt := at.Add(123456789 * time.Nanosecond)
 			ports := &emulatorFunding{at: at, order: s.Order{Scope: scope, Offer: offer}, invoice: s.Invoice{ID: "in_paid", PaymentID: "pi_paid", PaidAt: invoiceAt, AmountCents: offer.PaidCents, Currency: "EUR"}}
-			if offer.Recurring() {
-				ports.invoice.Start = invoiceAt
-				ports.invoice.End = invoiceAt.AddDate(0, 0, 28)
-			}
 			user := dbo4userus.NewUserEntry(scope.PayerUserID)
 			user.Data.ContactBase = briefs4contactus.ContactBase{ContactBrief: briefs4contactus.ContactBrief{Type: briefs4contactus.ContactTypePerson, Gender: "unknown", AgeGroup: "unknown", Names: &person.NameFields{FirstName: "Test"}}, Status: briefs4contactus.ContactStatusActive}
 			user.Data.CountryID = with.UnknownCountryID
@@ -183,10 +239,6 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 					Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
 				}))
 			}))
-			credit := func(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
-				return err
-			}
 			liveAt := at.Add(5 * time.Minute)
 			endedAt := liveAt.Add(12 * time.Minute)
 			observedAt := at
@@ -198,8 +250,10 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				}
 				return nil
 			}}
-			services, err := store.NewServices(db, ports, ports, ports, evidence, credit, now)
+			var svcStore *store.Store
+			services, err := store.NewServices(db, ports, ports, evidence, emulatorReturnRunner{db: db, ports: ports, store: &svcStore, now: now}, now)
 			require.NoError(t, err)
+			svcStore = services.Store
 			keys, err := s.NewQuoteKeys("local", map[string][]byte{"local": bytes.Repeat([]byte{7}, 32)})
 			require.NoError(t, err)
 			orders, err := s.NewBoundedOrders(ports, keys, "test", merchant, now)
@@ -217,21 +271,9 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			require.NoError(t, err)
 			require.NotEmpty(t, url)
 			ports.invoice.OrderID = ports.order.ID
-			if offer.Recurring() {
-				_, err = services.Commerce.OpenCheckout(ctx, scope, request, offer)
-				require.ErrorIs(t, err, s.ErrCheckoutPlanUnavailable)
-				require.ErrorIs(t, services.Commerce.Settle(ctx, ports.invoice), s.ErrConflict)
-				original, err := keys.OpenRenewalReference("test", merchant, ports.order, ports.reference)
-				require.NoError(t, err)
-				require.Equal(t, s.ProviderRenewalReference{Channel: s.RenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}}, original)
-				for range 2 {
-					require.NoError(t, services.Commerce.SettleReviewed(ctx, ports.invoice, original))
-				}
-			} else {
-				require.Empty(t, ports.reference)
-				for range 2 {
-					require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
-				}
+			require.Empty(t, ports.reference)
+			for range 2 {
+				require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
 			}
 			reserve := func() error {
 				return db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -277,26 +319,26 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, q, confirmed)
 			}
-			reloaded := dbo4userus.NewUserEntry(scope.PayerUserID)
-			require.NoError(t, db.Get(ctx, reloaded.Record))
-			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["qnastage:EUR"].Balance)
+			// The return credits the payer's Personal Space, never the show space.
+			balance := func(space string) int64 {
+				var card p.WalletBalanceCard
+				require.NoError(t, db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+					card, err = p.WalletBalanceTx(ctx, tx, space, "qnastage", "EUR")
+					return err
+				}))
+				return card.Balance
+			}
+			require.Equal(t, tc.refund, balance(payerPersonalSpace))
+			require.Zero(t, balance(scope.SpaceID))
 			lot := read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
 			require.True(t, lot.Closed)
 			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))
 			require.True(t, lot.PeriodStart.Equal(invoiceAt.Truncate(time.Microsecond)))
-			wantEnd := invoiceAt.AddDate(1, 0, 0)
-			if offer.Recurring() {
-				wantEnd = ports.invoice.End
-			}
-			require.True(t, lot.PeriodEnd.Equal(wantEnd.Truncate(time.Microsecond)))
-			if offer.Recurring() {
-				require.Equal(t, &dbo4qnastage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
-			}
+			require.True(t, lot.PeriodEnd.Equal(invoiceAt.AddDate(1, 0, 0).Truncate(time.Microsecond)))
 			require.Equal(t, 1, lot.Delivered)
 			require.Zero(t, lot.Reserved)
 			require.Nil(t, lot.PendingReturn)
 			require.Equal(t, tc.refund, lot.ReturnReceipt.RefundCents)
-			require.Equal(t, offer.Recurring(), ports.stopped)
 			require.Equal(t, ports.invoice.ID, read[dbo4qnastage.ShowDbo](t, db, showKey).PurchaseID)
 		})
 	}

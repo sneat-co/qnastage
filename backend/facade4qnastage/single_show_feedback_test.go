@@ -37,7 +37,6 @@ func TestSingleShowFeedbackExpiryThenPayment(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "accepted", got)
 		require.Equal(t, "expired", v.readShow().Charge.State)
-		require.Equal(t, int64(1), v.readShow().Charge.LastSeq)
 	}
 	e.Route.Seq = 2
 	e.ID = fmt.Sprintf("%s:2", e.Route.ChargeID)
@@ -46,14 +45,18 @@ func TestSingleShowFeedbackExpiryThenPayment(t *testing.T) {
 	require.Equal(t, p.DirectChargePaidDecision{Answer: "accepted"}, got)
 	done := v.readShow()
 	require.Equal(t, dbo4qnastage.ShowStateScheduled, done.State)
-	require.Equal(t, int64(2), done.Charge.LastSeq)
+	require.Equal(t, "paid", done.Charge.State)
 	_, err = h.HandleDirectChargeEvent(t.Context(), expiry)
 	require.NoError(t, err)
 	require.Equal(t, done.Charge, v.readShow().Charge)
-	expiry.Route.Seq = 3
-	expiry.ID = expiry.Route.ChargeID + ":3"
-	_, err = h.HandleDirectChargeEvent(t.Context(), expiry)
-	require.Error(t, err)
+	// Corrupt or mismatched charge state refuses expiry.
+	for _, badState := range []string{"cancelled", "corrupt"} {
+		bad := done
+		bad.Charge.State = badState
+		v.setRecord(dal4qnastage.NewShowKey(v.show), bad)
+		_, err = h.HandleDirectChargeEvent(t.Context(), expiry)
+		require.Error(t, err)
+	}
 }
 
 func TestSingleShowFeedbackFrozenPayment(t *testing.T) {
@@ -92,7 +95,6 @@ func TestSingleShowFeedbackInvalidPackets(t *testing.T) {
 		func(e *p.DirectChargeFeedbackEvent) { e.Kind = "service_cancelled" }, func(e *p.DirectChargeFeedbackEvent) { e.Kind = "full_return_reversed" },
 		func(e *p.DirectChargeFeedbackEvent) { e.Summary.State = "paid" }, func(e *p.DirectChargeFeedbackEvent) { e.Payload = []byte("null") },
 		func(e *p.DirectChargeFeedbackEvent) { e.Payload = []byte(`{"p":1}`) }, func(e *p.DirectChargeFeedbackEvent) { e.Route.Seq = 0 },
-		func(e *p.DirectChargeFeedbackEvent) { e.Route.Seq = 2; e.ID = e.Route.ChargeID + ":2" },
 		func(e *p.DirectChargeFeedbackEvent) { e.Route.ChargeID = "other"; e.ID = "other:1" },
 		func(e *p.DirectChargeFeedbackEvent) { e.Route.ProductKey = "show:" + e.Route.SpaceID + ":missing:pay" },
 	} {
@@ -123,7 +125,6 @@ func TestSingleShowExpiryDoesNotReopenCancelledShow(t *testing.T) {
 	got := v.readShow()
 	require.Equal(t, s.State, got.State)
 	require.Equal(t, s.Charge.State, got.Charge.State)
-	require.Equal(t, int64(1), got.Charge.LastSeq)
 }
 
 // An expired provider session cannot acknowledge an original whose product
@@ -146,12 +147,12 @@ func TestPaidFeedbackRejectsForeignSpaceWithoutConsumingSequence(t *testing.T) {
 	answer, err := foreign.DecideDirectChargePaid(t.Context(), event)
 	require.Error(t, err)
 	require.Equal(t, "retry_later", answer.Answer)
-	require.Zero(t, v.readShow().Charge.LastSeq)
+	require.Equal(t, "checkout", v.readShow().Charge.State)
 
 	for range 2 {
 		answer, err = handler.DecideDirectChargePaid(t.Context(), event)
 		require.NoError(t, err)
 		require.Equal(t, "accepted", answer.Answer)
-		require.Equal(t, int64(1), v.readShow().Charge.LastSeq)
+		require.Equal(t, "paid", v.readShow().Charge.State)
 	}
 }

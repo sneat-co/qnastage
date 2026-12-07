@@ -157,9 +157,6 @@ type Options struct {
 	SingleShowCheckout *SingleShowCheckoutConfig
 	// SingleShowAudience enables the organizer's show-bound quote when its tier can be verified.
 	SingleShowAudience ShowAudienceTier
-	// RecoverImmediateCardReturns is host-bound scheduled reconciliation.
-	// It has no HTTP handler and is disabled when unset.
-	RecoverImmediateCardReturns func(context.Context) error
 	// ProcessDueRenewals advances eligible paid periods on the trusted scheduler.
 	ProcessDueRenewals func(context.Context) error
 	// FollowUpRecoveryShows is the explicit inventory for the trusted pilot cron.
@@ -169,7 +166,6 @@ type Options struct {
 	FollowUpMedia              FollowUpMedia
 	RequireAudienceOperator    AudienceOperatorCheck
 	TestCustomerCards          TestCustomerCards
-	ImmediateCardReturns       p.ImmediateCardReturns
 	PurchasedShows             PurchasedShows
 	TestSingleShowLifecycle    *TestSingleShowLifecycle
 	ShowPurchases              showpurchase.Commerce

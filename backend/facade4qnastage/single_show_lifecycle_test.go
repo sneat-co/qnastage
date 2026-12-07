@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/stretchr/testify/require"
 )
@@ -46,7 +46,7 @@ func individualVideo(t *testing.T) (*videoEnv, *testedServiceFunding) {
 	terms := dbo4qnastage.ShowTerms{Version: "terms-v1", RefundTerms: "full_before_live", By: "original_buyer", At: v.clock.now()}
 	level := *v.stored().Level
 	level.PriceMinor, level.Currency = 1900, "EUR"
-	charge := dbo4qnastage.ShowCharge{ID: "dc_original", State: "paid", LastSeq: 1}
+	charge := dbo4qnastage.ShowCharge{ID: "dc_original", State: "paid"}
 	require.NoError(t, v.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return write(ctx, tx, dal4qnastage.NewShowKey(v.show), set(terms, "terms"), set(charge, "charge"), set(level, "level"))
 	}))

@@ -5,18 +5,17 @@ import (
 	"fmt"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/paymentus/backend/exactlyonce"
+	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
+	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	a "github.com/sneat-co/qnastage/backend/purchase4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
-	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
-	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
-	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
-	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -60,23 +59,94 @@ func (h *syntheticHost) PrepareGrant(ctx context.Context, tx dal.ReadwriteTransa
 	r.OrderID, r.InvoiceID, r.PaymentID, r.Payment = o.ID, invoice.ID, invoice.PaymentID, &paid
 	return func() error { return tx.Set(ctx, record.NewRecordWithData(railKey(), &r)) }, nil
 }
-func (h *syntheticHost) PrepareStop(ctx context.Context, tx dal.ReadwriteTransaction, scope s.Scope, id string) (time.Time, func() error, error) {
-	if scope != h.order.Scope || h.order.ID != id {
-		return time.Time{}, nil, s.ErrConflict
-	}
-	if _, err := readRail(ctx, tx); err != nil {
-		return time.Time{}, nil, err
-	}
-	return h.now(), func() error { return nil }, nil
+
+type nativeReturnRunner struct {
+	db dal.DB
+	h  *syntheticHost
 }
-func TestNativePurchaseStoreJourney(t *testing.T) {
-	const product = "qnastage"
-	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
-	for _, scenario := range []string{"pack5", "weekly", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
-		plan := "pack5"
-		if scenario == "weekly" {
-			plan = "weekly"
+
+func (r nativeReturnRunner) RunAction(ctx context.Context, act exactlyonce.Action) (exactlyonce.Result, error) {
+	scope := s.Scope{SpaceID: act.Refs["space"], PayerUserID: act.Refs["payer"]}
+	id, rev := act.Refs["purchase"], act.Refs["rev"]
+	b, err := r.h.actual.Read(ctx, scope)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	lot, err := b.Find(scope, id)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	if lot.Closed {
+		if lot.Receipt == nil || lot.Receipt.Revision != rev {
+			return exactlyonce.Result{}, exactlyonce.ErrRefused
 		}
+		return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+	}
+	q, err := lot.QuoteReturn(r.h.now())
+	if err != nil || q.Revision != rev || q.RefundCents <= 0 {
+		return exactlyonce.Result{}, exactlyonce.ErrRefused
+	}
+	stopOrder := ""
+	if lot.Offer.Recurring() {
+		stopOrder = lot.OrderID
+		if err := r.h.hosted.StopRenewal(ctx, stopOrder); err != nil {
+			return exactlyonce.Result{}, err
+		}
+	}
+	err = r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		ctx = wallets.WithTxScope(ctx)
+		key := dal4qnastage.NewPurchaseKey(coretypes.SpaceID(scope.SpaceID), id)
+		var row dbo4qnastage.PurchaseDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		if row.Closed {
+			if row.ReturnReceipt == nil || row.ReturnReceipt.Revision != rev {
+				return exactlyonce.ErrRefused
+			}
+			return nil
+		}
+		if err := r.h.CheckFunding(ctx, tx, scope, row.OrderID, id, row.PaymentID); err != nil {
+			return err
+		}
+		plan, err := wallets.PlanMoves(ctx, tx, []wallets.SpaceWalletMove{{
+			SpaceID: ownerPersonalSpace,
+			Actor:   wallets.Person(scope.PayerUserID),
+			Legs: []wallets.Leg{{
+				Kind:           wallets.MoveCredit,
+				Product:        "qnastage",
+				Currency:       "EUR",
+				Amount:         q.RefundCents,
+				Operation:      "return",
+				IdempotencyKey: hostedfundingdal.ReturnKey("qnastage", lot.PaymentID, "EUR"),
+			}},
+		}})
+		if err != nil {
+			return err
+		}
+		if stopOrder != "" {
+			now := r.h.now()
+			row.StoppedAt = &now
+		}
+		row.Closed = true
+		row.PendingReturn = nil
+		row.ReturnReceipt = &dbo4qnastage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
+		row.Revision++
+		if err := tx.Set(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		return wallets.WritePlan(ctx, tx, plan)
+	})
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+}
+
+func TestNativePurchaseStoreJourney(t *testing.T) {
+	registerQnAStageWallet(t)
+	for _, scenario := range []string{"pack5", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
+		plan := "pack5"
 		t.Run(scenario, func(t *testing.T) {
 			e := newEnv(t)
 			ctx := t.Context()
@@ -95,10 +165,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
 			}))
-			services, err := a.NewServices(e.db, h, h, h.hosted, h, func(ctx context.Context, tx dal.ReadwriteTransaction, q rail.PurchaseReturnQuote, key string) error {
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
-				return err
-			}, e.clock.now)
+			services, err := a.NewServices(e.db, h, h.hosted, h, nativeReturnRunner{db: e.db, h: h}, e.clock.now)
 			require.NoError(t, err)
 			h.actual, h.service = services.Store, services.Commerce
 			opts := options(e.clock, 3)
@@ -121,8 +188,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			post(PathPurchaseCheckout, confirmedPurchaseBody(t, e, plan, "order"))
 			if scenario == "before-settlement" {
 				h.revokeFunding(t)
-				raw, sig := h.paidEvent(t)
-				require.Error(t, h.hosted.HandleWebhook(ctx, raw, sig))
+				require.Error(t, h.settlePayment(ctx))
 				book, err := services.Store.Read(ctx, h.order.Scope)
 				require.NoError(t, err)
 				require.Empty(t, book)
@@ -214,9 +280,6 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			}
 			q := post(PathQuoteShowReturn, "{"+ref+"}")
 			amount := int64(5600)
-			if plan == "weekly" {
-				amount = 1700
-			}
 			require.Contains(t, list(), fmt.Sprintf(`"refundEstimateCents":%d`, amount))
 			require.Contains(t, q, fmt.Sprintf(`"refundCents":%d`, amount))
 			body := "{" + ref + fmt.Sprintf(`,"requestID":"confirm","revision":"%d"}`, getLot().Revision)
@@ -227,27 +290,10 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			require.NotContains(t, list(), "refundEstimateCents")
 			require.Nil(t, lot.PendingReturn)
 			require.Equal(t, amount, lot.ReturnReceipt.RefundCents)
-			fresh := dbo4userus.NewUserEntry(uidOwner)
-			require.NoError(t, e.db.Get(ctx, fresh.Record))
-			require.Equal(t, int(amount), fresh.Data.Wallet["qnastage:EUR"].Balance)
-			if plan == "weekly" {
-				require.NotNil(t, lot.StoppedAt)
-				require.Equal(t, 1, h.wire.stopped)
-			}
+			// The return credits the payer's Personal Space the order froze,
+			// never the show space.
+			require.Equal(t, amount, qnastageBalance(t, e.db, ownerPersonalSpace))
+			require.Zero(t, qnastageBalance(t, e.db, string(spaceID)))
 		})
 	}
-}
-
-// These regression fixtures explicitly import the original hosted-payment rail.
-func (h *syntheticHost) VerifyLegacyRecurringPayment(_ context.Context, _ dal.ReadTransaction, o s.Order, i s.Invoice) error {
-	if o != h.order || i.ID != h.paid.InvoiceID || i.PaymentID != h.paid.PaymentID || i.OrderID != h.admitted.ID || h.admitted.Interval == "" {
-		return s.ErrConflict
-	}
-	return nil
-}
-func (h *syntheticHost) ApplyLegacyRecurringPayment(ctx context.Context, o s.Order, i s.Invoice, apply func(*s.Book) error) error {
-	if err := h.VerifyLegacyRecurringPayment(ctx, nil, o, i); err != nil {
-		return err
-	}
-	return h.ApplyPaid(ctx, o, i, apply)
 }

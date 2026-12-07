@@ -846,13 +846,75 @@ describe('organizer purchase management', () => {
       'credited to your shared euro balance',
     );
   });
-  it('blocks use and return for a payment under review', async () => {
-    record = { ...record, available: 1, restricted: true };
+  it.each([
+    ['open refund or hold', { restricted: true }],
+    ['open dispute', { restricted: true, disputeOpen: true }],
+  ])(
+    'shows frozen rights as an informational status for %s, not as an error',
+    async (_label, flags) => {
+      record = { ...bought, available: 1, ...flags };
+      const h = await RouterTestingHarness.create('/purchases?space=a');
+      await settle(h);
+      const root = h.routeNativeElement as HTMLElement;
+      expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
+      expect(root.textContent).toContain('0 shows available');
+      expect(root.querySelector('[role=alert]')).toBeNull();
+      expect(root.querySelectorAll('ion-card ion-card')).toHaveLength(0);
+      expect(
+        root
+          .querySelector('[data-test="purchase-card"] > ion-item-divider')
+          ?.getAttribute('color'),
+      ).toBe('light');
+      const badge = root.querySelector('[data-test="purchase-status"]');
+      expect(badge?.textContent?.trim()).toBe('Frozen');
+      expect(badge?.getAttribute('color')).toBe('warning');
+      const status = root.querySelector('[data-test="rights-status"]');
+      expect(status?.getAttribute('role')).toBe('status');
+      expect(status?.textContent?.replace(/\s+/g, ' ')).toContain(
+        'Frozen while a refund or dispute is open.',
+      );
+      expect(api.quote).not.toHaveBeenCalled();
+    },
+  );
+  it('shows dispute-lost purchases as permanently frozen without a fatal error and restores actions once unfrozen', async () => {
+    record = {
+      ...bought,
+      available: 2,
+      delivered: 1,
+      restricted: true,
+      disputeLost: true,
+    };
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
+    const root = h.routeNativeElement as HTMLElement;
     expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
-    expect(h.routeNativeElement?.textContent).toContain('0 shows available');
-    expect(h.routeNativeElement?.textContent).toContain('payment is reviewed');
+    expect(root.textContent).toContain('0 shows available');
+    expect(root.querySelector('[role=alert]')).toBeNull();
+    const badge = root.querySelector('[data-test="purchase-status"]');
+    expect(badge?.textContent?.trim()).toBe('Dispute lost');
+    expect(badge?.getAttribute('color')).toBe('medium');
+    const status = root.querySelector('[data-test="rights-status"]');
+    expect(status?.getAttribute('role')).toBe('status');
+    expect(status?.textContent?.replace(/\s+/g, ' ')).toContain(
+      'payment dispute was lost',
+    );
+    expect(status?.textContent?.replace(/\s+/g, ' ')).toContain(
+      'already delivered are unaffected',
+    );
+    // Unfreezing (e.g., refund failed / dispute won) restores shows and K5b return.
+    record = {
+      ...bought,
+      available: 2,
+      delivered: 1,
+      restricted: false,
+      disputeOpen: false,
+      disputeLost: false,
+    };
+    click(h, 'Refresh purchases');
+    await settle(h);
+    expect(root.querySelector('[data-test="rights-status"]')).toBeNull();
+    expect(root.textContent).toContain('2 shows');
+    expect(button(h, 'Get refund (up to €39)')).toBeDefined();
   });
   it('blocks returns with reservations and hides a delayed quote after sign-out', async () => {
     record = { ...record, reserved: 1 };
@@ -1500,6 +1562,22 @@ describe('signed-in purchase quote transport', () => {
         },
       ],
     ]);
+    await api.quote('team', 'p1');
+    await api.confirm('team', 'p1', 'req-return', 'rev-1');
+    expect(post.mock.calls.slice(2)).toEqual([
+      ['qnastage/quote_show_return', { spaceID: 'team', purchaseID: 'p1' }],
+      [
+        'qnastage/return_show_purchase',
+        {
+          spaceID: 'team',
+          purchaseID: 'p1',
+          requestID: 'req-return',
+          revision: 'rev-1',
+        },
+      ],
+    ]);
+    expect('quoteCardReturn' in api).toBe(false);
+    expect('confirmCardReturn' in api).toBe(false);
     TestBed.resetTestingModule();
   });
 });
