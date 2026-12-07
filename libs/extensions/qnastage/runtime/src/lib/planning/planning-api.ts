@@ -191,11 +191,15 @@ export const MAX_ASK_HANDLE_BYTES = 60;
  * Unicode NFC, lowercased, non-letter/digit runs collapsed to '-', trimmed of '-'.
  */
 export function normalizeAskHandle(raw: string): string {
-  return raw
+  const collapsed = raw
     .normalize('NFC')
     .toLowerCase()
-    .replace(/[^\p{L}\p{Nd}]+/gu, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[^\p{L}\p{Nd}]+/gu, '-');
+  let start = 0;
+  while (start < collapsed.length && collapsed[start] === '-') start++;
+  let end = collapsed.length;
+  while (end > start && collapsed[end - 1] === '-') end--;
+  return collapsed.slice(start, end);
 }
 
 /** Validates a raw Ask page handle and returns `{ handle, problem? }`. */
