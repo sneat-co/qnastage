@@ -445,8 +445,8 @@
   @container (max-width: 545px) {
     #main.studio-showcase .show-picture { grid-template-columns: minmax(0,1fr); }
     #main.studio-showcase .show-picture .desk { margin-inline-end: 0; }
-    #main.studio-showcase .studio-phone { margin-top: .75rem; justify-items: end; }
-    #main.studio-showcase .studio-phone .phone { width: min(72%,14rem); min-height: 0; }
+    #main.studio-showcase .studio-phone { margin-top: .75rem; }
+    #main.studio-showcase .studio-phone .phone { justify-self: end; width: min(72%,14rem); min-height: 0; }
     #main.studio-showcase .illustrated-hero { grid-template-columns: minmax(0,1fr); }
     #main.studio-showcase .hero-illustration { aspect-ratio: 16 / 9; height: auto; object-fit: cover; object-position: center 32%; }
     #main.studio-showcase .plans { grid-template-columns: 1fr; }

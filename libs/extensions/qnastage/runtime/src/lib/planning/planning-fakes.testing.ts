@@ -281,7 +281,8 @@ export class FakePlanningApi implements PlanningApi {
     this.askPageClaims.push({ spaceID, handle });
     return this.run('claimAskPage', async () => {
       const normalized = normalizeAskHandle(handle);
-      if (normalized.length < 2 || normalized.length > 60) {
+      const bytes = new TextEncoder().encode(normalized).length;
+      if (bytes < 2 || bytes > 60) {
         throw refusal(400, 'bad_request');
       }
       const existing = this.askPages.get(spaceID);

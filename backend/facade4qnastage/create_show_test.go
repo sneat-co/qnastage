@@ -79,8 +79,9 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 		t.Fatalf("planned = %+v", p)
 	}
 	s := readRecord[dbo4qnastage.ShowDbo](t, e.db, dal4qnastage.NewShowKey(testShow))
+	wantChannel := dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "@example-channel"}
 	if s.Kind != dbo4qnastage.ShowKind || s.State != "planning" || s.Code != p.Code || s.StampID != "" ||
-		*s.Channel != *req.Channel || s.Settings != (dbo4qnastage.ShowSettings{Visibility: "unlisted", CallerSeconds: 120, Counters: 10}) {
+		*s.Channel != wantChannel || s.Settings != (dbo4qnastage.ShowSettings{Visibility: "unlisted", CallerSeconds: 120, Counters: 10}) {
 		t.Fatalf("stored show = %+v", s)
 	}
 	// The level is text, stored as its kind only (Sheet 1c, A), and the show
@@ -196,9 +197,6 @@ func TestCreateShow_Refusals(t *testing.T) {
 		{"no channel platform", organiser, with(func(r *CreateShowRequest) { r.Channel = &dbo4qnastage.ShowChannel{Handle: "@a"} }), ErrBadRequest},
 		{"channel handle too long", organiser, with(func(r *CreateShowRequest) {
 			r.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", Handle: long(101)}
-		}), ErrBadRequest},
-		{"channel ID too long", organiser, with(func(r *CreateShowRequest) {
-			r.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", ChannelID: long(101), Handle: "@a"}
 		}), ErrBadRequest},
 		{"visibility", organiser, with(func(r *CreateShowRequest) { r.Visibility = "private" }), ErrBadRequest},
 		{"tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = new(5) }), ErrBadRequest},

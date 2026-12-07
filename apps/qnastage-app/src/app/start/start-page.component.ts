@@ -407,20 +407,43 @@ export function draftTitle(topic: string, channel: StartChannel): string {
               <p class="problem pad enter" role="alert" data-test="error">
                 {{ error }}
               </p>
-              <div class="actions">
-                @if ($askHandleFailed()) {
-                  <ion-button
-                    data-test="change-ask-handle"
-                    (click)="backToAskHandle()"
-                    >Change handle</ion-button
-                  >
-                  <ion-button
-                    fill="outline"
-                    data-test="continue-without-handle"
-                    (click)="continueWithoutAskHandle()"
-                    >Continue anyway</ion-button
-                  >
-                } @else {
+              @if ($askHandleFailed()) {
+                <form (submit)="$event.preventDefault(); retryAskHandle()">
+                  <ion-list lines="none">
+                    <ion-item>
+                      <ion-input
+                        data-test="retry-ask-handle"
+                        label="Try a different Ask page handle"
+                        labelPlacement="stacked"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        [value]="$askHandle()"
+                        (ionInput)="setAskHandle($event.detail.value ?? '')"
+                      />
+                    </ion-item>
+                  </ion-list>
+                  <div class="actions">
+                    <ion-button
+                      type="submit"
+                      data-test="retry-ask-handle-save"
+                      [disabled]="
+                        $busy() ||
+                        !$askHandle().trim() ||
+                        !!$askHandleCheckView().problem
+                      "
+                      >Save handle &amp; continue</ion-button
+                    >
+                    <ion-button
+                      fill="outline"
+                      data-test="continue-without-handle"
+                      [disabled]="$busy()"
+                      (click)="continueWithoutAskHandle()"
+                      >Continue anyway</ion-button
+                    >
+                  </div>
+                </form>
+              } @else {
+                <div class="actions">
                   <ion-button data-test="retry" (click)="setUp()"
                     >Retry</ion-button
                   >
@@ -430,8 +453,8 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                     (click)="backToChannel()"
                     >Change channel</ion-button
                   >
-                }
-              </div>
+                </div>
+              }
             }
           </ion-card>
         } @else if (step === 'verify') {
@@ -956,7 +979,7 @@ export class StartPageComponent implements OnInit {
   protected setAskHandle(value: string): void {
     this.$askEdited.set(true);
     this.$askHandle.set(value);
-    this.$askClaimState.set({ state: 'waiting' });
+    if (this.$step() !== 'setup') this.$askClaimState.set({ state: 'waiting' });
   }
 
   constructor() {
@@ -1187,10 +1210,10 @@ export class StartPageComponent implements OnInit {
     this.$step.set('channel');
   }
 
-  protected backToAskHandle(): void {
+  protected async retryAskHandle(): Promise<void> {
     this.$error.set(undefined);
     this.$askClaimState.set({ state: 'waiting' });
-    this.$step.set('channel');
+    await this.setUp();
   }
 
   protected async continueWithoutAskHandle(): Promise<void> {

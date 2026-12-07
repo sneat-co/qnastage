@@ -90,9 +90,8 @@ func (r CreateShowRequest) validate() error {
 	if err := checkPlanText(&r.Title, &r.Description); err != nil { // the title is required: 1 to 100 bytes
 		return err
 	}
-	if c := r.Channel; c != nil && (!within(c.Platform, const4qnastage.ChannelFieldMaxBytes) || !within(c.Handle, const4qnastage.ChannelFieldMaxBytes) ||
-		(c.ChannelID != "" && !within(c.ChannelID, const4qnastage.ChannelFieldMaxBytes))) {
-		return fmt.Errorf("%w: channel fields are 1 to %d bytes", ErrBadRequest, const4qnastage.ChannelFieldMaxBytes)
+	if c := r.Channel; c != nil && (!within(c.Platform, const4qnastage.ChannelFieldMaxBytes) || !within(c.Handle, const4qnastage.ChannelFieldMaxBytes)) {
+		return fmt.Errorf("%w: channel platform and handle are 1 to %d bytes", ErrBadRequest, const4qnastage.ChannelFieldMaxBytes)
 	}
 	if r.Visibility != "" && !dbo4qnastage.ValidVisibility(r.Visibility) {
 		return fmt.Errorf("%w: visibility must be %q or %q", ErrBadRequest, dbo4qnastage.ShowVisibilityUnlisted, dbo4qnastage.ShowVisibilityPublic)
@@ -186,6 +185,13 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	}
 	if err := req.checkRequestID(); err != nil {
 		return nil, false, err
+	}
+	if req.Channel != nil && req.Channel.ChannelID != "" {
+		// channel.channelID is set only at go live, from a verified
+		// videostreaming channel (stream_channels.go); a plan never stores it.
+		c := *req.Channel
+		c.ChannelID = ""
+		req.Channel = &c
 	}
 	show := dal4qnastage.ShowRef{SpaceID: req.SpaceID, ShowID: ShowIDFor(req.SpaceID, caller.UserID, req.RequestID)}
 	var adm admission // one call: a transaction's retry is the same action

@@ -251,6 +251,21 @@ type ListState =
                     ><ion-skeleton-text animated style="width: 55%"
                   /></ion-item>
                 </ion-list>
+              } @else if ($askLoadError(); as loadErr) {
+                <ion-list lines="none">
+                  <ion-item lines="none" data-test="ask-load-error">
+                    <ion-label class="ion-text-wrap problem">{{
+                      loadErr
+                    }}</ion-label>
+                    <ion-button
+                      slot="end"
+                      fill="outline"
+                      data-test="ask-load-retry"
+                      (click)="loadAskPage(sid)"
+                      >Retry</ion-button
+                    >
+                  </ion-item>
+                </ion-list>
               } @else if (askPage && !$askEditing()) {
                 <ion-list lines="none">
                   <ion-item>
@@ -696,6 +711,7 @@ export class MyShowsPageComponent {
     undefined,
   );
   protected readonly $askLoading = signal(false);
+  protected readonly $askLoadError = signal<string | undefined>(undefined);
   protected readonly $askEditing = signal(false);
   protected readonly $askDraft = signal('');
   protected readonly $askBusy = signal(false);
@@ -889,10 +905,11 @@ export class MyShowsPageComponent {
     }
   }
 
-  private async loadAskPage(spaceID: string): Promise<void> {
+  protected async loadAskPage(spaceID: string): Promise<void> {
     const gen = ++this.askGeneration;
     this.$askEditing.set(false);
     this.$askError.set(undefined);
+    this.$askLoadError.set(undefined);
     if (!this.api.getAskPage) {
       this.$askPage.set(null);
       return;
@@ -902,8 +919,15 @@ export class MyShowsPageComponent {
     try {
       const askPage = await this.api.getAskPage(spaceID);
       if (gen === this.askGeneration) this.$askPage.set(askPage);
-    } catch {
-      if (gen === this.askGeneration) this.$askPage.set(null);
+    } catch (err) {
+      if (gen === this.askGeneration) {
+        this.$askLoadError.set(
+          planningErrorText(
+            err,
+            'We could not load your Ask page right now. Retry.',
+          ),
+        );
+      }
     } finally {
       if (gen === this.askGeneration) this.$askLoading.set(false);
     }

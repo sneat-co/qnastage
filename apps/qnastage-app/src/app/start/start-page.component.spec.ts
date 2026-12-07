@@ -870,13 +870,13 @@ describe('StartPageComponent (/start)', () => {
 
     expect(createShow).toHaveBeenCalledTimes(1);
     expect(text(h, 'error')).toContain('Handle "askstage" is unavailable');
-    expect(has(h, 'change-ask-handle')).toBe(true);
+    expect(has(h, 'retry-ask-handle')).toBe(true);
+    expect(has(h, 'retry-ask-handle-save')).toBe(true);
     expect(has(h, 'continue-without-handle')).toBe(true);
 
-    page(h).backToAskHandle();
-    h.detectChanges();
     page(h).setAskHandle('alex');
-    await page(h).continue();
+    h.detectChanges();
+    await page(h).retryAskHandle();
     await settle(h);
 
     expect(createShow).toHaveBeenCalledTimes(1);

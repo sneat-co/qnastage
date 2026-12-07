@@ -697,5 +697,24 @@ describe('MyShowsPageComponent', () => {
         'askstage.tv/ask/alex-new',
       );
     });
+
+    it('shows a retry state rather than claiming when loading Ask page fails transiently', async () => {
+      api.failNext.getAskPage = NO_ANSWER;
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(has(fixture, 'ask-load-error')).toBe(true);
+      expect(has(fixture, 'ask-handle-input')).toBe(false);
+
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex',
+        publishedAt: '2026-12-01T00:00:00Z',
+      });
+      find(fixture, '[data-test="ask-load-retry"]').click();
+      await settle(fixture);
+      expect(has(fixture, 'ask-load-error')).toBe(false);
+      expect(el(fixture, 'ask-page-url').textContent).toContain(
+        'askstage.tv/ask/alex',
+      );
+    });
   });
 });
