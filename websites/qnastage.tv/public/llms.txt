@@ -9,6 +9,7 @@ QnAStage.tv turns a creator's live stream into a live Q&A call-in show. The audi
 - https://qnastage.tv/for-your-audience/ — what viewers, voters, callers and guests see
 - https://qnastage.tv/partners/ — creator referral and affiliate program
 - https://qnastage.tv/guides/ — guides to hosting a live AMA
+- https://qnastage.tv/guides/how-to-run-live-qa/ — how to run a live Q&A session: formats with examples, a run of show, moderation and closing the loop
 - https://qnastage.tv/compare/live-qa-question-tools/ — live Q&A question tools for AMAs compared: how viewers ask, upvotes, approval, call-ins, video questions and pricing for QnAStage.tv, StreamYard, Restream, Slido and Meld Studio
 - https://qnastage.tv/guides/regular-ama-grow-channel-faster/ — why a regular AMA can help a channel grow
 - https://qnastage.tv/guides/live-ama-tips/ — 7 tips for a successful live AMA video session
