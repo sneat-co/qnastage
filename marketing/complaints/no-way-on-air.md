@@ -2,7 +2,7 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 25
+frequency: 26
 platforms:
 - X
 - X Spaces
@@ -10,7 +10,7 @@ platforms:
 - X / Paramount+ live show
 - X / radio call-in show
 first_seen: '2026-11-15'
-last_checked: '2026-12-06'
+last_checked: '2026-12-07'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -162,13 +162,19 @@ posts:
   platform: X Spaces
   severity: 1
   gist: '"Man i wish these spaces would accept my request to speak"'
+- url: https://x.com/WatchMeFinishh/status/2129490735254921433
+  author: '@WatchMeFinishh (157 followers)'
+  date: '2026-12-06'
+  platform: X Spaces
+  severity: 1
+  gist: '"Guaranteed not one person gonna actually talk in this nor will they accept your request to speak"'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 25 · **Theme severity:** 4/5
+**Posts found:** 26 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -197,3 +203,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-12-05 | X / radio call-in show | @NikfrenchNik (1,721 followers) | 2 | To a call-in host: "I wish that I could call-In to just say hi, but I can't speak very well. :(" (a listener shut out because the only way in is a voice call) | [post](https://x.com/NikfrenchNik/status/2129043552206254584) |
 | 2026-12-05 | X Spaces | @GaryCardone (116,260 followers) | 2 | "a space with 1000 people in it and @dotkrueger blocks relevant people like myself, from actually having intelligent discourse" (listener kept off the stage by the host) | [post](https://x.com/GaryCardone/status/2129341114817843214) |
 | 2026-12-06 | X Spaces | @DionDesantis (27 followers) | 1 | "Man i wish these spaces would accept my request to speak" | [post](https://x.com/DionDesantis/status/2129398467009057234) |
+| 2026-12-06 | X Spaces | @WatchMeFinishh (157 followers) | 1 | "Guaranteed not one person gonna actually talk in this nor will they accept your request to speak" | [post](https://x.com/WatchMeFinishh/status/2129490735254921433) |

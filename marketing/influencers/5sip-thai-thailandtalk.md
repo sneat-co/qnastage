@@ -9,10 +9,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 1930
+  count: 1920
   source: https://www.youtube.com/channel/UCt7wAhMg5kODLJtg5zlYbcQ
-  as_of: '2026-11-24'
-  note: shown as 1.93K
+  as_of: '2026-12-07'
+  note: subscriber count shown on the YouTube channel About page (read with curl) (was 1,930 on 2026-11-24)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=HnluJNnE8ZU
@@ -30,13 +30,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Small (1.93K); PayPal pool link; travel/visa info is opinion, not advice
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-12-07'
 ---
 
 # 5sip thai (ThailandTalk)
 
 - **Handles:** youtube: channel UCt7wAhMg5kODLJtg5zlYbcQ, instagram: 5sip_thai, facebook: 5sip.thai
-- **Audience:** YouTube 1,930 ([source](https://www.youtube.com/channel/UCt7wAhMg5kODLJtg5zlYbcQ), 2026-11-24)
+- **Audience:** YouTube 1,920 ([source](https://www.youtube.com/channel/UCt7wAhMg5kODLJtg5zlYbcQ), 2026-12-07)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Bangkok (streams from Thailand, e.g. Pattaya; audience in German-speaking Europe; channel country set to Germany) (APAC)
 - **Priority:** medium
