@@ -48,8 +48,9 @@ sources:
 - https://x.com/NewsBlast17/status/2128287678567506148
 - https://x.com/DcLidstone/status/2128296357018710480
 - https://x.com/TamiloreAdewuyi/status/2129713691340018099
+- https://x.com/grok/status/2130005414355898714
 first_seen: '2026-11-15'
-last_checked: '2026-12-07'
+last_checked: '2026-12-08'
 ---
 
 # StreamYard
@@ -97,3 +98,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-12-02: guest-side complaint from @Anglican_Man (1,883): declines a StreamYard discussion because 'my mic was acting weird ... it's only on streamyard that it does this'; prefers X Spaces and Discord calls.
 - 2026-12-03: audio complaints: @NewsBlast17 (45,793): 'Podcasts that use Streamyard and share screen always have the worst audio'; @DcLidstone (42,847): 'Both Streamyard and Rumble have been having issues lately.' No price change.
 - 2026-12-07: price pushback: @TamiloreAdewuyi (55,948 followers, 6 Dec): 'Is there an alternative to streamyard? Looking at how much I paid them this year and I am not sure I want to pay that much next year.' Free alternative CastDeck Local (open source, Brazil) shipped v2.1.28 on 6 Dec. No StreamYard list-price change found.
+- 2026-12-08: not among X's seven Official Streaming Partners announced 7 Dec 2026 (it can still stream to X). No list-price change found.
