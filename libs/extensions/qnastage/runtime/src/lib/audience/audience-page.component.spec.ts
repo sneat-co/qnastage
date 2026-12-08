@@ -2287,6 +2287,8 @@ describe('#14 review: <head> and landmarks', () => {
     src.showPage = vi.fn(async (code: string) => ({
       show: {
         code,
+        askHandle: 'alex',
+        slug: '2026-12-20',
         title: 'Friday Q&A',
         description: 'Ask me anything.',
         state: 'live',
@@ -2314,7 +2316,14 @@ describe('#14 review: <head> and landmarks', () => {
         new Promise<PublicShowAnswer>((resolve) => {
           reads[code] = (visibility) =>
             resolve({
-              show: { code, title: 'T ' + code, state: 'live', visibility },
+              show: {
+                code,
+                askHandle: 'alex',
+                slug: '2026-12-20',
+                title: 'T ' + code,
+                state: 'live',
+                visibility,
+              },
             });
         }),
     );

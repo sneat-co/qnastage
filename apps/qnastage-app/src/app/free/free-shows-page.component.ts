@@ -217,7 +217,6 @@ export function refusalText(err: unknown): string {
                   color="light"
                   data-test="link-channel"
                   [routerLink]="['/studio']"
-                  [queryParams]="{ space: team }"
                   >Open Studio</ion-button
                 >
               }

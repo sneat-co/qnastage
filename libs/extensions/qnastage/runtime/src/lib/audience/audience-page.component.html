@@ -285,7 +285,9 @@
                   <ion-item
                     lines="none"
                     [href]="ics"
-                    [attr.download]="'qnastage-' + code() + '.ics'"
+                    [attr.download]="
+                      'qnastage-' + ($displaySlug() || $activeCode()) + '.ics'
+                    "
                     detail="false"
                   >
                     <ion-icon name="download-outline" slot="start" />
@@ -983,7 +985,12 @@
   </div>
 </ion-content>
 
-@if (!$notFound() && $canTakePart()) {
+@if (
+  !$notFound() &&
+  $askStatus() !== 'no_live_show' &&
+  $askStatus() !== 'no_upcoming_show' &&
+  $canTakePart()
+) {
   <ion-footer class="askbar ion-no-border">
     <ion-button expand="block" (click)="scrollToAsk()"
       >Ask a question</ion-button
@@ -997,7 +1004,7 @@
       @if (row.text !== undefined) {
         <p class="q-text">{{ row.text }}</p>
         @if ($callInVisible() && row.clip && row.text !== undefined) {
-          <qnastage-approved-clip [code]="code()" [row]="row" />
+          <qnastage-approved-clip [code]="$activeCode()" [row]="row" />
         }
         <p>#{{ row.n }}{{ row.name ? ' · ' + row.name : '' }}</p>
         @if (reportHref(row.id); as href) {

@@ -268,7 +268,7 @@
 
       @if ($canPrepareVideo()) {
         @if ($isVideo()) {
-          <qnastage-host-guests [code]="code()" [publicPath]="$publicPath()" />
+          <qnastage-host-guests [code]="code()" [publicPath]="$publicShowPath()" />
           <qnastage-host-captions
             [code]="code()"
             [role]="$role()"

@@ -178,7 +178,13 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
               <ion-list lines="none">
                 <ion-item>
                   <ion-label class="ion-text-wrap"
-                    >No show answers to the code <strong>{{ code() }}</strong
+                    >No show answers to
+                    <strong>{{
+                      code() ||
+                        (handle() && slug()
+                          ? 'ask/' + handle() + '/' + slug()
+                          : 'this address')
+                    }}</strong
                     >.</ion-label
                   >
                 </ion-item>
@@ -484,7 +490,12 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                   <ion-item>
                     <ion-label class="ion-text-wrap">
                       The show is published. Its page at
-                      {{ publicDisplayOf(show) || 'askstage.tv/ask/' + pageHandle(show) }}
+                      {{
+                        publicDisplayOf(show) ||
+                          (pageHandle(show)
+                            ? 'askstage.tv/ask/' + pageHandle(show)
+                            : 'AskStage.TV')
+                      }}
                       opens to everyone within about a minute.
                     </ion-label>
                   </ion-item>
@@ -980,6 +991,17 @@ export class PlannedShowPageComponent {
   private async loadBySlug(handle: string, slug: string): Promise<void> {
     this.$state.set({ kind: 'loading' });
     this.setError(undefined);
+    const held = this.lookup.takeBySlug(handle, slug);
+    if (held) {
+      this.$resolvedHandle.set(handle);
+      this.$state.set(
+        held.state === 'planning' ? { kind: 'show', show: held } : { kind: 'missing' },
+      );
+      this.$draft.set(draftOf(held, this.$zone()));
+      this.dateBaseZone = this.$zone();
+      this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
+      return;
+    }
     if (!this.api.studioShowBySlug) {
       this.$state.set({ kind: 'missing' });
       return;

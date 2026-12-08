@@ -77,7 +77,9 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
   const about = input.description?.trim()
     ? input.description
     : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on AskStage.TV.`;
-  const noindex = input.visibility !== 'public' || input.state === 'planning';
+  const hasCanonical = Boolean(input.handle && input.slug);
+  const noindex =
+    !hasCanonical || input.visibility !== 'public' || input.state === 'planning';
   return {
     title: name + SHOW_META_SUFFIX,
     description: clip(lead + about, SHOW_META_DESCRIPTION_MAX),

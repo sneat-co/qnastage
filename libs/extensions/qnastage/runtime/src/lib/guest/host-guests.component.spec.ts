@@ -85,6 +85,7 @@ function mount(
   });
   const fixture = TestBed.createComponent(HostGuestsComponent);
   fixture.componentRef.setInput('code', 'rc8zf4');
+  fixture.componentRef.setInput('publicPath', '/ask/alex/2026-12-20');
   fixture.detectChanges();
   const settle = async () => {
     await vi.advanceTimersByTimeAsync(0);

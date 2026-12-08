@@ -360,7 +360,7 @@ import { PlanLookup } from './planning-routes';
               [queryParams]="
                 checkoutTier()
                   ? { space: $spaceID(), tier: checkoutTier(), plan: 'single' }
-                  : { space: $spaceID() }
+                  : null
               "
               >Cancel</ion-button
             >
@@ -697,11 +697,11 @@ export class NewShowPageComponent {
       });
       if (!current() || !navigated) return;
       // The link is the first thing an organiser wants (review suggestion 1).
-      const shareTarget =
-        targetHandle && show.slug
-          ? `ask/${targetHandle}/${show.slug}`
-          : show.code;
-      this.dialogs.shareLink(shareTarget).catch(console.error);
+      if (targetHandle && show.slug) {
+        this.dialogs
+          .shareLink(`ask/${targetHandle}/${show.slug}`)
+          .catch(console.error);
+      }
     } catch (err) {
       if (!current()) return;
       this.$error.set(

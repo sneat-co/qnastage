@@ -30,7 +30,7 @@ export const askSegment = '[\\p{L}\\p{Nd}]+(?:-[\\p{L}\\p{Nd}]+)*';
 export const askRoute = new RegExp(`^/ask/${askSegment}$`, 'u');
 // Public show page /ask/{handle}/{slug} plus dynamic CTA shortcuts /live and /next.
 export const askShowRoute = new RegExp(
-  `^/ask/${askSegment}/(?!q$)${askSegment}$`,
+  `^/ask/${askSegment}/(?![qQ]$)${askSegment}$`,
   'u',
 );
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
@@ -45,7 +45,7 @@ export const studioPageRoute = new RegExp(
 // decorative slug. Question IDs are case-sensitive: never fold.
 export const questionID = 'q_[0-9A-Za-z]{18}';
 export const questionRoute = new RegExp(
-  `^/ask/${askSegment}/(?!(?:live|next|q)/)${askSegment}/q/${questionID}(?:/[^/]{1,200})?$`,
+  `^/ask/${askSegment}/(?!(?:[lL][iI][vV][eE]|[nN][eE][xX][tT]|[qQ])/)${askSegment}/q/${questionID}(?:/[^/]{1,200})?$`,
   'u',
 );
 // The channel link (A10, R6c): /youtube/@{handle} dispatches in the app to

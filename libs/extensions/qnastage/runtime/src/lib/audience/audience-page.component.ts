@@ -750,7 +750,10 @@ export class AudiencePageComponent implements OnDestroy {
     });
     effect(() => {
       const code = this.$activeCode();
-      if (!code) return;
+      if (!code) {
+        untracked(() => this.board.close());
+        return;
+      }
       untracked(() => {
         // Private state belongs to one show: nothing carries to the next (review B1 / m7).
         this.resetPrivate(true);

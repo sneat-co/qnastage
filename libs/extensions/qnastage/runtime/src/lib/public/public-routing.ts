@@ -76,6 +76,7 @@ export function questionPageMatcher(
   if (
     !ASK_SEGMENT_PATTERN.test(handle) ||
     !ASK_SEGMENT_PATTERN.test(slug) ||
+    slug === 'q' ||
     DYNAMIC_SHOW_TARGETS.has(slug)
   ) {
     return null;

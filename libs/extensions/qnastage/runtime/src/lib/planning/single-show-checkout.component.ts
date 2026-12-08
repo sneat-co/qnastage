@@ -417,11 +417,15 @@ export class SingleShowCheckoutComponent {
         const userID = this.principal();
         if (!userID) return;
         const url = singleShowTestCheckoutURL(checkout.url);
+        const returnHandle =
+          show.askHandle ||
+          /^\/studio\/p\/([^/]+)\//.exec(checkout.returnPath ?? '')?.[1];
         this.returnStore.save({
           userID,
           spaceID: fresh.spaceID,
           showID: fresh.showID,
           code: show.code,
+          ...(returnHandle ? { handle: returnHandle } : {}),
           tier: fresh.tier ?? '0',
           chargeID: checkout.chargeID,
           createdAt: Date.now(),

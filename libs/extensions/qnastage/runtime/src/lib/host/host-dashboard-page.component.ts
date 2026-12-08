@@ -166,10 +166,16 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly $backHref = computed(() =>
     this.handle() ? studioPagePath(this.handle()!) : '/studio',
   );
-  protected readonly $publicPath = computed(() => {
+  protected readonly $publicShowPath = computed(() => {
     const h = this.handle();
     const s = this.$showSlug();
-    return h && s ? publicShowPath(h, s) : h ? `/ask/${h}` : '/shows/';
+    return h && s ? publicShowPath(h, s) : undefined;
+  });
+  protected readonly $publicPath = computed(() => {
+    const exact = this.$publicShowPath();
+    if (exact) return exact;
+    const h = this.handle();
+    return h ? `/ask/${h}` : '/shows/';
   });
   protected readonly $publicDisplay = computed(() => {
     const h = this.handle();

@@ -420,6 +420,7 @@ test('marks every per-show page noindex at the edge, and only those', async () =
     '/ask/alex/2026-12-20',
     '/ask/alex/live',
     '/ask/alex/next',
+    '/studio',
     '/studio/p/alex',
     '/studio/p/alex/new-show',
     '/studio/p/alex/k7f2xm',
@@ -632,8 +633,7 @@ test('the landing forwards Studio to the app and never the legacy /show/* or /st
       env,
     );
     assert.equal(response.status, 200, path);
-    if (path.startsWith('/studio/p/'))
-      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
   assert.deepEqual(
     app,

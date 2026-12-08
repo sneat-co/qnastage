@@ -1377,6 +1377,9 @@ export class MyShowsPageComponent {
   protected readonly $scope = computed<string | undefined>(() => {
     const spaces = this.$spaces();
     if (!spaces?.length) return undefined;
+    const chosen = this.$chosenScope();
+    if (chosen === STUDIO_ALL_SCOPE) return STUDIO_ALL_SCOPE;
+    if (chosen && spaces.some((s) => s.id === chosen)) return chosen;
     const routeHandle = this.handle()?.toLowerCase();
     if (routeHandle) {
       const byHandle = this.$handleToSpaceID()[routeHandle];
@@ -1389,9 +1392,6 @@ export class MyShowsPageComponent {
       );
       if (anyMetaPending) return undefined;
     }
-    const chosen = this.$chosenScope();
-    if (chosen === STUDIO_ALL_SCOPE) return STUDIO_ALL_SCOPE;
-    if (chosen && spaces.some((s) => s.id === chosen)) return chosen;
     if (spaces.length === 1) return spaces[0].id;
     return STUDIO_ALL_SCOPE;
   });
@@ -1632,6 +1632,17 @@ export class MyShowsPageComponent {
   });
 
   constructor() {
+    let prevHandle: string | undefined = undefined;
+    let sawHandle = false;
+    effect(() => {
+      const h = this.handle()?.toLowerCase();
+      if (sawHandle && h && h !== prevHandle) {
+        untracked(() => this.$chosenScope.set(undefined));
+      }
+      prevHandle = h;
+      sawHandle = true;
+    });
+
     effect(() => {
       const voucher = this.voucher();
       const code = this.code();
@@ -1749,6 +1760,14 @@ export class MyShowsPageComponent {
     // Require claiming an Ask handle first (autosuggested from page title).
     const title = this.spaceTitle(targetSpace);
     this.$chosenScope.set(targetSpace);
+    if (this.handle()) {
+      this.router
+        .navigate(['/studio'], {
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(console.error);
+    }
     this.$askDraft.set(suggestAskHandle(title));
     this.$askEditing.set(true);
     this.$askError.set('Claim an Ask URL first to plan a show.');
@@ -1813,6 +1832,14 @@ export class MyShowsPageComponent {
       return;
     }
     // Unclaimed legacy page: focus inline without exposing spaceID in URL, and autosuggest a handle.
+    if (this.handle()) {
+      this.router
+        .navigate(['/studio'], {
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(console.error);
+    }
     const title = this.spaceTitle(scope);
     if (!this.$askDraft().trim()) {
       this.$askDraft.set(suggestAskHandle(title));

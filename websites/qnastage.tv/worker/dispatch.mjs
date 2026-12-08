@@ -159,7 +159,8 @@ export default {
     const routed = route.pathname.replace(/^\/app(?=\/)/, '');
     const askShowPage = route.document && isAskShowDocument(routed);
     const questionPage = route.document && isQuestionDocument(routed);
-    const studioPage = route.document && isStudioPageDocument(routed);
+    const studioPage =
+      route.document && (routed === '/studio' || isStudioPageDocument(routed));
     const showPage = askShowPage || questionPage || studioPage;
     // The pages whose head is rendered here (head.mjs): public show and
     // question pages under /ask/{handle}/{slug}, never Studio's.

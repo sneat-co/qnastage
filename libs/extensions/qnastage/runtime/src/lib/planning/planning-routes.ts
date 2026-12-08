@@ -67,6 +67,17 @@ export class PlanLookup {
     this.held = undefined;
     return s;
   }
+
+  takeBySlug(handle: string, slug: string): PlannedShow | undefined {
+    const s =
+      this.held &&
+      this.held.slug === slug &&
+      (!this.held.askHandle || this.held.askHandle === handle)
+        ? this.held
+        : undefined;
+    this.held = undefined;
+    return s;
+  }
 }
 
 async function signedIn(): Promise<boolean> {

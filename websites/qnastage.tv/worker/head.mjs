@@ -133,7 +133,10 @@ export function pageMeta(answer) {
     title: name + SUFFIX,
     description: clip(lead + about, DESCRIPTION_MAX),
     url: showUrl,
-    indexable: show.visibility === 'public' && show.state !== 'planning',
+    indexable:
+      Boolean(handle && slug) &&
+      show.visibility === 'public' &&
+      show.state !== 'planning',
   };
 }
 
