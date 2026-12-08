@@ -150,6 +150,8 @@
       startPhoneDemo(phoneColumn);
     } else {
       phoneColumn.querySelector('.phone').classList.add('is-in');
+      var firstQuestion = phoneColumn.querySelector('.phone-questions .question');
+      if (firstQuestion) firstQuestion.classList.add('is-leading');
     }
     return;
   }
@@ -398,4 +400,173 @@
   document.addEventListener('click', (event) => {
     if (menu.open && !menu.contains(event.target)) menu.open = false;
   });
+})();
+
+// Header sign-in link / signed-in user menu. Keeps a plain working "Sign in"
+// link when signed out (or without JS), and upgrades to a user menu when this
+// origin already holds a signed-in Firebase Auth session (read-only; never
+// creates an empty IndexedDB database).
+(() => {
+  const root = document.querySelector('[data-site-account]');
+  if (!root) return;
+  const signIn = root.querySelector('.site-sign-in');
+  const menu = root.querySelector('.site-user-menu');
+  const summary = menu && menu.querySelector('summary');
+  const avatarEl = menu && menu.querySelector('.site-user-avatar');
+  const nameEl = menu && menu.querySelector('.site-user-name');
+  const identityEl = menu && menu.querySelector('.site-user-identity');
+  if (!signIn || !menu || !summary || !avatarEl || !nameEl || !identityEl) return;
+
+  const T = window.QNASTAGE_T || {};
+  const t = (s) => T[s] || s;
+
+  function pickUser(value) {
+    if (!value || typeof value !== 'object') return null;
+    if (typeof value.uid !== 'string' || !value.uid || value.isAnonymous === true) return null;
+    const displayName = typeof value.displayName === 'string' ? value.displayName.trim() : '';
+    const email = typeof value.email === 'string' ? value.email.trim() : '';
+    return { uid: value.uid, displayName, email };
+  }
+
+  function readLocalStorageUser() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('firebase:authUser:')) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        try {
+          const user = pickUser(JSON.parse(raw));
+          if (user) return user;
+        } catch {}
+      }
+    } catch {}
+    return null;
+  }
+
+  function readIndexedDbUser() {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      const openExisting = () => {
+        let req;
+        try { req = indexedDB.open('firebaseLocalStorageDb'); } catch { resolve(null); return; }
+        let aborted = false;
+        req.onupgradeneeded = () => {
+          aborted = true;
+          try { req.transaction.abort(); } catch {}
+        };
+        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (aborted || !db.objectStoreNames.contains('firebaseLocalStorage')) {
+            try { db.close(); } catch {}
+            resolve(null);
+            return;
+          }
+          try {
+            const tx = db.transaction('firebaseLocalStorage', 'readonly');
+            const getAll = tx.objectStore('firebaseLocalStorage').getAll();
+            getAll.onerror = () => { try { db.close(); } catch {} resolve(null); };
+            getAll.onsuccess = () => {
+              try { db.close(); } catch {}
+              const rows = Array.isArray(getAll.result) ? getAll.result : [];
+              for (const row of rows) {
+                if (!row || typeof row.fbase_key !== 'string' || !row.fbase_key.startsWith('firebase:authUser:')) continue;
+                const user = pickUser(row.value);
+                if (user) { resolve(user); return; }
+              }
+              resolve(null);
+            };
+          } catch {
+            try { db.close(); } catch {}
+            resolve(null);
+          }
+        };
+      };
+      if (typeof indexedDB.databases === 'function') {
+        indexedDB.databases().then((list) => {
+          if (Array.isArray(list) && list.some((info) => info && info.name === 'firebaseLocalStorageDb')) {
+            openExisting();
+          } else {
+            resolve(null);
+          }
+        }).catch(() => resolve(null));
+      } else {
+        openExisting();
+      }
+    });
+  }
+
+  function labelFor(user) {
+    if (user.displayName) return user.displayName.split(/\s+/)[0];
+    if (user.email) return user.email.split('@')[0];
+    return t('Account');
+  }
+
+  function initialFor(user) {
+    const source = user.displayName || user.email || '';
+    const first = Array.from(source.trim())[0];
+    return first ? first.toUpperCase() : '●';
+  }
+
+  function showSignedIn(user) {
+    const shortLabel = labelFor(user);
+    avatarEl.textContent = initialFor(user);
+    nameEl.textContent = shortLabel;
+    summary.setAttribute('aria-label', t('Account menu') + ': ' + (user.displayName || user.email || shortLabel));
+    identityEl.textContent = '';
+    if (user.displayName || user.email) {
+      if (user.displayName) {
+        const strong = document.createElement('strong');
+        strong.textContent = user.displayName;
+        identityEl.append(strong);
+      }
+      if (user.email && user.email !== user.displayName) {
+        const small = document.createElement('small');
+        small.textContent = user.email;
+        identityEl.append(small);
+      }
+      identityEl.hidden = false;
+    } else {
+      identityEl.hidden = true;
+    }
+    signIn.hidden = true;
+    menu.hidden = false;
+  }
+
+  function showSignedOut() {
+    menu.open = false;
+    menu.hidden = true;
+    signIn.hidden = false;
+  }
+
+  let refreshSeq = 0;
+  function refresh() {
+    const seq = ++refreshSeq;
+    const localUser = readLocalStorageUser();
+    if (localUser) {
+      showSignedIn(localUser);
+      return;
+    }
+    readIndexedDbUser().then((user) => {
+      if (seq !== refreshSeq) return;
+      if (user) showSignedIn(user);
+      else showSignedOut();
+    });
+  }
+
+  menu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    event.preventDefault();
+    menu.open = false;
+    summary.focus({ preventScroll: true });
+  });
+  document.addEventListener('click', (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) refresh();
+  });
+
+  refresh();
 })();
