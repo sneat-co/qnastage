@@ -26,8 +26,10 @@ sources:
 - https://restream.io/pricing
 - https://restream.io/mcp
 - https://x.com/Creator_Toolbox/status/2127738325486191000
+- https://x.com/Restreamio/status/2129987364043022572
+- https://x.com/XCreators/status/2129986887297241230
 first_seen: '2026-11-15'
-last_checked: '2026-12-03'
+last_checked: '2026-12-08'
 ---
 
 # Restream Studio
@@ -69,3 +71,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-12-01: restream.io/pricing shows Standard $19, Professional $49, Business $239 a month and the 'Annually, save 20%' toggle. The recorded $16/$39/$199 look like annual prices but the annual toggle is not readable from the fetched page, so a price change cannot be confirmed or ruled out. Webinars add-on $99/mo (100 attendees) up to $299 (500).
 - 2026-12-02: AI-agent control. Restream's changelog lists an MCP server (25 Jun 2026) and a listing in the Claude Connectors Directory (20 Oct 2026): agents can schedule streams, update destinations, check analytics, access chat and transcripts, and create clips. Recapped on X by @Creator_Toolbox (5,874) on 1 Dec. No audience Q&A or call-in features in it; no price change seen.
 - 2026-12-03: changelog entry dated 2026-12-01: Custom Layouts in Studio ('create custom layouts from scratch ... Freely position and resize your sources'). Layout feature only; no audience Q&A or call-in change; no price change seen.
+- 2026-12-08: named an Official X Streaming Partner on 7 Dec 2026 (XCreators thread: Studio, integrated chat and stats, clip autoposting to X). No price change seen: restream.io/pricing (read via web search 2026-12-08) still shows Free, Standard $19 and Business $239 monthly.

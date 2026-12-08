@@ -3,7 +3,7 @@ id: riverside
 name: Riverside
 url: https://riverside.com/pricing
 category: recording studio with live call-ins
-pricing: 'Monthly billing: Pro $29, Grow $39 (live streaming), Webinar $99 (adds Q&A, live call-ins, polls and reactions); yearly billing: Pro $24/mo ($288/yr), Grow $34/mo ($408/yr), Webinar $79/mo; Free $0 (2 hours of recording); Business custom (riverside.com/pricing, read 2026-12-01)'
+pricing: 'Yearly billing: Pro $24/mo ($288/yr), Grow $34/mo ($408/yr), Webinar $79/mo; monthly billing reported as Pro $29 / Grow $39 / Webinar $99 (happyvalley.dev, 7 Dec 2026) vs $35/$45 (ToolsGavel, 15 Nov); Free plan no longer listed, 14-day free trial instead (riverside.com/pricing, read 2026-12-08); Business custom'
 overlap: medium
 stronger_than_qnastage:
 - Viewer request + host accept flow, close to QnAStage call-ins
@@ -30,8 +30,10 @@ sources:
 - https://riverside.com/university-videos/q-a-ai-moderator
 - https://x.com/SaharaCosmos/status/2127051991847162090
 - https://x.com/Weir4Liberty/status/2127573143673856263
+- https://x.com/RiversidedotFM/status/2129987715794174282
+- https://happyvalley.dev/price-changes
 first_seen: '2026-11-15'
-last_checked: '2026-12-01'
+last_checked: '2026-12-08'
 ---
 
 # Riverside
@@ -72,3 +74,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-11-30: user report of an outage on Sunday 29 Nov: @SaharaCosmos said 'Riverside is experiencing technical difficulties and we are unable to access our studio', delaying a three-guest live show (no Riverside status post found). Product-updates page unchanged since items on file; no price change since the 2026-11-15 monthly increase.
 - 2026-12-01: praise from @Weir4Liberty (5,575 followers): 'Riverside has the best quality and best editing platform by a mile and it's not even close.' No price change.
 - 2026-12-01: riverside.com/pricing read directly. CHANGE: monthly-billing prices are lower than recorded: Pro $29 (was $35), Grow $39 (was $45); Webinar $99 and the yearly prices ($24, $34, $79 a month) unchanged. Feature note: the page lists 'Q&A, live call-ins, polls & reactions' under the Webinar plan, and its FAQ says Grow has live streaming but needs Webinar for Q&A and polls; the earlier note that Grow adds call-ins is not confirmed.
+- 2026-12-08: PLAN CHANGE: free plan no longer shown on riverside.com/pricing (read 2026-12-08; page code marks the Free plan as temporarily hidden); every plan shows a 14-day free trial; yearly Pro $288/yr, Grow $408/yr unchanged. happyvalley.dev logs it as effective 7 Dec 2026 (also says Webinar now includes 3 studios instead of unlimited). Monthly prices conflict between sources (happyvalley.dev 7 Dec: Pro $29, Grow $39; ToolsGavel 15 Nov: $35/$45); not resolved. Also named an Official X Streaming Partner on 7 Dec ('We're going all-in on live').

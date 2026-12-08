@@ -19,8 +19,10 @@ sources:
 - https://meldstudio.co/gallery/x-ama-question-queue/
 - https://meldstudio.co/pricing
 - https://meldstudio.co/blog/source-recording-gradient-controls-and-more-whats-new-in-v0-10-8-11/
+- https://x.com/StreamWithMeld/status/2129994996334133680
+- https://x.com/XCreators/status/2129986891537649884
 first_seen: '2026-11-16'
-last_checked: '2026-12-04'
+last_checked: '2026-12-08'
 ---
 
 # Meld Studio AMA Question Queue widget
@@ -50,3 +52,4 @@ Source: https://meldstudio.co/gallery/x-ama-question-queue/
 ## Updates
 - 2026-12-01: meldstudio.co/pricing read: Meld Free USD 0; new Spark paid plans Pro USD 17/mo (billed USD 200 yearly) and Max USD 50/mo (USD 600 yearly) for AI-built overlays. The AMA question queue is still listed as a free overlay; no change to its price.
 - 2026-12-04: Meld v0.10.9.0 (blog dated 2026-11-25): Source Recording (up to 3 layers saved as separate files), gradient controls, a YouTube connection fix ('We've had that limit raised to 6 million') and 40 crash/performance fixes. No change to the AMA question-queue overlay; still free.
+- 2026-12-08: Meld Studio named an Official X Streaming Partner on 7 Dec 2026 ('Go live on X in a minute. Free, no plugins, chat right inside your studio'). No price change.

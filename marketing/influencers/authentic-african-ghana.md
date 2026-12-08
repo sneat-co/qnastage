@@ -12,8 +12,8 @@ audience:
 - platform: YouTube
   count: 41000
   source: https://www.youtube.com/channel/UChjehsAlbAsSxKlJBekosbg
-  as_of: '2026-12-01'
-  note: channel_follower_count via yt-dlp
+  as_of: '2026-12-08'
+  note: subscriber count shown on the YouTube channel About page (read with curl); shown as 41K (unchanged since 2026-12-01)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=S9maeJzuhhs
@@ -31,13 +31,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Also streams breaking crime/news commentary (e.g. a Ghanaian teen killed in the Bronx); only 2 AMA streams seen; review content before any co-promotion
 first_seen: '2026-11-25'
-last_checked: '2026-12-01'
+last_checked: '2026-12-08'
 ---
 
 # Authentic African
 
 - **Handles:** youtube: channel UChjehsAlbAsSxKlJBekosbg, x: @authenticafric, instagram: Authentic_African, tiktok: @authentic__african
-- **Audience:** YouTube 41,000 ([source](https://www.youtube.com/channel/UChjehsAlbAsSxKlJBekosbg), 2026-12-01)
+- **Audience:** YouTube 41,000 ([source](https://www.youtube.com/channel/UChjehsAlbAsSxKlJBekosbg), 2026-12-08)
 - **Band:** 1k-50k
 - **Time zone:** Africa/Accra (channel country Ghana; moved from the US to Sierra Leone then Ghana) (Africa)
 - **Priority:** medium
