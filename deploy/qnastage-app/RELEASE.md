@@ -144,22 +144,27 @@ Roll back by deploying the previous version id the same way
 ## 5. Verify (CD runs these curls)
 
 ```sh
-curl -sI -H 'Accept: text/html' https://askstage.tv/show/<code>   # 200, x-robots-tag: noindex
-curl -s  -o /dev/null -w '%{http_code}\n' https://askstage.tv/<code>   # 404 (no bare-code route)
-for p in /show /show/ /shows; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" https://askstage.tv$p; done   # 308 to /shows/
+handle=probe-handle
+slug=probe-b2c3d4
+code=b2c3d4
+for p in /studio "/studio/p/$handle" "/studio/p/$handle/new-show" "/studio/p/$handle/$code" "/studio/p/$handle/$code/edit" "/ask/$handle/live" "/ask/$handle/next" "/ask/$handle/$slug"; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' "https://askstage.tv$p"
+done   # 200 each
+for p in /studio "/studio/p/$handle" "/studio/p/$handle/$code" "/ask/$handle/live" "/ask/$handle/next" "/ask/$handle/$slug"; do
+  curl -sI -H 'Accept: text/html' "https://askstage.tv$p" | grep -i x-robots-tag
+done   # noindex each
+for p in "/$code" "/show/$code" /studio/show/new "/studio/show/$code" "/studio/show/$code/edit" /host "/host/$code" "/follow-up/$code"; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' "https://askstage.tv$p"
+done   # 404 each (clean cut)
+for p in /show /show/ /shows; do
+  curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" "https://askstage.tv$p"
+done   # 308 to /shows/
 ```
 
-In a browser: `/show/<code>` carries `<meta name="robots" content="noindex">` and
-no `<link rel="canonical">`; `/shows/` stays at `/shows/` (signed out it goes to
+In a browser: `/ask/{handle}/live`, `/ask/{handle}/next`, and unclaimed
+`/ask/{handle}/{slug}` carry `<meta name="robots" content="noindex">` and no
+`<link rel="canonical">`; `/shows/` stays at `/shows/` (signed out it goes to
 `/login#/shows/`, back after sign-in).
-
-Studio (once the Studio release is live; batch review M1, qnastage#133):
-
-```sh
-for p in /studio /studio/show/new /studio/show/<code>; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 200 each
-curl -sI -H 'Accept: text/html' https://askstage.tv/studio/show/<code> | grep -i x-robots-tag   # noindex
-for p in /host /host/<code> /follow-up/<code>; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 (clean cut)
-```
 
 ## 6. After the Studio release
 

@@ -275,19 +275,22 @@ jobs:
         run: |
           set -uo pipefail
           base=https://askstage.tv
-          # Any code matching worker.mjs's show-code pattern: these are routing checks.
+          # Synthetic handle/slug/code matching worker.mjs's route patterns:
+          # these are routing checks, independent of live Firestore data.
           code=b2c3d4
+          handle=probe-handle
+          slug=probe-b2c3d4
           sweep() {
             local bad=0 p got headers
-            for p in /studio /studio/show/new "/studio/show/$code" "/show/$code"; do
+            for p in /studio "/studio/p/$handle" "/studio/p/$handle/new-show" "/studio/p/$handle/$code" "/studio/p/$handle/$code/edit" "/ask/$handle/live" "/ask/$handle/next" "/ask/$handle/$slug"; do
               got=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Accept: text/html' --max-time 15 "$base$p") || got=error
               [ "$got" = 200 ] || { echo "  $p: $got, want 200"; bad=1; }
             done
-            for p in "/$code" /host "/host/$code" "/follow-up/$code"; do
+            for p in "/$code" "/show/$code" /studio/show/new "/studio/show/$code" "/studio/show/$code/edit" /host "/host/$code" "/follow-up/$code"; do
               got=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Accept: text/html' --max-time 15 "$base$p") || got=error
               [ "$got" = 404 ] || { echo "  $p: $got, want 404"; bad=1; }
             done
-            for p in "/show/$code" "/studio/show/$code"; do
+            for p in /studio "/studio/p/$handle" "/studio/p/$handle/$code" "/ask/$handle/live" "/ask/$handle/next" "/ask/$handle/$slug"; do
               headers=$(curl -sS -o /dev/null -D - -H 'Accept: text/html' --max-time 15 "$base$p") || headers=
               grep -qiE '^x-robots-tag:.*noindex' <<<"$headers" || { echo "  $p: no x-robots-tag noindex"; bad=1; }
             done
