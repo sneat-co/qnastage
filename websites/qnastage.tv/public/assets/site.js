@@ -435,8 +435,10 @@
         if (!key || !key.startsWith('firebase:authUser:')) continue;
         const raw = localStorage.getItem(key);
         if (!raw) continue;
-        const user = pickUser(JSON.parse(raw));
-        if (user) return user;
+        try {
+          const user = pickUser(JSON.parse(raw));
+          if (user) return user;
+        } catch {}
       }
     } catch {}
     return null;
@@ -532,6 +534,27 @@
     menu.hidden = false;
   }
 
+  function showSignedOut() {
+    menu.open = false;
+    menu.hidden = true;
+    signIn.hidden = false;
+  }
+
+  let refreshSeq = 0;
+  function refresh() {
+    const seq = ++refreshSeq;
+    const localUser = readLocalStorageUser();
+    if (localUser) {
+      showSignedIn(localUser);
+      return;
+    }
+    readIndexedDbUser().then((user) => {
+      if (seq !== refreshSeq) return;
+      if (user) showSignedIn(user);
+      else showSignedOut();
+    });
+  }
+
   menu.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !menu.open) return;
     event.preventDefault();
@@ -541,13 +564,9 @@
   document.addEventListener('click', (event) => {
     if (menu.open && !menu.contains(event.target)) menu.open = false;
   });
-
-  const localUser = readLocalStorageUser();
-  if (localUser) {
-    showSignedIn(localUser);
-    return;
-  }
-  readIndexedDbUser().then((user) => {
-    if (user) showSignedIn(user);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) refresh();
   });
+
+  refresh();
 })();

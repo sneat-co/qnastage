@@ -77,10 +77,9 @@ function runSiteAccount({ local = {}, idbDatabases, idbRows, idbExists = true, t
     },
   };
 
-  const localEntries = Object.entries(local);
   const localStorage = {
-    get length() { return localEntries.length; },
-    key(i) { return localEntries[i]?.[0] ?? null; },
+    get length() { return Object.keys(local).length; },
+    key(i) { return Object.keys(local)[i] ?? null; },
     getItem(k) { return Object.hasOwn(local, k) ? local[k] : null; },
     setItem() {},
   };
@@ -130,7 +129,17 @@ function runSiteAccount({ local = {}, idbDatabases, idbRows, idbExists = true, t
     },
   };
 
-  const window = { QNASTAGE_T: translations };
+  const windowListeners = new Map();
+  const window = {
+    QNASTAGE_T: translations,
+    addEventListener(type, fn) {
+      if (!windowListeners.has(type)) windowListeners.set(type, []);
+      windowListeners.get(type).push(fn);
+    },
+    dispatch(type, event) {
+      for (const fn of windowListeners.get(type) ?? []) fn(event);
+    },
+  };
   const context = {
     window,
     document,
@@ -151,6 +160,9 @@ function runSiteAccount({ local = {}, idbDatabases, idbRows, idbExists = true, t
     name,
     identity,
     document,
+    window,
+    local,
+    setIdbRows(rows) { idbRows = rows; },
     get idbOpenCalls() { return idbOpenCalls; },
     get idbAborted() { return idbAborted; },
     get idbClosed() { return idbClosed; },
@@ -222,6 +234,7 @@ test('upgrades to signed-in user menu from IndexedDB Firebase session and suppor
 test('falls back to email local part and localStorage Firebase session', async () => {
   const ctx = runSiteAccount({
     local: {
+      'firebase:authUser:broken:[DEFAULT]': '{not-json',
       'firebase:authUser:AIzaTest:[DEFAULT]': JSON.stringify({
         uid: 'u2',
         email: 'maya@askstage.tv',
@@ -237,4 +250,13 @@ test('falls back to email local part and localStorage Firebase session', async (
   assert.equal(ctx.avatar.textContent, 'M');
   assert.equal(ctx.name.textContent, 'maya');
   assert.equal(ctx.summary.getAttribute('aria-label'), 'Menú de cuenta: maya@askstage.tv');
+
+  // Restoring from bfcache after signing out reverts the header to Sign in.
+  delete ctx.local['firebase:authUser:AIzaTest:[DEFAULT]'];
+  ctx.menu.open = true;
+  ctx.window.dispatch('pageshow', { persisted: true });
+  await flush();
+  assert.equal(ctx.menu.open, false);
+  assert.equal(ctx.menu.hidden, true);
+  assert.equal(ctx.signIn.hidden, false);
 });
