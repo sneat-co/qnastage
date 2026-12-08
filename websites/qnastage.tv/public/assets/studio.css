@@ -74,8 +74,13 @@
   #main.studio-showcase .phone-ask { display: block; margin-top: .3rem; padding: .19rem; text-align: center; color: #fff6fc; background: #43234f; border-radius: 10px; }
   #main.studio-showcase .studio-phone { display: grid; min-width: 0; margin-top: clamp(1.5rem,3cqw,2.5rem); }
   #main.studio-showcase .studio-phone .phone { display: flex; flex-direction: column; min-height: clamp(20rem,25cqw,23rem); height: auto; aspect-ratio: auto; overflow: clip; transform: none; }
-  #main.studio-showcase .studio-phone .phone-questions { margin: .45rem 0 .5rem; gap: .25rem; }
-  #main.studio-showcase .studio-phone .question { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .3rem; align-items: center; padding: .3rem 0; font-size: .67rem; }
+  #main.studio-showcase .studio-phone .phone-questions { margin: .45rem -.45rem .5rem; gap: 0; }
+  #main.studio-showcase .studio-phone .question { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .3rem; align-items: center; padding: .42rem .45rem; font-size: .67rem; border-bottom: 1px solid var(--phoneline); }
+  #main.studio-showcase .studio-phone .question:first-child { border-top: 1px solid var(--phoneline); }
+  #main.studio-showcase .studio-phone .phone .question::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 0; background: linear-gradient(115deg,#f6e6ec,#efe4f7); box-shadow: none; opacity: 0; transition: opacity .32s var(--ease-out),box-shadow .32s var(--ease-out); }
+  #main.studio-showcase .studio-phone .phone .question.is-leading::before { opacity: 1; }
+  #main.studio-showcase .studio-phone .phone .question.is-promoting::before { opacity: 1; background: linear-gradient(115deg,#fff1ef,#f0e5f8); box-shadow: 0 6px 14px #43245024; }
+  #main.studio-showcase .studio-phone .phone .question.is-leading small { color: #60396f; font-weight: 700; }
   #main.studio-showcase .studio-phone .q-body { min-width: 0; overflow-wrap: anywhere; }
   #main.studio-showcase .studio-phone .q-body small { display: block; font-size: .55rem; }
   #main.studio-showcase .studio-phone .vote { min-width: 0; min-height: 2rem; padding: .22rem .3rem; font-size: .65rem; }

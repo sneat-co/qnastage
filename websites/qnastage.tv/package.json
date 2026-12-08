@@ -6,7 +6,7 @@
   "description": "qnastage.tv — landing for QnAStage (call-in shows for live streams)",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test worker/dispatch.test.mjs worker/head.test.mjs analytics-consent.test.mjs pricing.test.mjs",
+    "test": "node --test worker/dispatch.test.mjs worker/head.test.mjs analytics-consent.test.mjs pricing.test.mjs site-account.test.mjs",
     "deploy": "pnpm build && wrangler deploy"
   },
   "devDependencies": {
