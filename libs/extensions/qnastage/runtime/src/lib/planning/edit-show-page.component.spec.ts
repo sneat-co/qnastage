@@ -18,7 +18,7 @@ import { PlanLookup } from './planning-routes';
 
 let api: FakePlanningApi;
 
-function setup(code = 'rc8zf4') {
+function setup(code = 'rc8zf4', handle = 'alex') {
   TestBed.configureTestingModule({
     imports: [EditShowPageComponent],
     providers: [
@@ -29,6 +29,7 @@ function setup(code = 'rc8zf4') {
   const router = TestBed.inject(Router);
   const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(EditShowPageComponent);
+  fixture.componentRef.setInput('handle', handle);
   fixture.componentRef.setInput('code', code);
   return { fixture, navigate };
 }
@@ -53,7 +54,7 @@ describe('EditShowPageComponent', () => {
         title: 'AMA: small rooms',
       },
     ]);
-    expect(navigate).toHaveBeenCalledWith(['/studio/show', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio/p', 'alex', 'rc8zf4'], {
       replaceUrl: true,
     });
     expect(TestBed.inject(PlanLookup).take('rc8zf4')?.title).toBe(
@@ -101,7 +102,7 @@ describe('EditShowPageComponent', () => {
     el(fixture, 'save').click();
     await settle(fixture);
     expect(api.edits).toEqual([]);
-    expect(navigate).toHaveBeenCalledWith(['/studio/show', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio/p', 'alex', 'rc8zf4'], {
       replaceUrl: true,
     });
   });

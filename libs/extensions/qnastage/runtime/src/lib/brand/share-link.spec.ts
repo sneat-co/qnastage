@@ -16,7 +16,8 @@ function mountShare(nav: { clipboard?: unknown; share?: unknown }) {
     });
   TestBed.configureTestingModule({ imports: [ShareLinkComponent] });
   const fixture = TestBed.createComponent(ShareLinkComponent);
-  fixture.componentRef.setInput('code', 'bcdf23');
+  fixture.componentRef.setInput('handle', 'alex');
+  fixture.componentRef.setInput('slug', '2026-12-20');
   fixture.componentRef.setInput('title', 'Friday Q&A');
   fixture.detectChanges();
   const cmp = fixture.componentInstance as unknown as {
@@ -32,13 +33,17 @@ describe('ShareLinkComponent (B2)', () => {
   it('copies the canonical show link', async () => {
     const writeText = vi.fn(async () => undefined);
     const { cmp, fixture } = mountShare({ clipboard: { writeText } });
-    expect(showURL('bcdf23')).toBe('https://askstage.tv/show/bcdf23');
+    expect(showURL('alex', '2026-12-20')).toBe(
+      'https://askstage.tv/ask/alex/2026-12-20',
+    );
     expect(cmp.canShare).toBe(false);
     expect(
       fixture.nativeElement.querySelector('[data-test=share-link]'),
     ).toBeNull();
     await cmp.copy();
-    expect(writeText).toHaveBeenCalledWith('https://askstage.tv/show/bcdf23');
+    expect(writeText).toHaveBeenCalledWith(
+      'https://askstage.tv/ask/alex/2026-12-20',
+    );
     expect(cmp.said()).toBe('Link copied');
   });
 
@@ -48,7 +53,9 @@ describe('ShareLinkComponent (B2)', () => {
     });
     const { cmp } = mountShare({ clipboard: { writeText } });
     await cmp.copy();
-    expect(cmp.said()).toBe('Copy this link: https://askstage.tv/show/bcdf23');
+    expect(cmp.said()).toBe(
+      'Copy this link: https://askstage.tv/ask/alex/2026-12-20',
+    );
   });
 
   it('opens the share sheet, and stays quiet when the viewer closes it', async () => {
@@ -61,7 +68,7 @@ describe('ShareLinkComponent (B2)', () => {
     expect(share).toHaveBeenCalledWith({
       title: 'Friday Q&A',
       text: 'Ask and vote on the questions',
-      url: 'https://askstage.tv/show/bcdf23',
+      url: 'https://askstage.tv/ask/alex/2026-12-20',
     });
     share.mockRejectedValueOnce(
       Object.assign(new Error('x'), { name: 'AbortError' }),
@@ -74,8 +81,8 @@ describe('ShareLinkComponent (B2)', () => {
   });
 });
 
-describe('Find a show (A5) and the shared code entry', () => {
-  function mountEntry(prefix?: string) {
+describe('Find a show (A5) and the shared entry', () => {
+  function mountEntry() {
     TestBed.configureTestingModule({
       imports: [ShowCodeEntryComponent],
       providers: [provideRouter([])],
@@ -84,7 +91,6 @@ describe('Find a show (A5) and the shared code entry', () => {
       .spyOn(TestBed.inject(Router), 'navigateByUrl')
       .mockResolvedValue(true);
     const fixture = TestBed.createComponent(ShowCodeEntryComponent);
-    if (prefix) fixture.componentRef.setInput('prefix', prefix);
     fixture.detectChanges();
     const cmp = fixture.componentInstance as unknown as {
       onInput(ev: Event): void;
@@ -96,23 +102,30 @@ describe('Find a show (A5) and the shared code entry', () => {
     return { fixture, cmp, navigate, type };
   }
 
-  it('opens /show/{code} from a code or a pasted link', () => {
+  it('opens /ask/{handle}/{slug} from a pasted Ask link or handle/slug', () => {
     const { cmp, navigate, type } = mountEntry();
-    type('askstage.tv/show/K7F2XM');
+    type('askstage.tv/ask/Alex/2026-12-20');
     cmp.go();
-    expect(navigate).toHaveBeenCalledWith('/show/k7f2xm');
+    expect(navigate).toHaveBeenCalledWith('/ask/alex/2026-12-20');
   });
 
-  it("opens the show's Studio page from /studio", () => {
-    const { cmp, navigate, type } = mountEntry('/studio/show');
-    type('k7f2xm');
+  it('opens /ask/{handle} when only a creator handle is entered', () => {
+    const { cmp, navigate, type } = mountEntry();
+    type('@alex');
     cmp.go();
-    expect(navigate).toHaveBeenCalledWith('/studio/show/k7f2xm');
+    expect(navigate).toHaveBeenCalledWith('/ask/alex');
   });
 
-  it('refuses a malformed code without navigating', () => {
+  it('opens dynamic CTA shortcuts like alex/live and alex/next', () => {
+    const { cmp, navigate, type } = mountEntry();
+    type('alex/live');
+    cmp.go();
+    expect(navigate).toHaveBeenCalledWith('/ask/alex/live');
+  });
+
+  it('refuses a malformed entry without navigating', () => {
     const { cmp, navigate, type, fixture } = mountEntry();
-    type('abcdef');
+    type('alex/2026/extra');
     expect(cmp.$touched()).toBe(true);
     cmp.go();
     fixture.detectChanges();

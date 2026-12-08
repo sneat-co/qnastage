@@ -38,10 +38,12 @@ import {
 import { loginRedirectPath } from '@sneat/auth-core';
 import { filter, firstValueFrom, map, race, timer } from 'rxjs';
 import {
-  prefixedCodeMatcher,
-  showCodeMatcher,
+  askShowMatcher,
+  studioNewShowMatcher,
+  studioPageMatcher,
   studioShowMatcher,
 } from '../qnastage-routing';
+import { DYNAMIC_SHOW_TARGETS } from '../show-urls';
 import { QNASTAGE_PLANNER, type Planner } from './planner';
 import { QNASTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 
@@ -62,6 +64,17 @@ export class PlanLookup {
 
   take(code: string): PlannedShow | undefined {
     const s = this.held?.code === code ? this.held : undefined;
+    this.held = undefined;
+    return s;
+  }
+
+  takeBySlug(handle: string, slug: string): PlannedShow | undefined {
+    const s =
+      this.held &&
+      this.held.slug === slug &&
+      (!this.held.askHandle || this.held.askHandle === handle)
+        ? this.held
+        : undefined;
     this.held = undefined;
     return s;
   }
@@ -101,24 +114,38 @@ async function canPlan(planner: Planner): Promise<boolean> {
 }
 
 /**
- * Matches /show/{code} or /studio/show/{code} for a plan the signed-in caller
- * may see; anyone else gets the audience page or the host dashboard.
+ * Matches /ask/{handle}/{slug} or /studio/p/{handle}/{code} for a plan the
+ * signed-in caller may see; anyone else gets the audience page or host dashboard.
  */
 export const plannedShowMatch: CanMatchFn = async (_route, segments) => {
   const api = inject(QNASTAGE_PLANNING_API);
   const lookup = inject(PlanLookup);
   const planner = inject(QNASTAGE_PLANNER);
-  const code =
-    segments[segments[0]?.path === 'studio' ? 2 : 1]?.path.toLowerCase();
-  if (!code || !(await signedIn())) return false;
-  if (!(await canPlan(planner))) return false;
+  const isStudio = segments[0]?.path === 'studio';
+  if (isStudio) {
+    const code = segments[3]?.path.toLowerCase();
+    if (!code || !(await signedIn())) return false;
+    if (!(await canPlan(planner))) return false;
+    try {
+      const show = await api.showByCode(code);
+      if (show?.state !== 'planning') return false;
+      lookup.hold(show);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const handle = segments[1]?.path.toLowerCase();
+  const slug = segments[2]?.path.toLowerCase();
+  if (!handle || !slug || DYNAMIC_SHOW_TARGETS.has(slug)) return false;
+  if (!(await signedIn()) || !(await canPlan(planner))) return false;
+  if (!api.studioShowBySlug) return false;
   try {
-    const show = await api.showByCode(code);
+    const show = await api.studioShowBySlug(handle, slug);
     if (show?.state !== 'planning') return false;
     lookup.hold(show);
     return true;
   } catch {
-    // show_not_found, or no answer: the audience page decides what to say.
     return false;
   }
 };
@@ -130,25 +157,19 @@ export const plannerGuard: CanActivateFn = async (_route, state) => {
   return router.parseUrl(loginRedirectPath(state.url));
 };
 
-/** Matches askstage.tv/studio/show/{code}/edit (AP-1). */
+/** Matches askstage.tv/studio/p/{handle}/{code}/edit. */
 export function editShowMatcher(segments: UrlSegment[]): UrlMatchResult | null {
-  return prefixedCodeMatcher(['studio', 'show'], segments, 'edit');
+  return studioShowMatcher(segments, 'edit');
 }
 
-/**
- * askstage.tv/show/{code} for the planned page: the audience page's matcher, as
- * its own function so the two routes stay told apart.
- */
+/** Matches askstage.tv/ask/{handle}/{slug} for the planned page. */
 export function plannedShowMatcher(
   segments: UrlSegment[],
 ): UrlMatchResult | null {
-  return showCodeMatcher(segments);
+  return askShowMatcher(segments);
 }
 
-/**
- * askstage.tv/studio/show/{code} for the planned page: the host dashboard's
- * matcher, as its own function so the two routes stay told apart.
- */
+/** Matches askstage.tv/studio/p/{handle}/{code} for the planned page. */
 export function studioPlannedShowMatcher(
   segments: UrlSegment[],
 ): UrlMatchResult | null {
@@ -158,7 +179,7 @@ export function studioPlannedShowMatcher(
 /** Put before qnastageRoutes: the planned page shares the show and Studio addresses. */
 export const qnastagePlanningRoutes: Route[] = [
   {
-    // Studio's home (R2; /host is folded in, AP-1).
+    // Studio's home: All Ask pages dashboard.
     path: 'studio',
     pathMatch: 'full',
     canActivate: [plannerGuard],
@@ -167,9 +188,16 @@ export const qnastagePlanningRoutes: Route[] = [
       import('./my-shows-page.component').then((m) => m.MyShowsPageComponent),
   },
   {
-    // Before the show matchers: "new" is never a code (it has a vowel).
-    path: 'studio/show/new',
-    pathMatch: 'full',
+    // One Ask page workspace in Studio: /studio/p/{handle}.
+    matcher: studioPageMatcher,
+    canActivate: [plannerGuard],
+    data: { title: 'My shows' },
+    loadComponent: () =>
+      import('./my-shows-page.component').then((m) => m.MyShowsPageComponent),
+  },
+  {
+    // Plan a show for an Ask page: /studio/p/{handle}/new-show.
+    matcher: studioNewShowMatcher,
     canActivate: [plannerGuard],
     data: { title: 'Plan a show' },
     loadComponent: () =>

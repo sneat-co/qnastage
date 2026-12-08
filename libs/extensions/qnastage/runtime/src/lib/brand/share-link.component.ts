@@ -16,9 +16,9 @@ import {
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
 
-/** The canonical address of a show's page. */
-export function showURL(code: string): string {
-  return `https://askstage.tv/show/${code}`;
+/** The canonical address of a show's page under /ask/{handle}/{slug}. */
+export function showURL(handle: string, slug: string): string {
+  return `https://askstage.tv/ask/${handle}/${slug}`;
 }
 
 @Component({
@@ -58,16 +58,25 @@ export function showURL(code: string): string {
   `,
 })
 export class ShareLinkComponent {
-  readonly code = input.required<string>();
+  readonly handle = input<string>('');
+  readonly slug = input<string>('');
+  /** Optional explicit URL override. */
+  readonly href = input<string>('');
   readonly title = input('');
 
   private readonly nav = inject(DOCUMENT).defaultView?.navigator;
   protected readonly canShare = typeof this.nav?.share === 'function';
   protected readonly said = signal('');
-  private readonly url = computed(() => showURL(this.code()));
+  private readonly url = computed(() => {
+    const explicit = this.href().trim();
+    if (explicit) return explicit;
+    const h = this.handle().trim();
+    const s = this.slug().trim();
+    return h && s ? showURL(h, s) : 'https://askstage.tv/shows/';
+  });
   // Another show (the page is reused): nothing said yet.
   private readonly forget = effect(() => {
-    this.code();
+    this.url();
     untracked(() => this.said.set(''));
   });
 

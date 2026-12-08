@@ -18,11 +18,14 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 }
 
 const expectedDocuments = [
-  '/show/k7f2xm',
+  '/ask/alex/2026-12-20',
+  '/ask/alex/live',
+  '/ask/alex/next',
   '/studio',
-  '/studio/show/new',
-  '/studio/show/K7F2XM',
-  '/studio/show/K7F2XM/edit',
+  '/studio/p/alex',
+  '/studio/p/alex/new-show',
+  '/studio/p/alex/K7F2XM',
+  '/studio/p/alex/K7F2XM/edit',
   '/my',
   '/signed-out',
   '/login',
@@ -90,8 +93,14 @@ test('permits the registered documents at root and under /app with their origina
   }
 });
 
-test('Ask forwards only one valid handle segment', async () => {
-  for (const path of ['/ask/qnastage/manage', '/ask', '/ask/invalid%2Fhandle', '/ask/%ZZ']) {
+test('Ask rejects invalid handle/slug shapes and extra segments', async () => {
+  for (const path of [
+    '/ask',
+    '/ask/qnastage/q',
+    '/ask/qnastage/2026-12-20/extra',
+    '/ask/invalid%2Fhandle',
+    '/ask/%ZZ',
+  ]) {
     const env = bindings(() => assert.fail(`app received ${path}`));
     const response = await dispatcher.fetch(new Request(origin + path), env);
     assert.equal(response.status, 404);
@@ -103,8 +112,8 @@ test('forwards both home forms, preserves the upstream redirect, and negotiates 
     ['GET', '/app'],
     ['GET', '/app/'],
     ['HEAD', '/app/'],
-    ['GET', '/show/k7f2xm', '*/*'],
-    ['HEAD', '/studio/show/k7f2xm/edit'],
+    ['GET', '/ask/alex/2026-12-20', '*/*'],
+    ['HEAD', '/studio/p/alex/k7f2xm/edit'],
   ]) {
     const query = '?lang=es';
     const request = new Request(origin + path + query, {
@@ -257,7 +266,7 @@ test('preserves a non-HTML Accept value and keeps microphone and camera off for 
       status,
       headers: type ? { 'Content-Type': type } : {},
     });
-    const request = new Request(origin + '/show/k7f2xm', {
+    const request = new Request(origin + '/ask/alex/2026-12-20', {
       headers: { Accept: 'application/json' },
     });
     const env = bindings((forwarded) => {
@@ -408,9 +417,14 @@ test('marks every per-show page noindex at the edge, and only those', async () =
     },
   };
   for (const page of [
-    '/show/k7f2xm',
-    '/studio/show/k7f2xm',
-    '/studio/show/k7f2xm/edit',
+    '/ask/alex/2026-12-20',
+    '/ask/alex/live',
+    '/ask/alex/next',
+    '/studio',
+    '/studio/p/alex',
+    '/studio/p/alex/new-show',
+    '/studio/p/alex/k7f2xm',
+    '/studio/p/alex/k7f2xm/edit',
   ])
     for (const path of [page, `/app${page}`, `/app${page}/`]) {
       const response = await dispatcher.fetch(
@@ -583,14 +597,20 @@ test('serves the canonical /shows/ as the app document; the /app aliases stay ap
   }
 });
 
-test('the landing forwards Studio to the app and never the pre-Studio paths (clean cut)', async () => {
+test('the landing forwards Studio to the app and never the legacy /show/* or /studio/show/* paths (clean cut)', async () => {
   const studio = [
     '/studio',
+    '/studio/p/alex',
+    '/studio/p/alex/new-show',
+    '/studio/p/alex/k7f2xm',
+    '/studio/p/alex/k7f2xm/edit',
+  ];
+  const old = [
+    '/show/k7f2xm',
+    '/show/k7f2xm/q/q_AbCdEf0123456789xY',
     '/studio/show/new',
     '/studio/show/k7f2xm',
     '/studio/show/k7f2xm/edit',
-  ];
-  const old = [
     '/host',
     '/host/k7f2xm',
     '/follow-up/k7f2xm',
@@ -613,8 +633,7 @@ test('the landing forwards Studio to the app and never the pre-Studio paths (cle
       env,
     );
     assert.equal(response.status, 200, path);
-    if (path.startsWith('/studio/show/k7f2xm'))
-      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
   assert.deepEqual(
     app,

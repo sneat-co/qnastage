@@ -11,6 +11,14 @@
 // "Open a show by code" -> /studio/show/{code}.
 
 import { QNASTAGE_APP_HOME } from '../app-home';
+import {
+  publicShowDisplay,
+  publicShowPath,
+  studioNewShowPath,
+  studioPagePath,
+  studioShowPath,
+  suggestAskHandle,
+} from '../show-urls';
 import { showCodeFrom } from '../audience/question-form';
 import {
   ChangeDetectionStrategy,
@@ -19,7 +27,6 @@ import {
   effect,
   inject,
   input,
-  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -167,8 +174,7 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
               color="primary"
               size="small"
               data-test="header-plan-show"
-              [routerLink]="['/studio/show/new']"
-              [queryParams]="$newShowQueryParams()"
+              (click)="planShow($spaceID())"
               >Plan a show</ion-button
             >
           </ion-buttons>
@@ -274,8 +280,8 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
               <div class="actions">
                 <ion-button
                   data-test="plan-a-show"
-                  [routerLink]="['/studio/show/new']"
-                  >Plan a show</ion-button
+                  (click)="openNewPage()"
+                  >Create your first Ask page</ion-button
                 >
                 <ion-button
                   fill="outline"
@@ -517,8 +523,7 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                       <div class="hero-actions">
                         <ion-button
                           size="small"
-                          [routerLink]="['/studio/show/new']"
-                          [queryParams]="$newShowQueryParams()"
+                          (click)="planShow()"
                           >Plan a show</ion-button
                         >
                         <ion-button
@@ -661,8 +666,7 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                               <ion-button
                                 size="small"
                                 fill="outline"
-                                [routerLink]="['/studio/show/new']"
-                                [queryParams]="{ space: p.id }"
+                                (click)="planShow(p.id)"
                                 >+ Show</ion-button
                               >
                             </div>
@@ -766,6 +770,18 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                               YouTube, Twitch, Kick, TikTok, X, or Podcast.
                             </p>
                           }
+                          <p class="identity-sub" data-test="cta-shortcuts">
+                            Dynamic CTAs:
+                            <a
+                              class="inline-link"
+                              [routerLink]="['/ask', askPage.handle, 'live']"
+                              >/ask/{{ askPage.handle }}/live</a
+                            ><span class="link-sep">, </span><a
+                              class="inline-link"
+                              [routerLink]="['/ask', askPage.handle, 'next']"
+                              >/ask/{{ askPage.handle }}/next</a
+                            >
+                          </p>
                         </div>
                         <div class="hero-actions">
                           <qnastage-copy-link
@@ -971,7 +987,9 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                               <h3 class="row-title">
                                 <a
                                   class="row-link"
-                                  [routerLink]="['/show', show.code]"
+                                  [routerLink]="
+                                    publicShowLink(show) ?? studioShowLink(show)
+                                  "
                                   >{{ show.title }}</a
                                 >
                               </h3>
@@ -981,11 +999,13 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                                     spaceTitle(show.spaceID)
                                   }}</span>
                                 }
-                                <a
-                                  class="inline-link"
-                                  [routerLink]="['/show', show.code]"
-                                  >askstage.tv/show/{{ show.code }}</a
-                                >@if (show.channel; as ch) {<span
+                                @if (publicShowLink(show); as pubLink) {<a
+                                    class="inline-link"
+                                    [routerLink]="pubLink"
+                                    >{{ publicShowDisplayText(show) }}</a
+                                  >}@else {<span class="inline-text">{{
+                                    show.code
+                                  }}</span>}@if (show.channel; as ch) {<span
                                     class="link-sep"
                                     >, </span
                                   >@if (showChannelUrl(ch); as href) {<a
@@ -1047,7 +1067,7 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                                 <h3 class="row-title">
                                   <a
                                     class="row-link"
-                                    [routerLink]="['/studio/show', show.code]"
+                                    [routerLink]="studioShowLink(show)"
                                     >{{ show.title }}</a
                                   >
                                 </h3>
@@ -1057,11 +1077,13 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                                       spaceTitle(show.spaceID)
                                     }}</span>
                                   }
-                                  <a
-                                    class="inline-link"
-                                    [routerLink]="['/show', show.code]"
-                                    >askstage.tv/show/{{ show.code }}</a
-                                  >@if (show.channel; as ch) {<span
+                                  @if (publicShowLink(show); as pubLink) {<a
+                                      class="inline-link"
+                                      [routerLink]="pubLink"
+                                      >{{ publicShowDisplayText(show) }}</a
+                                    >}@else {<span class="inline-text">{{
+                                      show.code
+                                    }}</span>}@if (show.channel; as ch) {<span
                                       class="link-sep"
                                       >, </span
                                     >@if (showChannelUrl(ch); as href) {<a
@@ -1113,7 +1135,7 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                                 <h3 class="row-title">
                                   <a
                                     class="row-link"
-                                    [routerLink]="['/studio/show', show.code]"
+                                    [routerLink]="studioShowLink(show)"
                                     >{{ show.title }}</a
                                   >
                                 </h3>
@@ -1123,11 +1145,13 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                                       spaceTitle(show.spaceID)
                                     }}</span>
                                   }
-                                  <a
-                                    class="inline-link"
-                                    [routerLink]="['/show', show.code]"
-                                    >askstage.tv/show/{{ show.code }}</a
-                                  >@if (show.channel; as ch) {<span
+                                  @if (publicShowLink(show); as pubLink) {<a
+                                      class="inline-link"
+                                      [routerLink]="pubLink"
+                                      >{{ publicShowDisplayText(show) }}</a
+                                    >}@else {<span class="inline-text">{{
+                                      show.code
+                                    }}</span>}@if (show.channel; as ch) {<span
                                       class="link-sep"
                                       >, </span
                                     >@if (showChannelUrl(ch); as href) {<a
@@ -1202,8 +1226,7 @@ function compareActiveShows(a: PlannedShow, b: PlannedShow): number {
                 <div class="actions">
                   <ion-button
                     data-test="plan-a-show"
-                    [routerLink]="['/studio/show/new']"
-                    [queryParams]="$newShowQueryParams()"
+                    (click)="planShow($spaceID())"
                     >Plan a show</ion-button
                   >
                   <ion-button
@@ -1309,8 +1332,8 @@ export class MyShowsPageComponent {
     });
   }
 
-  /** `?space=`: 'all' for Dashboard, or one Ask page ID. */
-  readonly space = input<string | undefined>(undefined);
+  /** Route param from /studio/p/{handle}. */
+  readonly handle = input<string | undefined>(undefined);
   /** `?voucher=` / `?code=`: a shared discount link, kept on this device. */
   readonly voucher = input<string | undefined>(undefined);
   readonly code = input<string | undefined>(undefined);
@@ -1331,17 +1354,25 @@ export class MyShowsPageComponent {
     this.planner.retry();
   }
 
-  /** Local scope override synced from route input `?space=`. */
-  private readonly $chosenScope = linkedSignal<string | undefined>(() =>
-    this.space(),
-  );
+  /** Local scope override synced from route param /studio/p/{handle}. */
+  private readonly $chosenScope = signal<string | undefined>(undefined);
+
+  private readonly $handleToSpaceID = computed<Readonly<Record<string, string>>>(() => {
+    const out: Record<string, string> = {};
+    const meta = this.$pageMetaMap();
+    for (const [sid, m] of Object.entries(meta)) {
+      const h = m.askPage?.handle?.toLowerCase();
+      if (h) out[h] = sid;
+    }
+    return out;
+  });
 
   /**
    * Active Studio scope:
-   * - Explicit `?space=all` -> `'all'`
-   * - Explicit `?space=<id>` matching an owned page -> `<id>`
+   * - Route `/studio/p/{handle}` matching a claimed Ask page -> that page's Space ID
+   * - Explicit local selection -> that scope
    * - Single page -> that page
-   * - Multiple pages -> remembered page/all on this device, else `'all'` (Dashboard)
+   * - Multiple pages -> `'all'` (Aggregated Dashboard on `/studio`)
    */
   protected readonly $scope = computed<string | undefined>(() => {
     const spaces = this.$spaces();
@@ -1349,11 +1380,19 @@ export class MyShowsPageComponent {
     const chosen = this.$chosenScope();
     if (chosen === STUDIO_ALL_SCOPE) return STUDIO_ALL_SCOPE;
     if (chosen && spaces.some((s) => s.id === chosen)) return chosen;
+    const routeHandle = this.handle()?.toLowerCase();
+    if (routeHandle) {
+      const byHandle = this.$handleToSpaceID()[routeHandle];
+      if (byHandle && spaces.some((s) => s.id === byHandle)) return byHandle;
+      // Wait for page metadata to resolve before falling back, so /studio/p/{handle}
+      // does not flash or fetch shows for unrelated spaces.
+      const meta = this.$pageMetaMap();
+      const anyMetaPending = spaces.some(
+        (s) => !meta[s.id] || meta[s.id].loading,
+      );
+      if (anyMetaPending) return undefined;
+    }
     if (spaces.length === 1) return spaces[0].id;
-    const remembered = this.device.get(LAST_PLANNING_SPACE_KEY);
-    if (remembered === STUDIO_ALL_SCOPE) return STUDIO_ALL_SCOPE;
-    if (remembered && spaces.some((s) => s.id === remembered))
-      return remembered;
     return STUDIO_ALL_SCOPE;
   });
 
@@ -1365,10 +1404,24 @@ export class MyShowsPageComponent {
 
   protected readonly $spaceID = computed(() => this.$activePage()?.id);
 
-  protected readonly $newShowQueryParams = computed(() => {
-    const sid = this.$spaceID();
-    return sid ? { space: sid } : {};
-  });
+  protected pageHandleOf(spaceID: string): string | undefined {
+    return this.pageMetaOf(spaceID).askPage?.handle;
+  }
+
+  protected studioShowLink(show: PlannedShow): readonly string[] {
+    const h = this.pageHandleOf(show.spaceID) || show.askHandle;
+    return h ? [studioShowPath(h, show.code)] : ['/studio'];
+  }
+
+  protected publicShowLink(show: PlannedShow): readonly string[] | undefined {
+    const h = this.pageHandleOf(show.spaceID) || show.askHandle;
+    return h && show.slug ? [publicShowPath(h, show.slug)] : undefined;
+  }
+
+  protected publicShowDisplayText(show: PlannedShow): string {
+    const h = this.pageHandleOf(show.spaceID) || show.askHandle;
+    return h && show.slug ? publicShowDisplay(h, show.slug) : '';
+  }
 
   protected readonly $purchasesQueryParams = computed(() => {
     const sid = this.$spaceID() ?? this.$spaces()?.[0]?.id;
@@ -1579,6 +1632,17 @@ export class MyShowsPageComponent {
   });
 
   constructor() {
+    let prevHandle: string | undefined = undefined;
+    let sawHandle = false;
+    effect(() => {
+      const h = this.handle()?.toLowerCase();
+      if (sawHandle && h && h !== prevHandle) {
+        untracked(() => this.$chosenScope.set(undefined));
+      }
+      prevHandle = h;
+      sawHandle = true;
+    });
+
     effect(() => {
       const voucher = this.voucher();
       const code = this.code();
@@ -1655,12 +1719,58 @@ export class MyShowsPageComponent {
     this.$codeTouched.set(value.trim().length >= 6);
   }
 
-  protected openByCode(): void {
+  protected async openByCode(): Promise<void> {
     this.$codeTouched.set(true);
     const code = this.$parsedCode();
-    if (code) {
-      this.router.navigateByUrl(`/studio/show/${code}`).catch(console.error);
+    if (!code) return;
+    try {
+      const show = await this.api.showByCode(code);
+      const h =
+        this.pageHandleOf(show.spaceID) ||
+        show.askHandle ||
+        (await this.api.getAskPage?.(show.spaceID))?.handle;
+      if (h) {
+        await this.router.navigateByUrl(studioShowPath(h, code));
+        return;
+      }
+      this.chooseScope(show.spaceID);
+    } catch {
+      const fallbackHandle =
+        this.handle()?.toLowerCase() ||
+        (this.$spaceID() ? this.pageHandleOf(this.$spaceID()!) : undefined);
+      if (fallbackHandle) {
+        await this.router.navigateByUrl(studioShowPath(fallbackHandle, code));
+      }
     }
+  }
+
+  protected planShow(spaceID?: string): void {
+    const targetSpace = spaceID ?? this.$spaceID() ?? this.$spaces()?.[0]?.id;
+    if (!targetSpace) {
+      this.openNewPage();
+      return;
+    }
+    const handle = this.pageHandleOf(targetSpace);
+    if (handle) {
+      this.router
+        .navigateByUrl(studioNewShowPath(handle))
+        .catch(console.error);
+      return;
+    }
+    // Require claiming an Ask handle first (autosuggested from page title).
+    const title = this.spaceTitle(targetSpace);
+    this.$chosenScope.set(targetSpace);
+    if (this.handle()) {
+      this.router
+        .navigate(['/studio'], {
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(console.error);
+    }
+    this.$askDraft.set(suggestAskHandle(title));
+    this.$askEditing.set(true);
+    this.$askError.set('Claim an Ask URL first to plan a show.');
   }
 
   protected closeNewPage(): void {
@@ -1702,13 +1812,38 @@ export class MyShowsPageComponent {
   protected chooseScope(scope: string): void {
     this.$chosenScope.set(scope);
     this.device.set(LAST_PLANNING_SPACE_KEY, scope);
-    this.router
-      .navigate([], {
-        queryParams: { space: scope },
-        queryParamsHandling: 'merge',
-        replaceUrl: true,
-      })
-      .catch(console.error);
+    if (scope === STUDIO_ALL_SCOPE) {
+      this.router
+        .navigate(['/studio'], {
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(console.error);
+      return;
+    }
+    const handle = this.pageHandleOf(scope);
+    if (handle) {
+      this.router
+        .navigate([studioPagePath(handle)], {
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(console.error);
+      return;
+    }
+    // Unclaimed legacy page: focus inline without exposing spaceID in URL, and autosuggest a handle.
+    if (this.handle()) {
+      this.router
+        .navigate(['/studio'], {
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(console.error);
+    }
+    const title = this.spaceTitle(scope);
+    if (!this.$askDraft().trim()) {
+      this.$askDraft.set(suggestAskHandle(title));
+    }
   }
 
   protected chooseTab(tab: unknown): void {
@@ -1824,6 +1959,12 @@ export class MyShowsPageComponent {
       }));
       if (this.$spaceID() === spaceID) {
         this.$askEditing.set(false);
+        this.router
+          .navigate([studioPagePath(saved.handle)], {
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+          })
+          .catch(console.error);
       }
     } catch (err) {
       if (this.$spaceID() === spaceID) {

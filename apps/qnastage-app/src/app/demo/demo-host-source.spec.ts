@@ -19,22 +19,22 @@ const body = (questionID: string) => ({
 });
 
 describe('provideDemoHostSourceIfAsked', () => {
-  it('is off unless localhost, /studio/show/{code} and ?demo all hold', () => {
+  it('is off unless localhost, /studio/p/{handle}/{code} and ?demo all hold', () => {
     expect(provideDemoHostSourceIfAsked(undefined)).toEqual([]);
     expect(
       provideDemoHostSourceIfAsked(
-        at('/studio/show/k7f2xm', '?demo', 'askstage.tv'),
+        at('/studio/p/alex/k7f2xm', '?demo', 'askstage.tv'),
       ),
     ).toEqual([]);
     expect(provideDemoHostSourceIfAsked(at('/k7f2xm', '?demo'))).toEqual([]);
-    expect(provideDemoHostSourceIfAsked(at('/studio/show/k7f2xm', ''))).toEqual(
+    expect(provideDemoHostSourceIfAsked(at('/studio/p/alex/k7f2xm', ''))).toEqual(
       [],
     );
   });
 
   it('provides one show for the staff and the public board, and a signed-in viewer', async () => {
     const p = provideDemoHostSourceIfAsked(
-      at('/studio/show/k7f2xm', '?demo&as=moderator'),
+      at('/studio/p/alex/k7f2xm', '?demo&as=moderator'),
     ) as {
       provide: unknown;
       useValue: unknown;
@@ -55,7 +55,7 @@ describe('provideDemoHostSourceIfAsked', () => {
 
   it('can act as a signed-out viewer', async () => {
     const p = provideDemoHostSourceIfAsked(
-      at('/studio/show/k7f2xm', '?demo&as=signedout'),
+      at('/studio/p/alex/k7f2xm', '?demo&as=signedout'),
     ) as {
       useValue: { signedIn: import('rxjs').Observable<boolean> };
     }[];
@@ -153,7 +153,7 @@ describe('DemoHostShow', () => {
     ])
       expect(n).toMatch(/^Viewer \d+$/);
     const p = provideDemoHostSourceIfAsked(
-      at('/studio/show/k7f2xm', '?demo&as=moderator'),
+      at('/studio/p/alex/k7f2xm', '?demo&as=moderator'),
     ) as { useValue: { displayName: import('rxjs').Observable<string> } }[];
     expect(await firstValueFrom(p[2].useValue.displayName)).toBe(
       'Demo moderator',

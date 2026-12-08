@@ -158,7 +158,17 @@ describe('organizer purchase management', () => {
           },
         },
         { provide: PurchaseApi, useValue: api },
-        { provide: QNASTAGE_PLANNING_API, useValue: { planningShows } },
+        {
+          provide: QNASTAGE_PLANNING_API,
+          useValue: {
+            planningShows,
+            getAskPage: vi.fn(async (spaceID: string) =>
+              spaceID === 'a'
+                ? { handle: 'team-a', publishedAt: '2026-11-18T10:00:00Z' }
+                : null,
+            ),
+          },
+        },
       ],
     });
   });
@@ -286,10 +296,10 @@ describe('organizer purchase management', () => {
     select.dispatchEvent(new Event('change'));
     await settle(h);
     expect(picker.querySelector('a')?.getAttribute('href')).toBe(
-      '/studio/show/rc8zf4?singleTier=2&space=a&show=draft',
+      '/studio/p/team-a/rc8zf4?singleTier=2&space=a&show=draft',
     );
     expect(picker.querySelector('[href*=new]')?.getAttribute('href')).toBe(
-      '/studio/show/new?space=a&singleTier=2',
+      '/studio/p/team-a/new-show?singleTier=2',
     );
     expect(api.list).not.toHaveBeenCalled();
     expect(api.checkout).not.toHaveBeenCalled();

@@ -132,14 +132,19 @@ describe('NewShowPageComponent', () => {
     expect(api.creates).toHaveLength(0);
   });
   it('creates a video draft from single-show checkout and opens the exact returned show', async () => {
+    api.askPages.set('spacezulu7q', {
+      handle: 'alex',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     const { fixture, navigate } = setup('spacezulu7q');
+    fixture.componentRef.setInput('handle', 'alex');
     fixture.componentRef.setInput('singleTier', '2');
     await settle(fixture);
     typeInto(fixture, 'title', 'Friday conversation');
     el(fixture, 'create').click();
     await settle(fixture);
     expect(api.creates[0].level?.kind).toBe('video');
-    expect(navigate).toHaveBeenCalledWith(['/studio/show', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio/p', 'alex', 'rc8zf4'], {
       replaceUrl: true,
       queryParams: {
         singleTier: '2',
@@ -149,7 +154,12 @@ describe('NewShowPageComponent', () => {
     });
   });
   it('creates a plan with the contract body and opens its page, replacing the form', async () => {
+    api.askPages.set('spacezulu7q', {
+      handle: 'alex',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     const { fixture, navigate } = setup('spacezulu7q');
+    fixture.componentRef.setInput('handle', 'alex');
     await settle(fixture);
     typeInto(fixture, 'title', '  AMA: home studios ');
     typeInto(fixture, 'agenda', 'We talk about home studios.');
@@ -161,22 +171,24 @@ describe('NewShowPageComponent', () => {
     expect(api.creates).toHaveLength(1);
     const body = api.creates[0];
     expect(body.requestID).toMatch(/^[a-z0-9]{20}$/);
-    expect({ ...body, requestID: 'x' }).toEqual({
+    expect(body.slug).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect({ ...body, requestID: 'x', slug: '2026-12-20' }).toEqual({
       spaceID: 'spacezulu7q',
       requestID: 'x',
       title: 'AMA: home studios',
       description: 'We talk about home studios.',
+      slug: '2026-12-20',
       settings: { visibility: 'unlisted', callerSeconds: 120, counters: 10 },
       level: { kind: 'text' },
     });
-    expect(navigate).toHaveBeenCalledWith(['/studio/show', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio/p', 'alex', 'rc8zf4'], {
       replaceUrl: true,
     });
     expect(TestBed.inject(PlanLookup).take('rc8zf4')?.id).toBe(
       'sh_w2rh6vxyqudu7ui7ptux',
     );
     // review suggestion 1: the share link, with Copy
-    expect(dialogs.shared).toEqual(['rc8zf4']);
+    expect(dialogs.shared).toEqual([`ask/alex/${body.slug}`]);
   });
 
   it('sends a large audience as counters 200, a video level, and no description when the agenda is empty', async () => {
@@ -386,7 +398,7 @@ describe('NewShowPageComponent', () => {
       },
     ]);
     expect(api.creates[0].spaceID).toBe('grp_qnastage-organiser-space');
-    expect(navigate).toHaveBeenCalledWith(['/studio/show', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio'], {
       replaceUrl: true,
     });
   });
@@ -571,7 +583,12 @@ describe('NewShowPageComponent view lifetime', () => {
   it.each([true, false])(
     'shares only after successful own navigation: %s',
     async (navigated) => {
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex',
+        publishedAt: '2026-11-20T00:00:00Z',
+      });
       const { fixture, navigate } = setup('spacezulu7q');
+      fixture.componentRef.setInput('handle', 'alex');
       navigate.mockImplementation(async () => {
         fixture.componentInstance.ionViewWillLeave();
         return navigated;
@@ -581,7 +598,9 @@ describe('NewShowPageComponent view lifetime', () => {
       el(fixture, 'create').click();
       await settle(fixture);
       expect(navigate).toHaveBeenCalledOnce();
-      expect(dialogs.shared).toEqual(navigated ? ['rc8zf4'] : []);
+      expect(dialogs.shared).toEqual(
+        navigated ? [`ask/alex/${api.creates[0].slug}`] : [],
+      );
     },
   );
 

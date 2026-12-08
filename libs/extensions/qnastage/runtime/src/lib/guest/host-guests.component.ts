@@ -102,7 +102,7 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
         <ion-item>
           <ion-button
             data-test="create-guest-invite"
-            [disabled]="$busy()"
+            [disabled]="$busy() || !$hasInviteTarget()"
             (click)="create()"
             >Create invite link</ion-button
           >
@@ -192,7 +192,7 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
                   fill="clear"
                   size="small"
                   data-test="copy-invite"
-                  [disabled]="$busy()"
+                  [disabled]="$busy() || !$hasInviteTarget()"
                   (click)="copy(i)"
                   >Copy</ion-button
                 >
@@ -257,6 +257,12 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
 })
 export class HostGuestsComponent {
   readonly code = input.required<string>();
+  /** Public show path (e.g. `/ask/{handle}/{slug}`) for guest invite links. */
+  readonly publicPath = input<string | undefined>(undefined);
+  protected readonly $hasInviteTarget = computed(() => {
+    const p = this.publicPath();
+    return Boolean(p && /^\/ask\/[^/]+\/[^/]+$/.test(p));
+  });
   private readonly source = inject(GuestInviteSource);
   private readonly document = inject(DOCUMENT);
   private readonly dialogs = inject(QNASTAGE_PLANNING_DIALOGS);
@@ -311,10 +317,12 @@ export class HostGuestsComponent {
     }
   }
 
-  private urlOf(i: GuestInvite): string {
+  private urlOf(i: GuestInvite): string | undefined {
+    const path = this.publicPath();
+    if (!path || !/^\/ask\/[^/]+\/[^/]+$/.test(path)) return undefined;
     return guestInviteUrl(
       this.document.location.origin,
-      this.code(),
+      path,
       i.inviteID,
       i.pin ?? '',
     );
@@ -323,6 +331,10 @@ export class HostGuestsComponent {
   /** Copies the link; shows it as text too, where the clipboard is blocked. */
   private async share(i: GuestInvite, done: string): Promise<void> {
     const url = this.urlOf(i);
+    if (!url) {
+      this.$problem.set('Show link is not ready yet. Try again in a moment.');
+      return;
+    }
     this.$link.set(url);
     try {
       await this.document.defaultView?.navigator.clipboard.writeText(url);
@@ -333,6 +345,7 @@ export class HostGuestsComponent {
   }
 
   protected async create(): Promise<void> {
+    if (!this.$hasInviteTarget()) return;
     await this.run(async () => {
       const i = await this.source.create(this.code(), this.life.signal);
       if (!i?.inviteID || !i.pin) throw new Error();

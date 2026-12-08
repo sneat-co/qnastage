@@ -99,6 +99,8 @@ import { HostCallInTurnComponent } from '../call-in/host-call-in-turn.component'
 import { type CallInScope, readCallInConsent } from '../call-in/call-in-source';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
+import { QNASTAGE_PUBLIC_PAGE_API } from '../public/public-page-api';
+import { publicShowDisplay, publicShowPath, studioPagePath } from '../show-urls';
 
 type Tab = 'queue' | 'approved';
 type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
@@ -154,8 +156,38 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
-  /** The show code, from the route (/studio/show/{code}). */
+  /** Route params from /studio/p/{handle}/{code}. */
+  readonly handle = input<string | undefined>(undefined);
   readonly code = input.required<string>();
+  private readonly publicPages = inject(QNASTAGE_PUBLIC_PAGE_API, {
+    optional: true,
+  });
+  private readonly $showSlug = signal<string | undefined>(undefined);
+  protected readonly $backHref = computed(() =>
+    this.handle() ? studioPagePath(this.handle()!) : '/studio',
+  );
+  protected readonly $publicShowPath = computed(() => {
+    const h = this.handle();
+    const s = this.$showSlug();
+    return h && s ? publicShowPath(h, s) : undefined;
+  });
+  protected readonly $publicPath = computed(() => {
+    const exact = this.$publicShowPath();
+    if (exact) return exact;
+    const h = this.handle();
+    return h ? `/ask/${h}` : '/shows/';
+  });
+  protected readonly $publicDisplay = computed(() => {
+    const h = this.handle();
+    const s = this.$showSlug();
+    return h && s
+      ? publicShowDisplay(h, s)
+      : h
+        ? `askstage.tv/ask/${h}`
+        : '';
+  });
+  protected readonly $shareHandle = computed(() => this.handle() ?? '');
+  protected readonly $shareSlug = computed(() => this.$showSlug() ?? '');
 
   protected readonly board = inject(AudienceBoardService);
   protected readonly staff = inject(HostBoardService);
@@ -399,6 +431,24 @@ export class HostDashboardPageComponent implements OnDestroy {
   });
 
   constructor() {
+    effect(() => {
+      const code = this.code();
+      const handle = this.handle();
+      const api = this.publicPages;
+      const demo = this.$demo();
+      untracked(() => {
+        this.$showSlug.set(undefined);
+        if (!code || !handle || !api || demo) return;
+        void api
+          .show(code)
+          .then((res) => {
+            if (this.code() === code && res.show.slug) {
+              this.$showSlug.set(res.show.slug);
+            }
+          })
+          .catch(() => undefined);
+      });
+    });
     effect(() => {
       // Changing identity/show or losing access closes the media view.
       // Restored access requires another explicit Open/Join action.

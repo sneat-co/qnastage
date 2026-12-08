@@ -79,14 +79,18 @@ describe('IonicPlanningDialogs', () => {
       configurable: true,
     });
     const { dialogs, toasts, presented } = setup(undefined);
-    await dialogs.shareLink('rc8zf4');
+    await dialogs.shareLink('alex/2026-12-20');
     expect(toasts[0].message).toBe(
-      'Your plan is ready: askstage.tv/show/rc8zf4',
+      'Your plan is ready: askstage.tv/ask/alex/2026-12-20',
     );
     expect(presented).toEqual(['toast']);
     const copy = toasts[0].buttons.find((b) => b.text === 'Copy');
     copy?.handler?.();
-    expect(writeText).toHaveBeenCalledWith('https://askstage.tv/show/rc8zf4');
-    expect(showLink('k7f2xm')).toBe('https://askstage.tv/show/k7f2xm');
+    expect(writeText).toHaveBeenCalledWith(
+      'https://askstage.tv/ask/alex/2026-12-20',
+    );
+    expect(showLink('alex/2026-12-20')).toBe(
+      'https://askstage.tv/ask/alex/2026-12-20',
+    );
   });
 });

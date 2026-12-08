@@ -69,6 +69,8 @@ const doc =
 
 const publicShow = {
   code: 'k7f2xm',
+  slug: '2026-12-20',
+  askHandle: 'alex',
   title: 'Friday Q&A',
   description: 'Ask me <anything>.',
   state: 'live',
@@ -80,36 +82,40 @@ const question = {
   text: 'How do you price a sponsorship?',
   number: 7,
   presentedAt: '2026-11-21T17:02:08Z',
-  path: '/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-price-a-sponsorship',
+  path: '/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY/how-do-you-price-a-sponsorship',
   clip: { platform: 'youtube', videoID: 'dQw4w9WgXcQ', start: 124, end: 186 },
 };
 
-test('publicReadPath maps only show and question pages, keeping the ID case', () => {
+test('publicReadPath maps only ask show and question pages, keeping the ID case', () => {
   assert.equal(
-    publicReadPath('/show/k7f2xm'),
-    '/v0/qnastage/public_page/k7f2xm',
+    publicReadPath('/ask/alex/2026-12-20'),
+    '/v0/qnastage/ask/alex/2026-12-20',
   );
   assert.equal(
-    publicReadPath('/show/k7f2xm/q/q_AbCdEf0123456789xY'),
-    '/v0/qnastage/public_page/k7f2xm/q/q_AbCdEf0123456789xY',
+    publicReadPath('/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY'),
+    '/v0/qnastage/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY',
   );
   assert.equal(
-    publicReadPath('/show/k7f2xm/q/q_AbCdEf0123456789xY/any-slug'),
-    '/v0/qnastage/public_page/k7f2xm/q/q_AbCdEf0123456789xY',
+    publicReadPath('/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY/any-slug'),
+    '/v0/qnastage/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY',
   );
-  // The code folds case (as the app's matcher does); the question ID never.
+  // Handle and slug fold case; the question ID never.
   assert.equal(
-    publicReadPath('/show/K7F2XM/q/q_AbCdEf0123456789xY/Some_Stale-Slug'),
-    '/v0/qnastage/public_page/k7f2xm/q/q_AbCdEf0123456789xY',
+    publicReadPath('/ask/ALEX/2026-12-20/q/q_AbCdEf0123456789xY/Some_Stale-Slug'),
+    '/v0/qnastage/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY',
   );
   assert.equal(
-    publicReadPath('/show/K7F2XM'),
-    '/v0/qnastage/public_page/k7f2xm',
+    publicReadPath('/ask/ALEX/Home-Studios'),
+    '/v0/qnastage/ask/alex/home-studios',
   );
   for (const p of [
+    '/ask/alex/live',
+    '/ask/alex/next',
+    '/ask/alex/live/q/q_AbCdEf0123456789xY',
+    '/show/k7f2xm',
     '/show/k7f2xm/edit',
-    '/host/k7f2xm',
-    '/show/k7f2xm/q/q_short',
+    '/studio/p/alex/k7f2xm',
+    '/ask/alex/2026-12-20/q/q_short',
     '/youtube/@x',
   ]) {
     assert.equal(publicReadPath(p), undefined, p);
@@ -120,7 +126,7 @@ test('pageMeta: show pages are indexable only when public', () => {
   const m = pageMeta({ show: publicShow });
   assert.equal(m.title, 'Friday Q&A · AskStage.TV');
   assert.equal(m.description, 'Live now. Ask me <anything>.');
-  assert.equal(m.url, 'https://askstage.tv/show/k7f2xm');
+  assert.equal(m.url, 'https://askstage.tv/ask/alex/2026-12-20');
   assert.equal(m.indexable, true);
   assert.equal(
     pageMeta({ show: { ...publicShow, visibility: 'unlisted' } }).indexable,
@@ -164,7 +170,7 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
   assert.match(m.noscript, /<h1>How do you price a sponsorship\?<\/h1>/);
   assert.match(
     m.noscript,
-    /href="https:\/\/askstage.tv\/show\/k7f2xm">Friday Q&amp;A<\/a>\.<\/p>/,
+    /href="https:\/\/askstage.tv\/ask\/alex\/2026-12-20">Friday Q&amp;A<\/a>\.<\/p>/,
   );
   const ld = JSON.parse(m.jsonLD);
   assert.equal(ld['@type'], 'VideoObject');
@@ -237,35 +243,35 @@ test('readPublic: a 404 is kept 30 s in this zone; nothing else is (batch review
   let reads = 0;
   const missing = async () => (reads++, new Response('{}', { status: 404 }));
   assert.equal(
-    await readPublic('https://api.example', '/show/k7f2xm', missing, cache),
+    await readPublic('https://api.example', '/ask/alex/2026-12-20', missing, cache),
     undefined,
   );
   assert.equal(
-    await readPublic('https://api.example', '/show/k7f2xm', missing, cache),
+    await readPublic('https://api.example', '/ask/alex/2026-12-20', missing, cache),
     undefined,
   );
   assert.equal(reads, 1, 'the second load reads nothing');
   assert.deepEqual(
     [...kept.keys()],
     [
-      'https://askstage.tv/__edge/public-page-miss/v0/qnastage/public_page/k7f2xm',
+      'https://askstage.tv/__edge/public-page-miss/v0/qnastage/ask/alex/2026-12-20',
     ],
   );
   // Another page reads; an answer, a 5xx and a failure are never kept.
   const ok = async () => (reads++, Response.json({ show: publicShow }));
   assert.equal(
-    (await readPublic('https://api.example', '/show/bcdf23', ok, cache))
+    (await readPublic('https://api.example', '/ask/alex/2026-12-21', ok, cache))
       .indexable,
     true,
   );
   assert.equal(
-    (await readPublic('https://api.example', '/show/bcdf23', ok, cache))
+    (await readPublic('https://api.example', '/ask/alex/2026-12-21', ok, cache))
       .indexable,
     true,
   );
   const down = async () => (reads++, new Response('', { status: 503 }));
-  await readPublic('https://api.example', '/show/ghjk45', down, cache);
-  await readPublic('https://api.example', '/show/ghjk45', down, cache);
+  await readPublic('https://api.example', '/ask/alex/2026-12-22', down, cache);
+  await readPublic('https://api.example', '/ask/alex/2026-12-22', down, cache);
   assert.equal(reads, 5);
   assert.equal(kept.size, 1);
   // A failing cache is no cache: the page is read.
@@ -278,7 +284,7 @@ test('readPublic: a 404 is kept 30 s in this zone; nothing else is (batch review
     },
   };
   assert.equal(
-    (await readPublic('https://api.example', '/show/bcdf23', ok, broken))
+    (await readPublic('https://api.example', '/ask/alex/2026-12-21', ok, broken))
       .indexable,
     true,
   );
@@ -291,17 +297,20 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
     return Response.json({ show: publicShow });
   };
   assert.equal(
-    (await readPublic('https://api.example/', '/show/k7f2xm', ok)).indexable,
+    (await readPublic('https://api.example/', '/ask/alex/2026-12-20', ok)).indexable,
     true,
   );
   assert.deepEqual(asked, [
     [
-      'https://api.example/v0/qnastage/public_page/k7f2xm',
+      'https://api.example/v0/qnastage/ask/alex/2026-12-20',
       'application/json',
       { '200-299': 60, '300-599': 0 },
     ],
   ]);
-  assert.equal(await readPublic(undefined, '/show/k7f2xm', ok), undefined);
+  assert.equal(
+    await readPublic(undefined, '/ask/alex/2026-12-20', ok),
+    undefined,
+  );
   assert.equal(
     await readPublic('https://api.example', '/shows', ok),
     undefined,
@@ -309,13 +318,13 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
   assert.equal(
     await readPublic(
       'https://api.example',
-      '/show/k7f2xm',
+      '/ask/alex/2026-12-20',
       async () => new Response('{}', { status: 404 }),
     ),
     undefined,
   );
   assert.equal(
-    await readPublic('https://api.example', '/show/k7f2xm', async () => {
+    await readPublic('https://api.example', '/ask/alex/2026-12-20', async () => {
       throw new Error('down');
     }),
     undefined,
@@ -323,7 +332,7 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
   assert.equal(
     await readPublic(
       'https://api.example',
-      '/show/k7f2xm',
+      '/ask/alex/2026-12-20',
       async () => new Response('not json'),
     ),
     undefined,
@@ -343,7 +352,7 @@ test('rewriteHead sets title, description, og tags, canonical and the noscript b
   assert.match(html, /<meta property="og:title" content="Q7: How do you price/);
   assert.match(
     html,
-    /<link rel="canonical" href="https:\/\/askstage.tv\/show\/k7f2xm\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship" \/>/,
+    /<link rel="canonical" href="https:\/\/askstage.tv\/ask\/alex\/2026-12-20\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship" \/>/,
   );
   assert.match(html, /<script type="application\/ld\+json">/);
   assert.match(html, /<body><noscript><main><h1>/);
@@ -359,7 +368,7 @@ test('rewriteHead sets title, description, og tags, canonical and the noscript b
   assert.doesNotMatch(html, /rel="canonical"|<noscript>|ld\+json/);
   assert.match(
     html,
-    /<meta property="og:url" content="https:\/\/askstage.tv\/show\/k7f2xm" \/>/,
+    /<meta property="og:url" content="https:\/\/askstage.tv\/ask\/alex\/2026-12-20" \/>/,
   );
 });
 
@@ -403,7 +412,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
       env,
     );
 
-  let r = await get('/show/k7f2xm');
+  let r = await get('/ask/alex/2026-12-20');
   assert.equal(r.headers.get('X-Robots-Tag'), null);
   assert.equal(r.headers.get('ETag'), null);
   assert.equal(r.headers.get('Content-Length'), null);
@@ -412,20 +421,20 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
     /<title>Friday Q&amp;A · AskStage.TV<\/title>.*rel="canonical"/s,
   );
 
-  r = await get('/show/k7f2xm/q/q_AbCdEf0123456789xY/stale-slug');
+  r = await get('/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY/stale-slug');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('X-Robots-Tag'), null);
   assert.match(
     await r.text(),
-    /rel="canonical" href="https:\/\/askstage.tv\/show\/k7f2xm\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship"/,
+    /rel="canonical" href="https:\/\/askstage.tv\/ask\/alex\/2026-12-20\/q\/q_AbCdEf0123456789xY\/how-do-you-price-a-sponsorship"/,
   );
 
-  r = await get('/show/k7f2xm/q/q_bbbbbbbbbbbbbbbbbb');
+  r = await get('/ask/alex/2026-12-20/q/q_bbbbbbbbbbbbbbbbbb');
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
   assert.equal(await r.text(), doc);
 
   answer = { show: { ...publicShow, visibility: 'unlisted' } };
-  r = await get('/show/k7f2xm');
+  r = await get('/ask/alex/2026-12-20');
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
   assert.match(
     await r.text(),
@@ -433,19 +442,25 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   );
 
   const before = reads;
-  // Studio's pages (worker.mjs showRoute) never read the public page.
-  for (const page of ['/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
+  // Studio's pages and dynamic CTA shortcuts (/live, /next) never read the public page at the edge.
+  for (const page of [
+    '/studio/p/alex',
+    '/studio/p/alex/k7f2xm',
+    '/studio/p/alex/k7f2xm/edit',
+    '/ask/alex/live',
+    '/ask/alex/next',
+  ]) {
     r = await get(page);
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);
   }
-  assert.equal(reads, before, 'Studio pages read nothing');
+  assert.equal(reads, before, 'Studio and dynamic CTA pages read nothing');
 
   // HEAD of a public page reads too and gets the same robots header, unrewritten.
   answer = { show: publicShow };
   env.QNASTAGE_APP.fetch = () =>
     new Response(null, { headers: { 'Content-Type': 'text/html' } });
-  r = await get('/show/k7f2xm', 'HEAD');
+  r = await get('/ask/alex/2026-12-20', 'HEAD');
   assert.equal(r.headers.get('X-Robots-Tag'), null);
   assert.equal(await r.text(), '');
 
@@ -456,7 +471,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
     return new Response(doc, { headers: { 'Content-Type': 'text/html' } });
   };
   r = await dispatcher.fetch(
-    new Request('https://askstage.tv/show/k7f2xm', {
+    new Request('https://askstage.tv/ask/alex/2026-12-20', {
       headers: {
         Accept: 'text/html',
         'If-None-Match': '"app"',
@@ -473,7 +488,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   // A 304 for some other reason is passed on, noindex, never rewritten.
   env.QNASTAGE_APP.fetch = () =>
     new Response(null, { status: 304, headers: { ETag: '"app"' } });
-  r = await get('/show/k7f2xm');
+  r = await get('/ask/alex/2026-12-20');
   assert.equal(r.status, 304);
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
 
@@ -490,7 +505,7 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
 
   // A preview host: noindex and no canonical link, though the show is public.
   r = await dispatcher.fetch(
-    new Request('https://qnastage-tv.account.workers.dev/show/k7f2xm', {
+    new Request('https://qnastage-tv.account.workers.dev/ask/alex/2026-12-20', {
       headers: { Accept: 'text/html' },
     }),
     env,

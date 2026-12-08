@@ -7,7 +7,7 @@ import { SneatApiService } from '@sneat/api';
 import { MeetingRoomComponent } from '@sneat/extension-meetingus-ui';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { showCodeMatcher } from '../qnastage-routing';
+import { askShowMatcher } from '../qnastage-routing';
 import { UrlSegment } from '@angular/router';
 import {
   CallerFollowUpComponent,
@@ -114,8 +114,9 @@ describe('private follow-up transport and completion', () => {
   it('has no route of its own: the room lives on the show page (A2)', () => {
     const segments = (v: string) =>
       v.split('/').map((p) => new UrlSegment(p, {}));
-    expect(showCodeMatcher(segments('follow-up/bcdf23'))).toBeNull();
-    expect(showCodeMatcher(segments('show/bcdf23'))).not.toBeNull();
+    expect(askShowMatcher(segments('follow-up/bcdf23'))).toBeNull();
+    expect(askShowMatcher(segments('show/bcdf23'))).toBeNull();
+    expect(askShowMatcher(segments('ask/alex/2026-12-20'))).not.toBeNull();
   });
 });
 async function setup(data = board) {
@@ -767,9 +768,10 @@ describe('follow-up page visibility', () => {
       ...denied,
       invitation: { roomID: 'own', name: 'Private room' },
     });
+    fixture.componentRef.setInput('publicPath', ['/ask', 'alex', '2026-12-20']);
     fixture.componentRef.setInput('phase', 'ended');
     await render();
-    expect(link()?.getAttribute('href')).toBe('/show/' + code);
+    expect(link()?.getAttribute('href')).toBe('/ask/alex/2026-12-20');
     expect(link()?.textContent).toContain('your private follow-up invitation');
     user.next(undefined);
     await render();

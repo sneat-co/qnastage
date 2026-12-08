@@ -1,7 +1,9 @@
 import { UrlSegment } from '@angular/router';
 import {
+  askShowMatcher,
   qnastageRoutes,
-  showCodeMatcher,
+  studioNewShowMatcher,
+  studioPageMatcher,
   studioShowMatcher,
 } from '@sneat/extension-qnastage';
 import { appRoutes } from './app.routes';
@@ -9,7 +11,7 @@ import { appRoutes } from './app.routes';
 const seg = (...paths: string[]) => paths.map((p) => new UrlSegment(p, {}));
 
 describe('appRoutes', () => {
-  it('keeps in-app Home at /app and serves public code entry there', () => {
+  it('keeps in-app Home at /app and serves public entry there', () => {
     const root = appRoutes.find((r) => r.path === '');
     expect(root?.pathMatch).toBe('full');
     expect(root?.redirectTo).toBe('/app');
@@ -22,58 +24,64 @@ describe('appRoutes', () => {
     );
   });
 
-  it('mounts the audience page at askstage.tv/show/{code}', () => {
-    const show = appRoutes.find((r) => r.matcher === showCodeMatcher);
+  it('mounts the audience page at askstage.tv/ask/{handle}/{slug}', () => {
+    const show = appRoutes.find((r) => r.matcher === askShowMatcher);
     expect(typeof show?.loadComponent).toBe('function');
   });
 
-  it('matches only 6-character show codes from the Sheet D alphabet', () => {
+  it('matches /ask/{handle}/{slug} including /live and /next, rejecting /show/{code}', () => {
     expect(
-      showCodeMatcher(seg('show', 'k7f2xm'))?.posParams?.['code'].path,
-    ).toBe('k7f2xm');
-    expect(
-      showCodeMatcher(seg('show', 'K7F2XM'))?.posParams?.['code'].path,
-    ).toBe('k7f2xm');
-    expect(showCodeMatcher(seg('show', 'login'))).toBeNull();
-    expect(showCodeMatcher(seg('show', 'abcdef'))).toBeNull(); // vowels are not in the alphabet
-    expect(showCodeMatcher(seg('show', 'k7f2x1'))).toBeNull(); // 1 is not in the alphabet
-    expect(showCodeMatcher(seg('show', 'k7f2xm', 'x'))).toBeNull();
-    expect(showCodeMatcher(seg('k7f2xm'))).toBeNull(); // no bare /{code}
-    expect(showCodeMatcher(seg('follow-up', 'k7f2xm'))).toBeNull();
+      askShowMatcher(seg('ask', 'Alex', '2026-12-20'))?.posParams,
+    ).toEqual({
+      handle: new UrlSegment('alex', {}),
+      slug: new UrlSegment('2026-12-20', {}),
+    });
+    expect(askShowMatcher(seg('ask', 'alex', 'live'))?.posParams?.['slug'].path).toBe('live');
+    expect(askShowMatcher(seg('ask', 'alex', 'next'))?.posParams?.['slug'].path).toBe('next');
+    expect(askShowMatcher(seg('ask', 'alex', 'q'))).toBeNull();
+    expect(askShowMatcher(seg('show', 'k7f2xm'))).toBeNull();
+    expect(askShowMatcher(seg('k7f2xm'))).toBeNull();
+    expect(askShowMatcher(seg('follow-up', 'k7f2xm'))).toBeNull();
   });
 
-  it("mounts Studio at /studio and the show's Studio page at /studio/show/{code}", () => {
+  it('mounts Studio at /studio, page workspace at /studio/p/{handle}, new-show, and show dashboard', () => {
     const home = appRoutes.find((r) => r.path === 'studio');
     expect(home?.pathMatch).toBe('full');
     expect(home?.canActivate?.length).toBe(1);
-    const created = appRoutes.find((r) => r.path === 'studio/show/new');
-    expect(created?.pathMatch).toBe('full');
-    const dash = appRoutes.find((r) => r.matcher === studioShowMatcher);
+    const page = appRoutes.find((r) => r.matcher === studioPageMatcher);
+    expect(typeof page?.loadComponent).toBe('function');
+    const created = appRoutes.find((r) => r.matcher === studioNewShowMatcher);
+    expect(typeof created?.loadComponent).toBe('function');
+    const dash = appRoutes.find((r) => r.data?.['title'] === 'Studio');
     expect(typeof dash?.loadComponent).toBe('function');
-    // /host is folded into /studio (AP-1): no route, no redirect.
+    // Legacy paths are gone: no route, no redirect.
+    expect(appRoutes.find((r) => r.path === 'studio/show/new')).toBeUndefined();
     expect(appRoutes.find((r) => r.path === 'host')).toBeUndefined();
     expect(appRoutes.find((r) => r.path === 'shows/new')).toBeUndefined();
   });
 
-  it('matches /studio/show/{code} only for a valid show code', () => {
+  it('matches /studio/p/{handle}/{code} only for a valid handle and show code', () => {
     expect(
-      studioShowMatcher(seg('studio', 'show', 'K7F2XM'))?.posParams?.['code']
-        .path,
-    ).toBe('k7f2xm');
-    expect(studioShowMatcher(seg('studio', 'show'))).toBeNull();
-    expect(studioShowMatcher(seg('studio', 'show', 'new'))).toBeNull();
-    expect(studioShowMatcher(seg('studio', 'show', 'abcdef'))).toBeNull();
+      studioShowMatcher(seg('studio', 'p', 'Alex', 'K7F2XM'))?.posParams,
+    ).toEqual({
+      handle: new UrlSegment('alex', {}),
+      code: new UrlSegment('k7f2xm', {}),
+    });
+    expect(studioShowMatcher(seg('studio', 'p', 'alex'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'p', 'alex', 'new-show'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'p', 'alex', 'abcdef'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'show', 'k7f2xm'))).toBeNull();
     expect(studioShowMatcher(seg('studio', 'k7f2xm'))).toBeNull();
     expect(studioShowMatcher(seg('show', 'k7f2xm'))).toBeNull();
     expect(studioShowMatcher(seg('host', 'k7f2xm'))).toBeNull();
-    expect(studioShowMatcher(seg('studio', 'show', 'k7f2xm', 'x'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'p', 'alex', 'k7f2xm', 'x'))).toBeNull();
   });
 
   it('puts every ID page under a directory prefix, with no bare /{code} and no redirects', () => {
     const idRoutes = qnastageRoutes.filter((r) => r.matcher);
-    // the show page, Studio's show page, the channel link and profile
-    // (/youtube/@{handle}…) and the question page (/show/{code}/q/{id}…):
-    // each matcher rejects a bare code.
+    // the show page (/ask/{handle}/{slug}), Studio's show page (/studio/p/{handle}/{code}),
+    // the channel link and profile (/youtube/@{handle}…) and the question page
+    // (/ask/{handle}/{slug}/q/{id}…): each matcher rejects a bare code.
     expect(idRoutes.length).toBe(5);
     for (const r of idRoutes) {
       expect(r.matcher?.(seg('k7f2xm'), {} as never, {} as never)).toBeNull();

@@ -13,6 +13,11 @@
 
 import { QNASTAGE_APP_HOME } from '../app-home';
 import {
+  defaultShowSlug,
+  normalizeShowSlug,
+  validateShowSlug,
+} from '../show-urls';
+import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -205,6 +210,22 @@ import { PlanLookup } from './planning-routes';
                 />
               </ion-item>
               <ion-item>
+                <ion-input
+                  data-test="show-slug"
+                  [label]="
+                    'Show URL (askstage.tv/ask/' +
+                    ($pageHandle() || 'your-page') +
+                    '/)'
+                  "
+                  helperText="Defaults to today's date (YYYY-MM-DD). Edit anytime before publishing."
+                  labelPlacement="stacked"
+                  placeholder="2026-12-20"
+                  [value]="$slug()"
+                  [disabled]="$sending()"
+                  (ionInput)="$slug.set($any($event).detail.value ?? '')"
+                />
+              </ion-item>
+              <ion-item>
                 <ion-textarea
                   data-test="agenda"
                   label="Agenda"
@@ -329,11 +350,17 @@ import { PlanLookup } from './planning-routes';
               fill="clear"
               data-test="cancel"
               [disabled]="$sending()"
-              [routerLink]="checkoutTier() ? '/purchases' : '/studio'"
+              [routerLink]="
+                checkoutTier()
+                  ? '/purchases'
+                  : $pageHandle()
+                    ? ['/studio/p', $pageHandle()]
+                    : '/studio'
+              "
               [queryParams]="
                 checkoutTier()
                   ? { space: $spaceID(), tier: checkoutTier(), plan: 'single' }
-                  : { space: $spaceID() }
+                  : null
               "
               >Cancel</ion-button
             >
@@ -353,9 +380,18 @@ export class NewShowPageComponent {
   private readonly organiserSpace = inject(OrganiserSpace);
   private readonly device = inject(QNASTAGE_DEVICE_STORE);
 
-  /** `?space=`: the Space to plan in. */
+  /** Route param from /studio/p/{handle}/new-show. */
+  readonly handle = input<string | undefined>(undefined);
+  /** Legacy/fallback space input for tests or checkout. */
   readonly space = input<string | undefined>(undefined);
   readonly singleTier = input<string>();
+  private readonly $resolvedHandleSpace = signal<
+    { readonly handle: string; readonly spaceID: string } | undefined
+  >(undefined);
+  protected readonly $pageHandle = computed(
+    () => this.handle() || this.$resolvedAskHandle() || '',
+  );
+  private readonly $resolvedAskHandle = signal<string | undefined>(undefined);
 
   protected readonly audienceText = AUDIENCE_TEXT;
 
@@ -376,6 +412,14 @@ export class NewShowPageComponent {
   private readonly remembered = this.device.get(LAST_PLANNING_SPACE_KEY);
   protected readonly $spaceID = computed(() => {
     const spaces = this.$spaces();
+    const fromHandle = this.$resolvedHandleSpace();
+    if (
+      fromHandle &&
+      fromHandle.handle === this.handle() &&
+      (!spaces?.length || spaces.some((s) => s.id === fromHandle.spaceID))
+    ) {
+      return fromHandle.spaceID;
+    }
     if (!spaces?.length) return undefined;
     const chosen = this.$chosen();
     if (chosen && spaces.some((s) => s.id === chosen)) return chosen;
@@ -410,6 +454,7 @@ export class NewShowPageComponent {
   );
 
   protected readonly $title = signal('');
+  protected readonly $slug = signal(defaultShowSlug());
   protected readonly $platform = signal('youtube');
   protected readonly $handle = signal('');
   protected readonly $agenda = signal('');
@@ -434,11 +479,15 @@ export class NewShowPageComponent {
   protected readonly $agendaLeft = computed(() =>
     leftText(this.$agenda(), AGENDA_MAX_BYTES),
   );
-  protected readonly $shownProblems = computed(() =>
-    this.$tried()
-      ? planProblems({ title: this.$title(), description: this.$agenda() })
-      : [],
-  );
+  protected readonly $shownProblems = computed(() => {
+    if (!this.$tried()) return [];
+    const base = planProblems({
+      title: this.$title(),
+      description: this.$agenda(),
+    });
+    const slugErr = validateShowSlug(this.$slug());
+    return slugErr ? [...base, slugErr] : base;
+  });
 
   /**
    * Drawn once for this form and renewed when its identity/lifetime changes. A retry after a lost answer sends the same one,
@@ -464,6 +513,33 @@ export class NewShowPageComponent {
         previous = uid;
         if (uid) void this.loadSlots(uid);
       });
+    // Resolve /studio/p/{handle}/new-show to its Space ID + channels.
+    effect(() => {
+      const h = this.handle();
+      const readStudio = this.api.getStudioAskPage;
+      if (!h || !readStudio) return;
+      untracked(() => {
+        const gen = this.generation;
+        void readStudio
+          .call(this.api, h)
+          .then((state) => {
+            if (this.generation !== gen || this.handle() !== h) return;
+            this.$resolvedHandleSpace.set({
+              handle: h,
+              spaceID: state.spaceID,
+            });
+            if (state.askPage?.handle) {
+              this.$resolvedAskHandle.set(state.askPage.handle);
+            }
+            const primary = state.channels[0];
+            if (primary && !this.$handle().trim()) {
+              this.$platform.set(primary.platform);
+              this.$handle.set(primary.handle);
+            }
+          })
+          .catch(() => undefined);
+      });
+    });
     // Pre-fill channel platform & handle from the selected AskStage page when
     // the organiser hasn't typed a channel handle yet.
     effect(() => {
@@ -475,8 +551,11 @@ export class NewShowPageComponent {
         void readState
           .call(this.api, sid)
           .then((state) => {
-            if (this.generation !== gen || this.$spaceID() !== sid || this.$handle().trim())
-              return;
+            if (this.generation !== gen || this.$spaceID() !== sid) return;
+            if (state.askPage?.handle) {
+              this.$resolvedAskHandle.set(state.askPage.handle);
+            }
+            if (this.$handle().trim()) return;
             const primary = state.channels[0];
             if (!primary) return;
             this.$platform.set(primary.platform);
@@ -518,6 +597,7 @@ export class NewShowPageComponent {
     this.$platform.set('youtube');
     this.$handle.set('');
     this.$title.set('');
+    this.$slug.set(defaultShowSlug());
     this.$agenda.set('');
     this.$chosen.set(undefined);
     this.$level.set(this.initialLevel());
@@ -541,7 +621,9 @@ export class NewShowPageComponent {
     this.$tried.set(true);
     this.$error.set(undefined);
     const draft = { title: this.$title(), description: this.$agenda() };
-    if (planProblems(draft).length) return;
+    const slugErr = validateShowSlug(this.$slug());
+    if (planProblems(draft).length || slugErr) return;
+    const normalizedSlug = normalizeShowSlug(this.$slug());
     const channel =
       this.$level() === 'video' && this.$handle().trim()
         ? {
@@ -583,6 +665,7 @@ export class NewShowPageComponent {
         spaceID,
         requestID: this.requestID,
         title: draft.title.trim(),
+        slug: normalizedSlug,
         ...(description ? { description } : {}),
         ...(channel ? { channel } : {}),
         settings: {
@@ -596,24 +679,29 @@ export class NewShowPageComponent {
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);
       this.navigatingGeneration = generation;
-      const navigated = await this.router.navigate(
-        ['/studio/show', show.code],
-        {
-          replaceUrl: true,
-          ...(this.checkoutTier()
-            ? {
-                queryParams: {
-                  singleTier: this.checkoutTier(),
-                  space: show.spaceID,
-                  show: show.id,
-                },
-              }
-            : {}),
-        },
-      );
+      const targetHandle = this.$pageHandle() || show.askHandle;
+      const targetCommands = targetHandle
+        ? ['/studio/p', targetHandle, show.code]
+        : ['/studio'];
+      const navigated = await this.router.navigate(targetCommands, {
+        replaceUrl: true,
+        ...(this.checkoutTier()
+          ? {
+              queryParams: {
+                singleTier: this.checkoutTier(),
+                space: show.spaceID,
+                show: show.id,
+              },
+            }
+          : {}),
+      });
       if (!current() || !navigated) return;
       // The link is the first thing an organiser wants (review suggestion 1).
-      this.dialogs.shareLink(show.code).catch(console.error);
+      if (targetHandle && show.slug) {
+        this.dialogs
+          .shareLink(`ask/${targetHandle}/${show.slug}`)
+          .catch(console.error);
+      }
     } catch (err) {
       if (!current()) return;
       this.$error.set(

@@ -7,7 +7,12 @@ import {
   UrlTree,
 } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { showCodeMatcher, studioShowMatcher } from '../qnastage-routing';
+import {
+  askShowMatcher,
+  studioNewShowMatcher,
+  studioPageMatcher,
+  studioShowMatcher,
+} from '../qnastage-routing';
 import { QNASTAGE_PLANNER } from './planner';
 import { QNASTAGE_PLANNING_API } from './planning-api';
 import {
@@ -44,7 +49,12 @@ function configure() {
 
 const match = (code: string) =>
   TestBed.runInInjectionContext(() =>
-    plannedShowMatch({} as Route, seg('show', code), {} as never),
+    plannedShowMatch({} as Route, seg('studio', 'p', 'alex', code), {} as never),
+  ) as Promise<boolean>;
+
+const matchAsk = (handle: string, slug: string) =>
+  TestBed.runInInjectionContext(() =>
+    plannedShowMatch({} as Route, seg('ask', handle, slug), {} as never),
   ) as Promise<boolean>;
 
 beforeEach(() => {
@@ -57,25 +67,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('plannedShowMatch (askstage.tv/show/{code} for a plan)', () => {
-  it('matches a plan show_by_code answers, and keeps it for the page', async () => {
+describe('plannedShowMatch (/studio/p/{handle}/{code} and /ask/{handle}/{slug} for a plan)', () => {
+  it('matches a plan show_by_code answers on /studio/p/{handle}/{code}, and keeps it for the page', async () => {
     configure();
     expect(await match('RC8ZF4')).toBe(true);
     expect(api.byCodeCalls).toEqual(['rc8zf4']);
     expect(TestBed.inject(PlanLookup).take('rc8zf4')).toEqual(GOLDEN_SHOW);
   });
 
-  it("reads the code from Studio's address, /studio/show/{code}", async () => {
+  it('matches a plan studioShowBySlug answers on /ask/{handle}/{slug}', async () => {
+    api.askPages.set('spacezulu7q', {
+      handle: 'alex',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     configure();
-    const studio = (await TestBed.runInInjectionContext(() =>
-      plannedShowMatch(
-        {} as Route,
-        seg('studio', 'show', 'RC8ZF4'),
-        {} as never,
-      ),
-    )) as boolean;
-    expect(studio).toBe(true);
-    expect(api.byCodeCalls).toEqual(['rc8zf4']);
+    expect(await matchAsk('alex', '2026-11-20-2')).toBe(true);
+    expect(api.studioBySlugCalls).toEqual([
+      { handle: 'alex', slug: '2026-11-20-2' },
+    ]);
+    expect(TestBed.inject(PlanLookup).take('rc8zf4')).toEqual({
+      ...GOLDEN_SHOW,
+      askHandle: 'alex',
+    });
+  });
+
+  it('never calls studioShowBySlug for dynamic CTA targets /live and /next', async () => {
+    configure();
+    expect(await matchAsk('alex', 'live')).toBe(false);
+    expect(await matchAsk('alex', 'next')).toBe(false);
+    expect(api.studioBySlugCalls).toEqual([]);
   });
 
   it('falls through to the audience page ("no such show") for everyone else', async () => {
@@ -177,48 +197,57 @@ describe('plannerGuard', () => {
 });
 
 describe('routes', () => {
-  it('matches studio/show/{code}/edit only for a show code (AP-1)', () => {
+  it('matches studio/p/{handle}/{code}/edit only for a handle and show code', () => {
     expect(
-      editShowMatcher(seg('studio', 'show', 'RC8ZF4', 'edit'))?.posParams?.[
+      editShowMatcher(seg('studio', 'p', 'alex', 'RC8ZF4', 'edit'))?.posParams?.[
         'code'
       ].path,
     ).toBe('rc8zf4');
-    expect(editShowMatcher(seg('studio', 'show', 'rc8zf4'))).toBeNull();
+    expect(editShowMatcher(seg('studio', 'p', 'alex', 'rc8zf4'))).toBeNull();
     expect(
-      editShowMatcher(seg('studio', 'show', 'rc8zf4', 'other')),
+      editShowMatcher(seg('studio', 'p', 'alex', 'rc8zf4', 'other')),
     ).toBeNull();
-    expect(editShowMatcher(seg('studio', 'show', 'new', 'edit'))).toBeNull();
-    // Clean cut: the old /show/{code}/edit and bare /{code}/edit are gone.
+    expect(
+      editShowMatcher(seg('studio', 'p', 'alex', 'new-show', 'edit')),
+    ).toBeNull();
+    // Clean cut: /studio/show/*, /show/{code}/edit and bare /{code}/edit are gone.
+    expect(editShowMatcher(seg('studio', 'show', 'rc8zf4', 'edit'))).toBeNull();
     expect(editShowMatcher(seg('show', 'rc8zf4', 'edit'))).toBeNull();
     expect(editShowMatcher(seg('rc8zf4', 'edit'))).toBeNull();
     expect(editShowMatcher(seg('host', 'rc8zf4', 'edit'))).toBeNull();
   });
 
   it("matches the planned page at Studio's show address too, guarded by show_by_code", () => {
-    expect(studioPlannedShowMatcher(seg('studio', 'show', 'rc8zf4'))).toEqual(
-      studioShowMatcher(seg('studio', 'show', 'rc8zf4')),
-    );
+    expect(
+      studioPlannedShowMatcher(seg('studio', 'p', 'alex', 'rc8zf4')),
+    ).toEqual(studioShowMatcher(seg('studio', 'p', 'alex', 'rc8zf4')));
     const planned = qnastagePlanningRoutes.find(
       (r) => r.matcher === studioPlannedShowMatcher,
     );
     expect(planned?.canMatch).toEqual([plannedShowMatch]);
   });
 
-  it('serves My shows at /studio and the create form at /studio/show/new', () => {
+  it('serves My shows at /studio, page workspace at /studio/p/{handle}, and create form at /studio/p/{handle}/new-show', () => {
     expect(
       qnastagePlanningRoutes.find((r) => r.path === 'studio'),
     ).toBeTruthy();
     expect(
-      qnastagePlanningRoutes.find((r) => r.path === 'studio/show/new'),
+      qnastagePlanningRoutes.find((r) => r.matcher === studioPageMatcher),
     ).toBeTruthy();
+    expect(
+      qnastagePlanningRoutes.find((r) => r.matcher === studioNewShowMatcher),
+    ).toBeTruthy();
+    expect(
+      qnastagePlanningRoutes.find((r) => r.path === 'studio/show/new'),
+    ).toBeUndefined();
     expect(
       qnastagePlanningRoutes.find((r) => r.path === 'shows'),
     ).toBeUndefined();
   });
 
-  it("matches the planned page at the audience page's address, guarded by show_by_code", () => {
-    expect(plannedShowMatcher(seg('show', 'rc8zf4'))).toEqual(
-      showCodeMatcher(seg('show', 'rc8zf4')),
+  it("matches the planned page at the public /ask/{handle}/{slug} address, guarded by studioShowBySlug", () => {
+    expect(plannedShowMatcher(seg('ask', 'alex', '2026-12-20'))).toEqual(
+      askShowMatcher(seg('ask', 'alex', '2026-12-20')),
     );
     const planned = qnastagePlanningRoutes.find(
       (r) => r.matcher === plannedShowMatcher,
@@ -226,10 +255,10 @@ describe('routes', () => {
     expect(planned?.canMatch).toEqual([plannedShowMatch]);
   });
 
-  it('guards the list, the create form and the edit form', () => {
+  it('guards the list, page workspace, create form and edit form', () => {
     for (const r of qnastagePlanningRoutes.filter((r) => r.canActivate))
       expect(r.canActivate).toEqual([plannerGuard]);
-    expect(qnastagePlanningRoutes.filter((r) => r.canActivate)).toHaveLength(3);
+    expect(qnastagePlanningRoutes.filter((r) => r.canActivate)).toHaveLength(4);
   });
 
   it('loads every planning screen', async () => {

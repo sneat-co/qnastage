@@ -21,7 +21,11 @@ import {
   type UrlMatchResult,
   UrlSegment,
 } from '@angular/router';
-import { SHOW_CODE_PATTERN } from '../audience/question-form';
+import {
+  ASK_SEGMENT_PATTERN,
+  DYNAMIC_SHOW_TARGETS,
+  publicShowPath,
+} from '../show-urls';
 import {
   QNASTAGE_PUBLIC_PAGE_API,
   type ChannelAnswer,
@@ -61,21 +65,30 @@ export function channelProfileMatcher(
   return handleSegments(segments, 3);
 }
 
-/** Matches /show/{code}/q/{questionId} and /show/{code}/q/{questionId}/{slug}. */
+/** Matches /ask/{handle}/{slug}/q/{questionId} and /ask/{handle}/{slug}/q/{questionId}/{qSlug}. */
 export function questionPageMatcher(
   segments: UrlSegment[],
 ): UrlMatchResult | null {
-  if (segments.length !== 4 && segments.length !== 5) return null;
-  if (segments[0].path !== 'show' || segments[2].path !== 'q') return null;
-  const code = segments[1].path.toLowerCase();
-  if (!SHOW_CODE_PATTERN.test(code)) return null;
+  if (segments.length !== 5 && segments.length !== 6) return null;
+  if (segments[0].path !== 'ask' || segments[3].path !== 'q') return null;
+  const handle = segments[1].path.toLowerCase();
+  const slug = segments[2].path.toLowerCase();
+  if (
+    !ASK_SEGMENT_PATTERN.test(handle) ||
+    !ASK_SEGMENT_PATTERN.test(slug) ||
+    slug === 'q' ||
+    DYNAMIC_SHOW_TARGETS.has(slug)
+  ) {
+    return null;
+  }
   // Exactly as typed: the ID is case-sensitive.
-  const questionId = segments[3].path;
+  const questionId = segments[4].path;
   if (!QUESTION_ID_PATTERN.test(questionId)) return null;
   return {
     consumed: segments,
     posParams: {
-      code: new UrlSegment(code, {}),
+      handle: new UrlSegment(handle, {}),
+      slug: new UrlSegment(slug, {}),
       questionId: new UrlSegment(questionId, {}),
     },
   };
@@ -116,10 +129,16 @@ export const channelLinkGuard: CanActivateFn = async (route) => {
   let handle = typed;
   try {
     const a = await api.channel('youtube', typed);
-    if (a.liveCode && SHOW_CODE_PATTERN.test(a.liveCode))
-      return new RedirectCommand(router.createUrlTree(['/show', a.liveCode]), {
-        replaceUrl: true,
-      });
+    if (
+      a.liveAskHandle &&
+      a.liveShowSlug &&
+      ASK_SEGMENT_PATTERN.test(a.liveAskHandle) &&
+      ASK_SEGMENT_PATTERN.test(a.liveShowSlug)
+    )
+      return new RedirectCommand(
+        router.parseUrl(publicShowPath(a.liveAskHandle, a.liveShowSlug)),
+        { replaceUrl: true },
+      );
     // The platform's casing, when the server knows the handle.
     if (a.handle?.toLowerCase() === typed.toLowerCase()) handle = a.handle;
     lookup.hold(a);

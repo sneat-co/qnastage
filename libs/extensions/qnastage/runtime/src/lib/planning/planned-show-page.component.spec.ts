@@ -176,7 +176,12 @@ describe('PlannedShowPageComponent', () => {
       ).toBe(false);
   });
   it('shows the plan from show_by_code: title, agenda, "Planned", its link, its date and who can see it', async () => {
+    api.askPages.set('spacezulu7q', {
+      handle: 'alex',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     const { fixture } = setup();
+    fixture.componentRef.setInput('handle', 'alex');
     const text = await settle(fixture);
     expect(api.byCodeCalls).toEqual(['rc8zf4']);
     expect(el(fixture, 'title').textContent).toContain('AMA: home studios');
@@ -186,7 +191,7 @@ describe('PlannedShowPageComponent', () => {
     expect(el(fixture, 'state').textContent).toContain('Planned');
     expect(has(fixture, 'start')).toBe(true);
     expect(el(fixture, 'start').textContent).toContain('45 min');
-    expect(text).toContain('askstage.tv/show/rc8zf4');
+    expect(text).toContain('askstage.tv/ask/alex/2026-11-20-2');
     expect(text).toContain('Everyone else sees "no such show"');
     expect(text).toContain('Publish for free');
   });
@@ -828,15 +833,19 @@ describe('PlannedShowPageComponent', () => {
   });
 
   it('deletes a confirmed plan and goes back to the list', async () => {
+    api.askPages.set('spacezulu7q', {
+      handle: 'alex',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     const { fixture, navigate } = setup();
+    fixture.componentRef.setInput('handle', 'alex');
     await settle(fixture);
     el(fixture, 'delete').click();
     await settle(fixture);
     expect(api.deletes).toEqual([
       { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
     ]);
-    expect(navigate).toHaveBeenCalledWith(['/studio'], {
-      queryParams: { space: 'spacezulu7q' },
+    expect(navigate).toHaveBeenCalledWith(['/studio/p/alex'], {
       replaceUrl: true,
     });
   });

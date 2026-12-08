@@ -11,21 +11,41 @@ export const SUFFIX = ' · AskStage.TV';
 export const DESCRIPTION_MAX = 160;
 export const FETCH_TIMEOUT_MS = 1500;
 
-const showPath = /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})$/;
-const questionPath =
-  /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})\/q\/(q_[0-9A-Za-z]{18})(?:\/[^/]{1,200})?$/;
+const askSeg = '([\\p{L}\\p{Nd}]+(?:-[\\p{L}\\p{Nd}]+)*)';
+const askShowPath = new RegExp(`^/ask/${askSeg}/${askSeg}$`, 'u');
+const askQuestionPath = new RegExp(
+  `^/ask/${askSeg}/${askSeg}/q/(q_[0-9A-Za-z]{18})(?:/[^/]{1,200})?$`,
+  'u',
+);
+const dynamicShowTargets = new Set(['live', 'next', 'q']);
 const videoID = /^[A-Za-z0-9_-]{11}$/;
 
 /**
- * The public read a page's head needs, or undefined for any other path. Show
- * codes fold case (the app and the API read them lowercase); question IDs
- * never do.
+ * The public read a page's head needs, or undefined for any other path.
+ * Dynamic CTA shortcuts (/live, /next) stay noindex without pre-fetching a fixed slug.
  */
 export function publicReadPath(path) {
-  const q = questionPath.exec(path);
-  if (q) return `/v0/qnastage/public_page/${q[1].toLowerCase()}/q/${q[2]}`;
-  const s = showPath.exec(path);
-  if (s) return `/v0/qnastage/public_page/${s[1].toLowerCase()}`;
+  if (/%(?:2f|5c|00)/i.test(path)) return undefined;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
+  const q = askQuestionPath.exec(decoded);
+  if (q) {
+    const handle = q[1].toLowerCase();
+    const slug = q[2].toLowerCase();
+    if (dynamicShowTargets.has(slug)) return undefined;
+    return `/v0/qnastage/ask/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}/q/${q[3]}`;
+  }
+  const s = askShowPath.exec(decoded);
+  if (s) {
+    const handle = s[1].toLowerCase();
+    const slug = s[2].toLowerCase();
+    if (dynamicShowTargets.has(slug)) return undefined;
+    return `/v0/qnastage/ask/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`;
+  }
   return undefined;
 }
 
@@ -62,6 +82,12 @@ export function escapeHtml(s) {
 export function pageMeta(answer) {
   const show = answer?.show;
   if (!show || typeof show.code !== 'string') return undefined;
+  const handle = show.askHandle || answer?.handle;
+  const slug = show.slug;
+  const showUrl =
+    handle && slug
+      ? `${SITE}/ask/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
+      : `${SITE}/shows/`;
   const name = clip(show.title, 100) || 'Live AMA video show';
   const q = answer.question;
   if (q) {
@@ -77,7 +103,7 @@ export function pageMeta(answer) {
       indexable: show.visibility === 'public',
       noscript:
         `<main><h1>${escapeHtml(text)}</h1>` +
-        `<p>Asked on <a href="${SITE}/show/${escapeHtml(show.code)}">${escapeHtml(name)}</a>.</p></main>`,
+        `<p>Asked on <a href="${escapeHtml(showUrl)}">${escapeHtml(name)}</a>.</p></main>`,
     };
     if (q.clip?.platform === 'youtube' && videoID.test(q.clip.videoID ?? '')) {
       const ld = {
@@ -106,8 +132,11 @@ export function pageMeta(answer) {
   return {
     title: name + SUFFIX,
     description: clip(lead + about, DESCRIPTION_MAX),
-    url: `${SITE}/show/${show.code}`,
-    indexable: show.visibility === 'public' && show.state !== 'planning',
+    url: showUrl,
+    indexable:
+      Boolean(handle && slug) &&
+      show.visibility === 'public' &&
+      show.state !== 'planning',
   };
 }
 
@@ -116,6 +145,7 @@ const ASK_IMAGE = `${SITE}/assets/og.jpg`;
 
 /** The handle of an /ask/{handle} path (percent-decoded), or undefined. */
 export function askHandle(path) {
+  if (/%(?:2f|5c|00)/i.test(path)) return undefined;
   try {
     return askPath.exec(decodeURIComponent(path))?.[1];
   } catch {

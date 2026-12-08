@@ -47,7 +47,25 @@ value or a helper that builds from a field).
 
 ## Routing and URLs
 
-Every page whose URL carries an ID or code lives under a directory prefix: `/show/{code}`, `/studio/show/{code}`; never a bare `/{id}` at the root. Founder, 2026-11-19: "All pages that have ID should have dir prefix. show, room, etc." A participant's URL does not change when they move between rooms (backstage, on air, follow-up): they stay on `/show/{code}`, and a refresh lands wherever they are currently assigned. Founder, 2026-11-19: "I'd expect user to remain on show page and transition between room transparently." No redirects for legacy paths: a URL change is a clean cut. Founder, 2026-11-19: "No redirects anywhere". That applies to legacy paths only; a convenience redirect is allowed. Founder, 2026-11-19: "No, /show/ should redirect to /shows/ - it's not legacy support -its UX for convinience" and "/show also redirects to /shows/". Founder, 2026-11-19: "Rule: canonical is /shows/", choosing "/shows, /show and /show/ all redirect (308) to /shows/; the Find-a-show page lives at /shows/." So the shows page's canonical URL is `/shows/`, with the trailing slash, and it is served as the app document. `/shows`, `/show` and `/show/` answer 308 to `/shows/` at the edge (`websites/qnastage.tv/worker/dispatch.mjs`), keeping the query string; these are the only convenience redirects. The edge forwards `/shows/` to the app worker as its `/app/shows` document, so it works with any app release. In the app, `QnastageUrlSerializer` (`apps/qnastage-app/src/app/app-router.ts`) reads `/shows/` as the `shows` route and writes it back as `/shows/`, so links, in-app navigation and the address bar after boot all say `/shows/`; write links as `/shows` (the serializer adds the slash). `/shows/` is not a per-show page, so it carries no `noindex`. The management area is Studio (founder, 2026-11-19: "yes, /stuidio/show/id is the url for managing a show. We don't need redirects - clean cut"; AP-1): `/studio` (My shows, with an "Open a show by code" entry that replaces `/host`), `/studio/show/new`, `/studio/show/{code}` (the planned page for a plan, the host dashboard otherwise) and `/studio/show/{code}/edit`. `/host`, `/host/{code}`, `/shows/new` and `/show/{code}/edit` are gone, with no redirects. The private follow-up room is embedded in `/show/{code}`; `/follow-up/{code}` is gone. `/shows/` is "Find a show", a code entry (AP-2). Every static path word must fail the show-code pattern (a vowel, or a length other than 6); `static-segments-never-codes.spec.ts` checks the registered routes.
+Never put raw Space IDs in public or Studio URLs — always address Ask pages by their claimed `{handle}` (backed by the `slugs` handle record mapping `handle -> spaceID`). Every page whose URL carries a handle, slug, or code lives under a directory prefix; never a bare `/{id}` at the root.
+
+Public URLs (CTA-first, zero Space IDs, clean cut dropping `/show/*`):
+- `/ask/{handle}` — creator's permanent Ask page (`/ask/{handle}/` 301-redirects to `/ask/{handle}`).
+- `/ask/{handle}/{slug}` — audience show page (`{slug}` defaults to `YYYY-MM-DD`, editable and unique per page). A participant stays on this URL as they transition between rooms (backstage, on air, private follow-up).
+- `/ask/{handle}/live` — dynamic CTA shortcut to the creator's currently live public show (reserved slug `live`).
+- `/ask/{handle}/next` — dynamic CTA shortcut to the creator's next upcoming public show (reserved slug `next`).
+- `/ask/{handle}/{slug}/q/{questionID}[/{qSlug}]` — public aired question page.
+- `/shows/` — public directory ("Find a show", canonical trailing slash); `/shows`, `/show`, and `/show/` convenience-redirect (308) to `/shows/` at the edge (`websites/qnastage.tv/worker/dispatch.mjs`), keeping the query string. In the app, `QnastageUrlSerializer` (`apps/qnastage-app/src/app/app-router.ts`) reads and writes `/shows/`.
+- Clean cut (no legacy redirects): `/show/{code}`, `/show/{code}/q/...`, `/studio/show/*`, `/host`, `/host/{code}`, `/shows/new`, `/show/{code}/edit`, and `/follow-up/{code}` are gone and return 404.
+
+Studio URLs (host-only, zero Space IDs, `noindex`):
+- `/studio` — All Ask pages dashboard (unclaimed legacy pages prompt inline to claim a handle before planning shows).
+- `/studio/p/{handle}` — One Ask page workspace.
+- `/studio/p/{handle}/new-show` — Plan a show (autofills editable `YYYY-MM-DD` slug).
+- `/studio/p/{handle}/{code}` — Planned page (while planning) or host dashboard.
+- `/studio/p/{handle}/{code}/edit` — Edit show plan (including editable slug).
+
+Every static path word must fail the 6-character vowel-free show-code pattern; `static-segments-never-codes.spec.ts` checks the registered routes.
 
 ## Money
 

@@ -24,7 +24,9 @@ import {
   type ShowRefBody,
   type ShowVisibilityBody,
   type SpaceAskPageState,
+  type StudioAskPageState,
 } from './planning-api';
+import { defaultShowSlug, normalizeShowSlug } from '../show-urls';
 import type { ConfirmOptions, PlanningDialogs } from './planning-dialogs';
 
 /** The show of the goldens (create_show.json). */
@@ -33,6 +35,7 @@ export const GOLDEN_SHOW: PlannedShow = {
   spaceID: 'spacezulu7q',
   state: 'planning',
   code: 'rc8zf4',
+  slug: '2026-11-20-2',
   title: 'AMA: home studios',
   description: 'We talk about home studios.',
   level: { kind: 'text' },
@@ -86,6 +89,9 @@ export class FakePlanningApi implements PlanningApi {
   readonly moves = new Map<string, number>();
   shows: PlannedShow[] = [GOLDEN_SHOW];
   readonly askPageReads: string[] = [];
+  readonly studioAskPageReads: string[] = [];
+  readonly studioBySlugCalls: { readonly handle: string; readonly slug: string }[] =
+    [];
   readonly askPageClaims: { readonly spaceID: string; readonly handle: string }[] = [];
   readonly askPages = new Map<string, AskPageInfo>();
   readonly pageChannels = new Map<string, readonly PageChannel[]>();
@@ -103,6 +109,7 @@ export class FakePlanningApi implements PlanningApi {
       | 'list'
       | 'ended'
       | 'byCode'
+      | 'bySlug'
       | 'publish'
       | 'cancel'
       | 'setDate'
@@ -110,6 +117,7 @@ export class FakePlanningApi implements PlanningApi {
       | 'removeDate'
       | 'visibility'
       | 'getAskPage'
+      | 'getStudioAskPage'
       | 'claimAskPage'
       | 'setSpaceChannels',
       unknown
@@ -138,6 +146,7 @@ export class FakePlanningApi implements PlanningApi {
       spaceID: body.spaceID,
       title: body.title,
       description: body.description ?? '',
+      slug: body.slug ? normalizeShowSlug(body.slug) : GOLDEN_SHOW.slug ?? defaultShowSlug(),
       level: body.level ?? { kind: 'text' },
     }));
   }
@@ -151,6 +160,9 @@ export class FakePlanningApi implements PlanningApi {
         ...(body.title !== undefined ? { title: body.title } : {}),
         ...(body.description !== undefined
           ? { description: body.description }
+          : {}),
+        ...(body.slug !== undefined
+          ? { slug: normalizeShowSlug(body.slug) }
           : {}),
         ...(body.level !== undefined ? { level: body.level } : {}),
       };
@@ -291,6 +303,44 @@ export class FakePlanningApi implements PlanningApi {
       askPage: this.askPages.get(spaceID) ?? null,
       channels: this.pageChannels.get(spaceID) ?? [],
     }));
+  }
+
+  getStudioAskPage(rawHandle: string): Promise<StudioAskPageState> {
+    this.studioAskPageReads.push(rawHandle);
+    return this.run('getStudioAskPage', async () => {
+      const handle = normalizeAskHandle(rawHandle);
+      for (const [spaceID, askPage] of this.askPages.entries()) {
+        if (askPage.handle === handle) {
+          return {
+            spaceID,
+            askPage,
+            channels: this.pageChannels.get(spaceID) ?? [],
+          };
+        }
+      }
+      throw refusal(404, 'ask_page_not_found');
+    });
+  }
+
+  studioShowBySlug(rawHandle: string, rawSlug: string): Promise<PlannedShow> {
+    this.studioBySlugCalls.push({ handle: rawHandle, slug: rawSlug });
+    return this.run('bySlug', async () => {
+      const handle = normalizeAskHandle(rawHandle);
+      let spaceID: string | undefined;
+      for (const [sid, info] of this.askPages.entries()) {
+        if (info.handle === handle) {
+          spaceID = sid;
+          break;
+        }
+      }
+      if (!spaceID) throw refusal(404, 'show_not_found');
+      const slug = normalizeShowSlug(rawSlug);
+      const found = this.shows.find(
+        (s) => s.spaceID === spaceID && s.slug === slug,
+      );
+      if (!found) throw refusal(404, 'show_not_found');
+      return { ...found, askHandle: handle };
+    });
   }
 
   setSpaceChannels(
