@@ -89,8 +89,12 @@ func (a *API) routes() *http.ServeMux {
 	}
 	if a.options.EnableAskPages && a.options.FullSignIn != nil {
 		public("ask/{handle}", a.readAskPage)
+		public("ask/{handle}/{slug}", a.readAskShow)
+		public("ask/{handle}/{slug}/q/{questionID}", a.readAskQuestion)
 		get("ask_moderation", a.readAskModeration)
 		get("space_ask_page", a.readSpaceAskPage)
+		get("studio_ask_page", a.readStudioAskPage)
+		get("studio_show_by_slug", a.studioShowBySlug)
 		post("claim_ask_page", a.claimAskPage)
 		post("set_space_channels", a.setSpaceChannels)
 		post("submit_ask_question", a.submitAskQuestion)

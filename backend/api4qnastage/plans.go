@@ -142,6 +142,7 @@ type CreateShowBody struct {
 	RequestID   string        `json:"requestID"`
 	Title       string        `json:"title"`
 	Description string        `json:"description,omitempty"`
+	Slug        string        `json:"slug,omitempty"`
 	Channel     *ChannelBody  `json:"channel,omitempty"`
 	Settings    *SettingsBody `json:"settings"`
 	Level       *LevelBody    `json:"level,omitempty"`
@@ -174,7 +175,7 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4qnast
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4qnastage.Caller, b CreateShowBody) (int, any, error) {
 		// Settings are content: a new show without them is refused by the
 		// facade (no tallies), a repeat returns the first show.
-		req := facade4qnastage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind(), Demo: b.Level.demo() != nil && *b.Level.demo(),
+		req := facade4qnastage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Slug: b.Slug, Level: b.Level.kind(), Demo: b.Level.demo() != nil && *b.Level.demo(),
 			ReferralCodes: referralCodes(b.ReferralCodes)}
 		if st := b.Settings; st != nil {
 			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
@@ -198,13 +199,14 @@ type EditShowBody struct {
 	ShowID      string                    `json:"showID"`
 	Title       *string                   `json:"title,omitempty"`
 	Description *string                   `json:"description,omitempty"`
+	Slug        *string                   `json:"slug,omitempty"`
 	Level       *LevelBody                `json:"level,omitempty"`
 }
 
 func (a *API) editShow(w http.ResponseWriter, r *http.Request, f *facade4qnastage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4qnastage.Caller, b EditShowBody) (int, any, error) {
 		show, err := f.EditShow(r.Context(), c, facade4qnastage.EditShowRequest{Channel: b.Channel,
-			ShowRequest: facade4qnastage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind(), Demo: b.Level.demo()})
+			ShowRequest: facade4qnastage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Slug: b.Slug, Level: b.Level.kind(), Demo: b.Level.demo()})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})
 }

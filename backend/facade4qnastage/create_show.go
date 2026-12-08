@@ -29,6 +29,9 @@ type CreateShowRequest struct {
 	RequestID   string
 	Title       string
 	Description string
+	// Slug is the optional human-friendly show URL segment under /ask/{handle}/{slug};
+	// left empty it defaults to YYYY-MM-DD (auto-suffixed on collision within the Space).
+	Slug string
 	// Channel is optional; its platform and handle are 1 to 100 bytes.
 	Channel *dbo4qnastage.ShowChannel
 	// Visibility is "" (unlisted), "unlisted" or "public" (AP-6d).
@@ -89,6 +92,11 @@ func (r CreateShowRequest) checkRequestID() error {
 func (r CreateShowRequest) validate() error {
 	if err := checkPlanText(&r.Title, &r.Description); err != nil { // the title is required: 1 to 100 bytes
 		return err
+	}
+	if r.Slug != "" {
+		if _, err := normalizeShowSlug(r.Slug); err != nil {
+			return err
+		}
 	}
 	if c := r.Channel; c != nil && (!within(c.Platform, const4qnastage.ChannelFieldMaxBytes) || !within(c.Handle, const4qnastage.ChannelFieldMaxBytes)) {
 		return fmt.Errorf("%w: channel platform and handle are 1 to %d bytes", ErrBadRequest, const4qnastage.ChannelFieldMaxBytes)
@@ -239,6 +247,23 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		if err != nil {
 			return err
 		}
+		var showSlug string
+		if req.Slug != "" {
+			normalized, _ := normalizeShowSlug(req.Slug)
+			_, _, slugExists, err := showBySlug(ctx, tx, show.SpaceID, normalized)
+			if err != nil {
+				return err
+			}
+			if slugExists {
+				return ErrShowSlugTaken
+			}
+			showSlug = normalized
+		} else {
+			showSlug, err = freeShowSlug(ctx, tx, show.SpaceID, today)
+			if err != nil {
+				return err
+			}
+		}
 		// The creator's first new show fixes their referrer (referral.go).
 		var writeReferral ReferralWriter
 		if withReferral {
@@ -272,6 +297,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 			Level:     &dbo4qnastage.ShowLevel{Kind: req.level(), Demo: req.Demo},
 			State:     dbo4qnastage.ShowStatePlanning,
 			Code:      code,
+			Slug:      showSlug,
 			CreatedBy: caller.UserID,
 			CreatedAt: now,
 		}

@@ -34,6 +34,8 @@ type PlannedShow struct {
 	SpaceID     coretypes.SpaceID         `json:"spaceID"`
 	State       string                    `json:"state"`
 	Code        string                    `json:"code"`
+	Slug        string                    `json:"slug,omitempty"`
+	AskHandle   string                    `json:"askHandle,omitempty"`
 	Title       string                    `json:"title"`
 	Description string                    `json:"description"`
 	// Level is the show's level (Sheet 1c, P1).
@@ -75,7 +77,7 @@ type ShowLevel struct {
 }
 
 func plannedShow(show dal4qnastage.ShowRef, s *dbo4qnastage.ShowDbo) *PlannedShow {
-	p := &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
+	p := &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code, Slug: s.Slug,
 		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind(), Demo: s.IsDemo()}, Demo: s.IsDemo(),
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt, Visibility: visibility(s)}
 	if s.State == dbo4qnastage.ShowStatePlanning && s.LevelKind() == dbo4qnastage.LevelVideo {
@@ -166,6 +168,7 @@ type EditShowRequest struct {
 	ShowRequest
 	Title       *string
 	Description *string
+	Slug        *string
 	// Level is text or video (Sheet 1c, P1: changed freely while planning).
 	Level *string
 	// Demo, when given, makes the plan a demo or not (L36); nil keeps it,
@@ -201,6 +204,14 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 	if err := checkLevel(req.Level); err != nil {
 		return nil, err
 	}
+	var normalizedSlug *string
+	if req.Slug != nil {
+		ns, err := normalizeShowSlug(*req.Slug)
+		if err != nil {
+			return nil, err
+		}
+		normalizedSlug = &ns
+	}
 	var s *dbo4qnastage.ShowDbo
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s = new(dbo4qnastage.ShowDbo)
@@ -219,6 +230,17 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 		if req.Description != nil && *req.Description != s.Description {
 			s.Description = *req.Description
 			updates = append(updates, set(s.Description, dbo4qnastage.FieldDescription))
+		}
+		if normalizedSlug != nil && *normalizedSlug != s.Slug {
+			foundRef, _, exists, err := showBySlug(ctx, tx, show.SpaceID, *normalizedSlug)
+			if err != nil {
+				return err
+			}
+			if exists && foundRef.ShowID != show.ShowID {
+				return ErrShowSlugTaken
+			}
+			s.Slug = *normalizedSlug
+			updates = append(updates, set(s.Slug, dbo4qnastage.FieldSlug))
 		}
 		kind := s.LevelKind()
 		if req.Level != nil {

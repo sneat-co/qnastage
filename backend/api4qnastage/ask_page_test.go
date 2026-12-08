@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	"github.com/sneat-co/sneat-core-modules/spaceus/dbo4spaceus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
@@ -136,9 +140,66 @@ func spaceAskScenario(t *testing.T) []recorded {
 	readBack := e.must(http.MethodGet, "space_ask_page?spaceID="+string(spaceID), uidOwner, "")
 	w := e.do(http.MethodPost, "claim_ask_page", uidOwner, `{"spaceID":"`+string(spaceID)+`","handle":"askstage"}`)
 	require.Equal(t, http.StatusConflict, w.Code)
+
+	studioPage := e.must(http.MethodGet, "studio_ask_page?handle=alex", uidOwner, "")
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, "studio_ask_page?handle=missing", uidOwner, "").Code)
+
+	// Create a show with explicit slug, verify duplicate slug 409, and studio_show_by_slug.
+	created := e.do(http.MethodPost, PathCreateShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","requestID":"ask-show-req-0001","title":"Friday Q&A","slug":"2026-12-20","settings":{"visibility":"public","callerSeconds":60}}`)
+	require.Equal(t, http.StatusCreated, created.Code)
+	var createdAns ShowAnswer
+	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &createdAns))
+	require.Equal(t, "2026-12-20", createdAns.Show.Slug)
+
+	dupSlug := e.do(http.MethodPost, PathCreateShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","requestID":"ask-show-req-0002","title":"Dup Q&A","slug":"2026-12-20","settings":{"visibility":"public","callerSeconds":60}}`)
+	require.Equal(t, http.StatusConflict, dupSlug.Code)
+
+	studioBySlug := e.must(http.MethodGet, "studio_show_by_slug?handle=alex&slug=2026-12-20", uidOwner, "")
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, "studio_show_by_slug?handle=alex&slug=nope", uidOwner, "").Code)
+
+	// Before live/scheduled: /ask/alex/live & /ask/alex/next return clean empty statuses; planning show is 404.
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, "ask/alex/2026-12-20", "", "").Code)
+	noLive := e.must(http.MethodGet, "ask/alex/live", "", "")
+	noNext := e.must(http.MethodGet, "ask/alex/next", "", "")
+	require.Contains(t, noLive.Body.String(), `"no_live_show"`)
+	require.Contains(t, noNext.Body.String(), `"no_upcoming_show"`)
+
+	// Mark show live and seed one aired question; test /ask/alex/2026-12-20, /ask/alex/live, and /ask/alex/2026-12-20/q/{qid}.
+	showRef := dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: createdAns.Show.ID}
+	now := e.clock.now()
+	qid := "q_0WLcqPGno4B2W39DJX"
+	num := 1
+	presented := now.Add(-1 * time.Minute)
+	require.NoError(t, e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := tx.Update(ctx, dal4qnastage.NewShowKey(showRef), []update.Update{
+			update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStateLive),
+			update.ByFieldName(dbo4qnastage.FieldLiveAt, &now),
+		}); err != nil {
+			return err
+		}
+		q := &dbo4qnastage.QuestionDbo{
+			Text:        "How do CTA URLs work?",
+			Status:      dbo4qnastage.QuestionFinished,
+			PresentedAt: &presented,
+			Number:      &num,
+		}
+		return tx.Insert(ctx, record.NewRecordWithData(dal4qnastage.NewQuestionKey(showRef, qid), q))
+	}))
+	askShow := e.must(http.MethodGet, "ask/alex/2026-12-20", "", "")
+	askLive := e.must(http.MethodGet, "ask/alex/live", "", "")
+	askQuestion := e.must(http.MethodGet, "ask/alex/2026-12-20/q/"+qid, "", "")
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, "ask/alex/2026-12-20/q/bad-qid", "", "").Code)
+
 	return []recorded{
 		{"space_ask_page", readBack},
 		{"claim_ask_page", claimed},
 		{"set_space_channels", setChannels},
+		{"studio_ask_page", studioPage},
+		{"studio_show_by_slug", studioBySlug},
+		{"ask_show", askShow},
+		{"ask_show_live", askLive},
+		{"ask_show_next_empty", noNext},
+		{"ask_show_question", askQuestion},
+		{"error_show_slug_unavailable", dupSlug},
 	}
 }

@@ -61,6 +61,9 @@ type ShowDbo struct {
 	// PublishedAt is set by Publish (Sheet 1c, P2); null while planning.
 	PublishedAt        *time.Time `json:"publishedAt" firestore:"publishedAt"`
 	Code               string     `json:"code" firestore:"code"`
+	// Slug is the show's human-friendly URL segment under /ask/{handle}/{slug},
+	// defaulting to YYYY-MM-DD at creation and editable while planning.
+	Slug               string     `json:"slug,omitempty" firestore:"slug,omitempty"`
 	StampID            string     `json:"stampID" firestore:"stampID"`
 	SweepAt            *time.Time `json:"sweepAt" firestore:"sweepAt"`
 	HappeningCheckedAt *time.Time `json:"happeningCheckedAt" firestore:"happeningCheckedAt"`
@@ -609,6 +612,7 @@ const (
 	FieldUsage         = "usage"
 	FieldTitle         = "title"
 	FieldDescription   = "description"
+	FieldSlug          = "slug"
 	FieldStampID       = "stampID"
 	FieldCreatedBy     = "createdBy"
 	FieldShowsCreated  = "showsCreated"

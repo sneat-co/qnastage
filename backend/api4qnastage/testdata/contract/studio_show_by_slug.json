@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "show": {
+      "id": "sh_pcnnlqdheyovakh5yjtw",
+      "spaceID": "spacezulu7q",
+      "state": "planning",
+      "code": "rc8zf4",
+      "slug": "2026-12-20",
+      "askHandle": "alex",
+      "title": "Friday Q\u0026A",
+      "description": "",
+      "level": {
+        "kind": "text"
+      },
+      "createdBy": "uid-owner-t1",
+      "createdAt": "2026-11-20T18:00:08.8Z",
+      "visibility": "public"
+    }
+  }
+}
