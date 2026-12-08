@@ -316,28 +316,28 @@ func (f *Facade) resolveAskNextShow(ctx context.Context, handle string) (*AskSho
 	if len(upcoming) == 0 {
 		return &AskShowResolution{Handle: handle, Target: AskShowTargetNext, Status: AskShowStatusNoUpcoming}, nil
 	}
+	rank := func(e scheduledEntry) int {
+		if e.start == nil {
+			return 2
+		}
+		if !e.start.Before(now) {
+			return 0
+		}
+		return 1
+	}
 	slices.SortFunc(upcoming, func(a, b scheduledEntry) int {
-		aFuture := a.start != nil && !a.start.Before(now)
-		bFuture := b.start != nil && !b.start.Before(now)
-		if aFuture != bFuture {
-			if aFuture {
-				return -1
-			}
-			return 1
+		ra, rb := rank(a), rank(b)
+		if ra != rb {
+			return cmp.Compare(ra, rb)
 		}
-		if a.start != nil && b.start != nil {
-			if aFuture {
-				return cmp.Or(a.start.Compare(*b.start), a.show.CreatedAt.Compare(b.show.CreatedAt), strings.Compare(a.id, b.id))
-			}
+		switch ra {
+		case 0:
+			return cmp.Or(a.start.Compare(*b.start), a.show.CreatedAt.Compare(b.show.CreatedAt), strings.Compare(a.id, b.id))
+		case 1:
 			return cmp.Or(b.start.Compare(*a.start), b.show.CreatedAt.Compare(a.show.CreatedAt), strings.Compare(b.id, a.id))
+		default:
+			return cmp.Or(a.show.CreatedAt.Compare(b.show.CreatedAt), strings.Compare(a.id, b.id))
 		}
-		if a.start != nil {
-			return -1
-		}
-		if b.start != nil {
-			return 1
-		}
-		return cmp.Or(a.show.CreatedAt.Compare(b.show.CreatedAt), strings.Compare(a.id, b.id))
 	})
 	ps := publicShowWithAsk(upcoming[0].show, handle)
 	return &AskShowResolution{Handle: handle, Target: AskShowTargetNext, Status: AskShowStatusFound, Show: &ps}, nil

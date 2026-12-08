@@ -332,6 +332,7 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
       'description',
       'id',
       'level',
+      'slug',
       'spaceID',
       'state',
       'title',
