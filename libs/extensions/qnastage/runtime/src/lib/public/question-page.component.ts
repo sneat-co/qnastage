@@ -114,7 +114,7 @@ export function clipEmbedUrl(
                   <ion-button
                     fill="outline"
                     data-test="open-show"
-                    [routerLink]="['/show', code()]"
+                    [routerLink]="['/ask', handle(), slug()]"
                     >Open the show</ion-button
                   >
                 </ion-item>
@@ -142,9 +142,11 @@ export function clipEmbedUrl(
             @let a = st.answer;
             <section class="hero enter" data-test="question">
               <p class="eyebrow">
-                <a [routerLink]="['/show', code()]" data-test="show-title">{{
-                  a.show.title || 'AskStage.TV show'
-                }}</a>
+                <a
+                  [routerLink]="['/ask', handle(), slug()]"
+                  data-test="show-title"
+                  >{{ a.show.title || 'AskStage.TV show' }}</a
+                >
                 @if (a.question.number) {
                   · Question {{ a.question.number }}
                 }
@@ -169,7 +171,7 @@ export function clipEmbedUrl(
               <ion-button
                 fill="outline"
                 data-test="back"
-                [routerLink]="['/show', code()]"
+                [routerLink]="['/ask', handle(), slug()]"
                 >Back to the show</ion-button
               >
             </p>
@@ -202,8 +204,9 @@ export function clipEmbedUrl(
   `,
 })
 export class QuestionPageComponent implements OnDestroy {
-  /** Lowercased by the matcher. */
-  readonly code = input.required<string>();
+  /** Lowercased by the matcher (/ask/{handle}/{slug}/q/{questionId}). */
+  readonly handle = input.required<string>();
+  readonly slug = input.required<string>();
   /** Exactly as in the URL: case-sensitive. */
   readonly questionId = input.required<string>();
 
@@ -225,9 +228,10 @@ export class QuestionPageComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
-      const code = this.code();
+      const handle = this.handle();
+      const slug = this.slug();
       const id = this.questionId();
-      untracked(() => void this.load(code, id));
+      untracked(() => void this.load(handle, slug, id));
     });
     effect(() => {
       const st = this.$state();
@@ -236,7 +240,8 @@ export class QuestionPageComponent implements OnDestroy {
       // JavaScript a noindex page until the read answers.
       if (st.kind === 'loading') return;
       const m = questionMeta({
-        code: this.code(),
+        handle: this.handle(),
+        slug: this.slug(),
         questionID: this.questionId(),
         found:
           st.kind === 'found'
@@ -258,14 +263,20 @@ export class QuestionPageComponent implements OnDestroy {
   }
 
   protected reload(): void {
-    void this.load(this.code(), this.questionId());
+    void this.load(this.handle(), this.slug(), this.questionId());
   }
 
-  private async load(code: string, id: string): Promise<void> {
+  private async load(handle: string, slug: string, id: string): Promise<void> {
     this.$state.set({ kind: 'loading' });
-    const current = () => code === this.code() && id === this.questionId();
+    const current = () =>
+      handle === this.handle() &&
+      slug === this.slug() &&
+      id === this.questionId();
     try {
-      const answer = await this.api.question(code, id);
+      const read = this.api.askQuestion
+        ? this.api.askQuestion(handle, slug, id)
+        : this.api.question(slug, id);
+      const answer = await read;
       if (current()) this.$state.set({ kind: 'found', answer });
     } catch (err) {
       if (current())

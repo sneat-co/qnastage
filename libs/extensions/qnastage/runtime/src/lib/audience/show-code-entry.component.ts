@@ -1,8 +1,6 @@
-// One code-entry card: the visitor types a show code (or pastes a link) and
-// goes to that show. Used by Home (/app) and "Find a show" (/shows/), which
-// open the show page, and by Studio (/studio), which opens the show's Studio
-// page for a host or moderator.
-//   this card ──Open──▶ {prefix}/{code}, e.g. /show/k7f2xm or /studio/show/k7f2xm
+// One entry card: the visitor types an Ask handle or show link (e.g. "alex",
+// "alex/2026-12-20", "alex/live", or "https://askstage.tv/ask/alex/2026-12-20")
+// and opens that Ask page or show.
 
 import {
   ChangeDetectionStrategy,
@@ -21,7 +19,44 @@ import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
-import { showCodeFrom } from './question-form';
+import { ASK_SEGMENT_PATTERN } from '../show-urls';
+
+/**
+ * Parses an Ask page or show path from raw user input:
+ * - "alex" -> "/ask/alex"
+ * - "alex/2026-12-20" -> "/ask/alex/2026-12-20"
+ * - "alex/live" -> "/ask/alex/live"
+ * - "https://askstage.tv/ask/alex/2026-12-20" -> "/ask/alex/2026-12-20"
+ */
+export function askTargetFrom(raw: string): string | undefined {
+  let text = raw.trim();
+  if (!text) return undefined;
+  text = text.replace(/^https?:\/\/(?:www\.)?(?:askstage|qnastage)\.tv/i, '');
+  text = text.replace(/^(?:www\.)?(?:askstage|qnastage)\.tv/i, '');
+  text = text.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (text.toLowerCase().startsWith('ask/')) {
+    text = text.slice(4);
+  }
+  if (text.startsWith('@')) {
+    text = text.slice(1);
+  }
+  const parts = text.split('/').filter(Boolean);
+  if (parts.length === 1) {
+    const h = parts[0].toLowerCase();
+    return ASK_SEGMENT_PATTERN.test(h) && h.length >= 2 ? `/ask/${h}` : undefined;
+  }
+  if (parts.length === 2) {
+    const h = parts[0].toLowerCase();
+    const s = parts[1].toLowerCase();
+    return ASK_SEGMENT_PATTERN.test(h) &&
+      h.length >= 2 &&
+      ASK_SEGMENT_PATTERN.test(s) &&
+      s !== 'q'
+      ? `/ask/${h}/${s}`
+      : undefined;
+  }
+  return undefined;
+}
 
 @Component({
   selector: 'qnastage-show-code-entry',
@@ -49,24 +84,24 @@ import { showCodeFrom } from './question-form';
             data-test="show-code"
             [label]="label()"
             labelPlacement="stacked"
-            placeholder="k7f2xm"
+            placeholder="alex/live or alex/2026-12-20"
             autocapitalize="off"
             [value]="$input()"
             (ionInput)="onInput($event)"
             (keyup.enter)="go()"
             [errorText]="
-              $touched() && !$code()
-                ? 'A show code is 6 letters and digits, like k7f2xm.'
+              $touched() && !$target()
+                ? 'Enter a creator handle or show link like alex/live or alex/2026-12-20.'
                 : ''
             "
-            [class.ion-invalid]="$touched() && !$code()"
+            [class.ion-invalid]="$touched() && !$target()"
             [class.ion-touched]="$touched()"
           />
         </ion-item>
         <ion-item>
           <ion-button
             data-test="open-show"
-            [disabled]="!$code()"
+            [disabled]="!$target()"
             (click)="go()"
             >{{ action() }}</ion-button
           >
@@ -80,28 +115,23 @@ import { showCodeFrom } from './question-form';
 })
 export class ShowCodeEntryComponent {
   readonly heading = input('Join a show');
-  readonly label = input('Show code from the stream');
+  readonly label = input('Creator Ask handle or show link');
   readonly action = input('Open the show');
   readonly note = input('');
-  /** The path before the code: '/show' or '/studio/show'. */
-  readonly prefix = input('/show');
 
   private readonly router = inject(Router);
   protected readonly $input = signal('');
   protected readonly $touched = signal(false);
-  protected readonly $code = computed(() => showCodeFrom(this.$input()));
+  protected readonly $target = computed(() => askTargetFrom(this.$input()));
 
   protected onInput(ev: Event): void {
     this.$input.set(String((ev as CustomEvent).detail?.value ?? ''));
-    this.$touched.set(this.$input().trim().length >= 6);
+    this.$touched.set(this.$input().trim().length >= 2);
   }
 
   protected go(): void {
     this.$touched.set(true);
-    const code = this.$code();
-    if (code)
-      this.router
-        .navigateByUrl(`${this.prefix()}/${code}`)
-        .catch(console.error);
+    const target = this.$target();
+    if (target) this.router.navigateByUrl(target).catch(console.error);
   }
 }

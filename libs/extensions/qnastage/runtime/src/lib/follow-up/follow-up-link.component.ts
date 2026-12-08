@@ -32,7 +32,7 @@ function linkLabel(s: FollowUpStatus) {
 }
 
 // The private follow-up lives inside the show page (R1, A2): a participant
-// stays on /show/{code}, and a refresh opens it again wherever they are
+// stays on /ask/{handle}/{slug}, and a refresh opens it again wherever they are
 // assigned, because the status is read again. With `embed`, the room itself
 // renders here (the show page); without it (Studio, the planned page) this is
 // a link to the show page.
@@ -51,7 +51,7 @@ function linkLabel(s: FollowUpStatus) {
         </section>
       }
     } @else if (label(); as text) {
-      <a [routerLink]="['/show', code()]">{{ text }}</a>
+      <a [routerLink]="publicPath() ?? ['/shows']">{{ text }}</a>
     }`,
   styles:
     ':host:empty { display: none } a { display: inline-block; padding: .6rem; } .follow-up { display: block; margin: 1rem 0; }',
@@ -59,6 +59,8 @@ function linkLabel(s: FollowUpStatus) {
 export class FollowUpLinkComponent {
   readonly code = input.required<string>();
   readonly phase = input.required<string>();
+  /** Public show link segments (e.g. `['/ask', handle, slug]`) when not embedded. */
+  readonly publicPath = input<readonly string[] | undefined>(undefined);
   /** Render the follow-up room in place (the show page) instead of a link to it. */
   readonly embed = input(false);
   /**

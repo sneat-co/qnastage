@@ -18,7 +18,6 @@ export const pages = new Set([
   '/show',
   '/shows',
   '/studio',
-  '/studio/show/new',
   '/checkout',
   '/start',
   '/purchases',
@@ -27,24 +26,27 @@ export const pages = new Set([
   '/sign-in-from-email-link',
 ]);
 // The provider stores canonical slugs as letters or digits separated by single hyphens.
-// The landing enables this route separately after the app release.
-export const askRoute = /^\/ask\/[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$/u;
-export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-// Every page with a code lives under a prefix (founder, 2026-11-19): the show
-// page /show/{code} (the follow-up room is embedded in it) and Studio's
-// /studio/show/{code} and /studio/show/{code}/edit. A bare /{code}, /host,
-// /host/{code}, /show/{code}/edit and /follow-up/{code} are not forwarded: no
-// redirects, clean cut.
-export const showRoute = new RegExp(
-  `^/(?:show/${code}|studio/show/${code}(?:/edit)?)$`,
+export const askSegment = '[\\p{L}\\p{Nd}]+(?:-[\\p{L}\\p{Nd}]+)*';
+export const askRoute = new RegExp(`^/ask/${askSegment}$`, 'u');
+// Public show page /ask/{handle}/{slug} plus dynamic CTA shortcuts /live and /next.
+export const askShowRoute = new RegExp(
+  `^/ask/${askSegment}/(?!q$)${askSegment}$`,
+  'u',
 );
-// Public question pages (A11, AP-7): /show/{code}/q/{questionID} with an
-// optional slug: any one segment, ignored by the app (a stale or edited slug
-// still opens the page, with the canonical link). Question IDs are
-// case-sensitive: never fold.
+export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
+// Studio pages nested under /studio/p/{handle}: page workspace, /new-show,
+// /{code} (host room / plan), and /{code}/edit. Clean cut: /show/{code} and
+// /studio/show/{code} are gone.
+export const studioPageRoute = new RegExp(
+  `^/studio/p/${askSegment}(?:/new-show|/${code}(?:/edit)?)?$`,
+  'u',
+);
+// Public question pages: /ask/{handle}/{slug}/q/{questionID} with an optional
+// decorative slug. Question IDs are case-sensitive: never fold.
 export const questionID = 'q_[0-9A-Za-z]{18}';
 export const questionRoute = new RegExp(
-  `^/show/${code}/q/${questionID}(?:/[^/]{1,200})?$`,
+  `^/ask/${askSegment}/(?!(?:live|next|q)/)${askSegment}/q/${questionID}(?:/[^/]{1,200})?$`,
+  'u',
 );
 // The channel link (A10, R6c): /youtube/@{handle} dispatches in the app to
 // /show/{code} or /youtube/@{handle}/profile. The handle is what the app's
@@ -99,8 +101,9 @@ export default {
       );
     const registered =
       askRoute.test(decoded) ||
+      askShowRoute.test(decoded) ||
       pages.has(decoded) ||
-      showRoute.test(decoded) ||
+      studioPageRoute.test(decoded) ||
       questionRoute.test(decoded) ||
       channelRoute.test(decoded);
     if (response.status === 404 && navigation && registered) {

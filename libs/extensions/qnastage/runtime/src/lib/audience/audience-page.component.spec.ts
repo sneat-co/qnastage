@@ -2226,10 +2226,23 @@ describe('#14 review: <head> and landmarks', () => {
     head().querySelector(`meta[${sel}]`)?.getAttribute('content') ?? null;
 
   it('an unlisted show page is noindex with no canonical link; leaving it restores the defaults', async () => {
+    const src = TestBed.inject(QNASTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async (code: string) => ({
+      show: {
+        code,
+        slug: '2026-12-20',
+        askHandle: 'alex',
+        title: 'T',
+        state: 'live',
+        visibility: 'unlisted' as const,
+      },
+    }));
     const { fixture, render } = await mount();
     answerList();
     await render(10);
-    expect(meta('property="og:url"')).toBe('https://askstage.tv/show/k7f2xm');
+    expect(meta('property="og:url"')).toBe(
+      'https://askstage.tv/ask/alex/2026-12-20',
+    );
     expect(meta('name="robots"')).toBe('noindex');
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
     fixture.destroy();
@@ -2244,10 +2257,17 @@ describe('#14 review: <head> and landmarks', () => {
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
   });
 
-  it('a public show (public_page/{code}) is indexable with a canonical link', async () => {
+  it('a public show is indexable with a canonical /ask/{handle}/{slug} link', async () => {
     const src = TestBed.inject(QNASTAGE_AUDIENCE_SOURCE);
     const showPage = vi.fn(async (code: string) => ({
-      show: { code, title: 'T', state: 'live', visibility: 'public' as const },
+      show: {
+        code,
+        slug: '2026-12-20',
+        askHandle: 'alex',
+        title: 'T',
+        state: 'live',
+        visibility: 'public' as const,
+      },
     }));
     src.showPage = showPage;
     const { fixture, render } = await mount();
@@ -2257,7 +2277,7 @@ describe('#14 review: <head> and landmarks', () => {
     expect(meta('name="robots"')).toBeNull();
     expect(
       head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
-    ).toBe('https://askstage.tv/show/k7f2xm');
+    ).toBe('https://askstage.tv/ask/alex/2026-12-20');
     fixture.destroy();
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
   });
@@ -2383,7 +2403,7 @@ describe('#14 review: <head> and landmarks', () => {
         ...(fixture.nativeElement as HTMLElement).querySelectorAll(
           'ion-button',
         ),
-      ].find((button) => button.textContent?.includes('Enter another code'));
+      ].find((button) => button.textContent?.includes('Browse shows'));
       expect(recovery?.getAttribute('href')).toBe(home ?? '/');
       fixture.destroy();
     },

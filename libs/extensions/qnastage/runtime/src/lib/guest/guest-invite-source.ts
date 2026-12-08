@@ -45,22 +45,24 @@ export interface GuestInviteView {
   readonly mine?: boolean;
 }
 
-/** The invite a guest carries in `/show/{code}?invite=…&pin=…`. */
+/** The invite a guest carries in `/ask/{handle}/{slug}?invite=…&pin=…`. */
 export interface GuestInviteRef {
   readonly code: string;
   readonly inviteID: string;
   readonly pin: string;
 }
 
-/** The guest link: the show page with the invite as a query (no new route). */
+/** The guest link: the public show page with the invite as a query (no new route). */
 export function guestInviteUrl(
   origin: string,
-  code: string,
+  showPath: string,
   inviteID: string,
   pin: string,
 ): string {
   const q = new URLSearchParams({ invite: inviteID, pin });
-  return `${origin.replace(/\/+$/, '')}/show/${encodeURIComponent(code)}?${q}`;
+  const clean = showPath.replace(/^\/+/, '');
+  const path = clean.startsWith('ask/') ? `/${clean}` : `/ask/${encodeURIComponent(clean)}`;
+  return `${origin.replace(/\/+$/, '')}${path}?${q}`;
 }
 
 /** Guest invites by link (R7.1a) and a guest's broadcast consent (R7.4a). */

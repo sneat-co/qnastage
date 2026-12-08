@@ -49,7 +49,7 @@ const studioDiscounts = {
   revoke: async () => undefined,
 };
 
-function setup(space?: string) {
+function setup(handle?: string) {
   TestBed.configureTestingModule({
     imports: [MyShowsPageComponent],
     providers: [
@@ -77,7 +77,7 @@ function setup(space?: string) {
   const router = TestBed.inject(Router);
   const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(MyShowsPageComponent);
-  if (space) fixture.componentRef.setInput('space', space);
+  if (handle) fixture.componentRef.setInput('handle', handle);
   return { fixture, navigate };
 }
 
@@ -192,9 +192,13 @@ describe('MyShowsPageComponent', () => {
     },
   );
 
-  it("lists the space's plans with bold titles, their links and state, under Planning with its count", async () => {
+  it("lists the space's plans with bold titles, their CTA links and state, under Planning with its count", async () => {
+    api.askPages.set('spacezulu7q', {
+      handle: 'alex',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     api.shows = plans(3);
-    const { fixture } = setup();
+    const { fixture } = setup('alex');
     const text = await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q']);
     const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
@@ -203,7 +207,7 @@ describe('MyShowsPageComponent', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Plan 0');
     expect(rows[0].querySelector('h3.row-title')).toBeTruthy();
-    expect(rows[0].textContent).toContain('askstage.tv/show/rc8zf2');
+    expect(rows[0].textContent).toContain('askstage.tv/ask/alex/2026-11-20-2');
     expect(rows[0].textContent).toContain('Planned');
     expect((el(fixture, 'tabs') as unknown as { value: string }).value).toBe(
       'planning',
@@ -593,26 +597,33 @@ describe('MyShowsPageComponent', () => {
     expect(has(fixture, 'plan')).toBe(true);
   });
 
-  it('shows the space from ?space=, and lets the user switch spaces', async () => {
+  it('opens a page by /studio/p/{handle} and switches pages using handle URLs (zero Space IDs)', async () => {
     planner = fakePlanner([
       { id: 'spacealpha', title: 'Alpha' },
       { id: 'spacezulu7q', title: 'Zulu studio' },
     ]);
-    const { fixture, navigate } = setup('spacezulu7q');
+    api.askPages.set('spacealpha', {
+      handle: 'alpha',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
+    api.askPages.set('spacezulu7q', {
+      handle: 'zulu',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
+    const { fixture, navigate } = setup('zulu');
     const text = await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q']);
     expect(text).toContain('Alpha');
     el(fixture, 'scope-page-spacealpha').click();
     await settle(fixture);
-    expect(navigate).toHaveBeenCalledWith([], {
-      queryParams: { space: 'spacealpha' },
+    expect(navigate).toHaveBeenCalledWith(['/studio/p/alpha'], {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
     expect(api.listCalls).toEqual(['spacezulu7q', 'spacealpha']);
   });
 
-  it('falls back to the first space for an unknown ?space=', async () => {
+  it('falls back to the first space for an unknown handle', async () => {
     const { fixture } = setup('not-mine');
     await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q']);
@@ -638,13 +649,21 @@ describe('MyShowsPageComponent', () => {
     expect(api.listCalls).toEqual([]);
   });
 
-  it('opens the space last used on this device, and remembers a switch', async () => {
+  it('loads pages on /studio and remembers a page switch on this device', async () => {
     planner = fakePlanner([
       { id: 'spacealpha', title: 'Alpha' },
       { id: 'spacezulu7q', title: 'Zulu studio' },
     ]);
+    api.askPages.set('spacealpha', {
+      handle: 'alpha',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
+    api.askPages.set('spacezulu7q', {
+      handle: 'zulu',
+      publishedAt: '2026-11-20T00:00:00Z',
+    });
     device = memoryStore({ 'qnastage.lastPlanningSpace': 'spacezulu7q' });
-    const { fixture } = setup();
+    const { fixture } = setup('zulu');
     await settle(fixture);
     expect(api.listCalls).toEqual(['spacezulu7q']);
     el(fixture, 'scope-page-spacealpha').click();
@@ -865,7 +884,11 @@ describe('MyShowsPageComponent', () => {
     });
 
     it('opens a show by code from the Shows card footer', async () => {
-      const { fixture } = setup();
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex',
+        publishedAt: '2026-11-20T00:00:00Z',
+      });
+      const { fixture } = setup('alex');
       const router = TestBed.inject(Router);
       const navByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
       await settle(fixture);
@@ -880,7 +903,7 @@ describe('MyShowsPageComponent', () => {
       el(fixture, 'open-show').click();
       await settle(fixture);
 
-      expect(navByUrl).toHaveBeenCalledWith('/studio/show/k7f2xm');
+      expect(navByUrl).toHaveBeenCalledWith('/studio/p/alex/k7f2xm');
     });
   });
 });

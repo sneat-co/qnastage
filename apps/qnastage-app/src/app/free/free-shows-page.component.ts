@@ -161,17 +161,13 @@ export function refusalText(err: unknown): string {
             </ion-label>
           </ion-item>
           <ion-item lines="none">
-            <ion-button
-              data-test="plan"
-              [routerLink]="['/studio/show/new']"
-              [queryParams]="{ space: c.spaceID }"
+            <ion-button data-test="plan" [routerLink]="['/studio']"
               >Plan a show</ion-button
             >
             <ion-button
               fill="outline"
               data-test="my-shows"
               [routerLink]="['/studio']"
-              [queryParams]="{ space: c.spaceID }"
               >My shows</ion-button
             >
           </ion-item>

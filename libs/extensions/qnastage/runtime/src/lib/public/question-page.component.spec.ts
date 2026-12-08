@@ -20,7 +20,8 @@ function mount(api = fakeApi()) {
     ],
   });
   const fixture = TestBed.createComponent(QuestionPageComponent);
-  fixture.componentRef.setInput('code', 'k7f2xm');
+  fixture.componentRef.setInput('handle', 'alex');
+  fixture.componentRef.setInput('slug', '2026-12-20');
   fixture.componentRef.setInput('questionId', QID);
   return { fixture, api };
 }
@@ -68,7 +69,7 @@ describe('QuestionPageComponent', () => {
   it('shows the question, its clip and a way back, with an indexable canonical head', async () => {
     const { fixture, api } = mount();
     const text = await settle(fixture);
-    expect(api.question).toHaveBeenCalledWith('k7f2xm', QID);
+    expect(api.askQuestion).toHaveBeenCalledWith('alex', '2026-12-20', QID);
     expect(text).toContain(QUESTION_ANSWER.question.text);
     expect(text).toContain('Question 3');
     const iframe = fixture.nativeElement.querySelector(
@@ -77,7 +78,9 @@ describe('QuestionPageComponent', () => {
     expect(iframe.src).toBe(
       'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=724&end=931',
     );
-    expect(q(fixture, 'back')?.getAttribute('href')).toBe('/show/k7f2xm');
+    expect(q(fixture, 'back')?.getAttribute('href')).toBe(
+      '/ask/alex/2026-12-20',
+    );
     expect(robots()).toBeNull();
     expect(canonical()).toBe(
       `https://askstage.tv${QUESTION_ANSWER.question.path}`,
@@ -94,7 +97,7 @@ describe('QuestionPageComponent', () => {
     void _clip;
     const { fixture } = mount(
       fakeApi({
-        question: vi.fn(async () => ({ ...QUESTION_ANSWER, question })),
+        askQuestion: vi.fn(async () => ({ ...QUESTION_ANSWER, question })),
       }),
     );
     const text = await settle(fixture);
@@ -105,24 +108,26 @@ describe('QuestionPageComponent', () => {
   it('a 404 is "This question is not public", noindex with no canonical link', async () => {
     const { fixture } = mount(
       fakeApi({
-        question: vi.fn(async () =>
+        askQuestion: vi.fn(async () =>
           Promise.reject(new HttpErrorResponse({ status: 404 })),
         ),
       }),
     );
     const text = await settle(fixture);
     expect(text).toContain('This question is not public');
-    expect(q(fixture, 'open-show')?.getAttribute('href')).toBe('/show/k7f2xm');
+    expect(q(fixture, 'open-show')?.getAttribute('href')).toBe(
+      '/ask/alex/2026-12-20',
+    );
     expect(robots()).toBe('noindex');
     expect(canonical()).toBeNull();
   });
 
   it('no connection offers Retry, which reads again', async () => {
-    const question = vi
+    const askQuestion = vi
       .fn()
       .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
       .mockResolvedValueOnce(QUESTION_ANSWER);
-    const { fixture } = mount(fakeApi({ question }));
+    const { fixture } = mount(fakeApi({ askQuestion }));
     expect(await settle(fixture)).toContain('We could not open this question');
     expect(robots()).toBe('noindex');
     (
@@ -131,19 +136,19 @@ describe('QuestionPageComponent', () => {
       ) as HTMLElement
     ).click();
     expect(await settle(fixture)).toContain(QUESTION_ANSWER.question.text);
-    expect(question).toHaveBeenCalledTimes(2);
+    expect(askQuestion).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the edge-rendered head while the question loads', async () => {
     const d = document; // the same jsdom document the TestBed hands out
     const link = d.createElement('link');
     link.rel = 'canonical';
-    link.href = 'https://askstage.tv/show/k7f2xm/q/' + QID + '/edge-slug';
+    link.href = 'https://askstage.tv/ask/alex/2026-12-20/q/' + QID + '/edge-slug';
     d.head.appendChild(link);
     let answer!: (a: PublicQuestionAnswer) => void;
     const { fixture } = mount(
       fakeApi({
-        question: vi.fn(
+        askQuestion: vi.fn(
           () => new Promise<PublicQuestionAnswer>((r) => (answer = r)),
         ),
       }),

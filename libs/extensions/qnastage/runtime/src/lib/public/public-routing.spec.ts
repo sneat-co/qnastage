@@ -57,21 +57,28 @@ describe('public page matchers', () => {
   });
 
   it.each([
-    [['show', 'k7f2xm', 'q', QID]],
-    [['show', 'K7F2XM', 'q', QID, 'any-slug-at-all']],
-    [['show', 'k7f2xm', 'q', QID, 'Wrong_Slug']],
-  ])('matches %j, lowercasing the code but never the question ID', (paths) => {
-    const m = questionPageMatcher(seg(...paths));
-    expect(m?.posParams?.['code'].path).toBe('k7f2xm');
-    expect(m?.posParams?.['questionId'].path).toBe(QID);
-    expect(m?.consumed.length).toBe(paths.length);
-  });
+    [['ask', 'alex', '2026-12-20', 'q', QID]],
+    [['ask', 'ALEX', '2026-12-20', 'q', QID, 'any-slug-at-all']],
+    [['ask', 'alex', 'Home-Studios', 'q', QID, 'Wrong_Slug']],
+  ])(
+    'matches %j, lowercasing handle and slug but never the question ID',
+    (paths) => {
+      const m = questionPageMatcher(seg(...paths));
+      expect(m?.posParams?.['handle'].path).toBe('alex');
+      expect(m?.posParams?.['slug'].path).toBe(paths[2].toLowerCase());
+      expect(m?.posParams?.['questionId'].path).toBe(QID);
+      expect(m?.consumed.length).toBe(paths.length);
+    },
+  );
 
   it.each([
-    [['show', 'k7f2xm', 'q']],
-    [['show', 'k7f2xm', 'q', 'q_short']],
-    [['show', 'k7f2xm', 'x', QID]],
-    [['show', 'k7f2xm', 'q', QID, 'slug', 'extra']],
+    [['show', 'k7f2xm', 'q', QID]],
+    [['ask', 'alex', 'live', 'q', QID]],
+    [['ask', 'alex', 'next', 'q', QID]],
+    [['ask', 'alex', '2026-12-20', 'q']],
+    [['ask', 'alex', '2026-12-20', 'q', 'q_short']],
+    [['ask', 'alex', '2026-12-20', 'x', QID]],
+    [['ask', 'alex', '2026-12-20', 'q', QID, 'slug', 'extra']],
     [['host', 'k7f2xm', 'q', QID]],
   ])('does not match %j', (paths) => {
     expect(questionPageMatcher(seg(...paths))).toBeNull();
@@ -98,12 +105,17 @@ describe('channelLinkGuard (/youtube/@{handle})', () => {
 
   it('sends the visitor to the one live public show, replacing the history entry', async () => {
     const api = fakeApi({
-      channel: vi.fn(async () => ({ ...CHANNEL, liveCode: 'k7f2xm' })),
+      channel: vi.fn(async () => ({
+        ...CHANNEL,
+        liveCode: 'k7f2xm',
+        liveAskHandle: 'alex',
+        liveShowSlug: '2026-12-20',
+      })),
     });
     const c = await run(api);
     expect(api.channel).toHaveBeenCalledWith('youtube', '@thecreator');
     expect(c).toBeInstanceOf(RedirectCommand);
-    expect(url(c)).toBe('/show/k7f2xm');
+    expect(url(c)).toBe('/ask/alex/2026-12-20');
     expect(c.navigationBehaviorOptions?.replaceUrl).toBe(true);
   });
 
@@ -137,21 +149,21 @@ describe('qnastageRoutes: the question page route', () => {
     });
     const harness = await RouterTestingHarness.create();
     const page = await harness.navigateByUrl(
-      `/show/k7f2xm/q/${QID}`,
+      `/ask/alex/2026-12-20/q/${QID}`,
       QuestionPageComponent,
     );
     expect(page).toBeInstanceOf(QuestionPageComponent);
-    expect(api.question).toHaveBeenCalledWith('k7f2xm', QID);
-    expect(TestBed.inject(Router).url).toBe(`/show/k7f2xm/q/${QID}`);
+    expect(api.askQuestion).toHaveBeenCalledWith('alex', '2026-12-20', QID);
+    expect(TestBed.inject(Router).url).toBe(`/ask/alex/2026-12-20/q/${QID}`);
 
     // Any slug opens the same question, with no redirect.
     await harness.navigateByUrl(
-      `/show/K7F2XM/q/${QID}/some-other-slug`,
+      `/ask/ALEX/2026-12-20/q/${QID}/some-other-slug`,
       QuestionPageComponent,
     );
-    expect(api.question).toHaveBeenLastCalledWith('k7f2xm', QID);
+    expect(api.askQuestion).toHaveBeenLastCalledWith('alex', '2026-12-20', QID);
     expect(TestBed.inject(Router).url).toBe(
-      `/show/K7F2XM/q/${QID}/some-other-slug`,
+      `/ask/ALEX/2026-12-20/q/${QID}/some-other-slug`,
     );
   });
 });

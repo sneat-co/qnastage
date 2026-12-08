@@ -8,7 +8,6 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { IonBadge } from '@ionic/angular/ion-badge';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -101,7 +100,6 @@ const PROBLEM_TITLES: Record<string, string> = {
   imports: [
     DatePipe,
     FormsModule,
-    RouterLink,
     AdminFreeShowsCardComponent,
     AdminPrivatePackOfferComponent,
     IonHeader,
@@ -293,13 +291,7 @@ const PROBLEM_TITLES: Record<string, string> = {
                       </p>
                     </ion-label>
                     @if (p.showID && p.code) {
-                      <ion-button
-                        slot="end"
-                        fill="clear"
-                        size="small"
-                        [routerLink]="['/show', p.code]"
-                        >{{ p.code }}</ion-button
-                      >
+                      <ion-note slot="end">{{ p.code }}</ion-note>
                     }
                     <ion-note slot="end">{{
                       p.at | date: 'MMM d, HH:mm'
@@ -652,10 +644,7 @@ const PROBLEM_TITLES: Record<string, string> = {
                     </ion-label>
                   </ion-item>
                   @for (sh of s.shows ?? []; track sh.showID) {
-                    <ion-item
-                      class="sub"
-                      [routerLink]="sh.code ? ['/show', sh.code] : null"
-                    >
+                    <ion-item class="sub">
                       <ion-label>{{ sh.title }}</ion-label>
                       <ion-note slot="end"
                         >{{ sh.level }} · {{ sh.state }}</ion-note

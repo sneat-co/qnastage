@@ -1,5 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { SHOW_CODE_PATTERN } from '../audience/question-form';
+import { ASK_SEGMENT_PATTERN } from '../show-urls';
 import type { PlannedShow } from './planning-api';
 import type { SingleShowQuote } from './single-show-checkout-api';
 
@@ -12,6 +13,7 @@ export interface SingleShowReturnContext {
   readonly spaceID: string;
   readonly showID: string;
   readonly code: string;
+  readonly handle?: string;
   readonly tier: string;
   readonly chargeID: string;
   readonly createdAt: number;
@@ -33,6 +35,8 @@ function valid(value: unknown, now: number): value is SingleShowReturnContext {
     identifier(c.chargeID) &&
     typeof c.code === 'string' &&
     SHOW_CODE_PATTERN.test(c.code) &&
+    (c.handle === undefined ||
+      (typeof c.handle === 'string' && ASK_SEGMENT_PATTERN.test(c.handle))) &&
     typeof c.tier === 'string' &&
     /^[0-5]$/.test(c.tier) &&
     Number.isSafeInteger(c.createdAt) &&
@@ -96,7 +100,10 @@ export function matchingSingleShowReturnPath(
       // this backend keeps doing so until every app reads /studio/show/.
       // Only the authorized show's code, either way; navigation uses the code.
       (url.pathname === '/studio/show/' + show.code ||
-        url.pathname === '/show/' + show.code) &&
+        url.pathname === '/show/' + show.code ||
+        (/^\/studio\/p\/[^/]+\/[^/]+$/.test(url.pathname) &&
+          ASK_SEGMENT_PATTERN.test(url.pathname.split('/')[3] ?? '') &&
+          url.pathname.endsWith('/' + show.code))) &&
       !url.hash &&
       [...url.searchParams.keys()].length === 3 &&
       url.searchParams.getAll('singleTier').length === 1 &&

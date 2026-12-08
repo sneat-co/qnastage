@@ -4,7 +4,8 @@
 import {
   pages as appPages,
   askRoute,
-  showRoute as showDocument,
+  askShowRoute,
+  studioPageRoute,
   questionRoute as questionDocument,
   channelRoute as channelDocument,
 } from '../../../deploy/qnastage-app/worker.mjs';
@@ -39,20 +40,38 @@ const publicHeaders = {
   'Strict-Transport-Security': 'max-age=31536000',
 };
 
-export function isAskDocument(path) {
+function matchDecoded(re, path) {
+  if (/%(?:2f|5c|00)/i.test(path)) return false;
   try {
-    return askRoute.test(decodeURIComponent(path));
+    return re.test(decodeURIComponent(path));
   } catch {
     return false;
   }
+}
+
+export function isAskDocument(path) {
+  return matchDecoded(askRoute, path);
+}
+
+function isAskShowDocument(path) {
+  return matchDecoded(askShowRoute, path);
+}
+
+function isQuestionDocument(path) {
+  return matchDecoded(questionDocument, path);
+}
+
+function isStudioPageDocument(path) {
+  return matchDecoded(studioPageRoute, path);
 }
 
 function isRootDocument(path) {
   return (
     documentPaths.has(path) ||
     isAskDocument(path) ||
-    showDocument.test(path) ||
-    questionDocument.test(path) ||
+    isAskShowDocument(path) ||
+    isStudioPageDocument(path) ||
+    isQuestionDocument(path) ||
     channelDocument.test(path)
   );
 }
@@ -138,12 +157,13 @@ export default {
     if (!route) return env.MARKETING_ASSETS.fetch(request);
     // The routed path, so a trailing slash or the /app prefix cannot skip it.
     const routed = route.pathname.replace(/^\/app(?=\/)/, '');
-    const showPage =
-      route.document &&
-      (showDocument.test(routed) || questionDocument.test(routed));
-    // The pages whose head is rendered here (head.mjs): the show page and its
-    // question pages, never Studio's.
-    const headPage = showPage && routed.startsWith('/show/');
+    const askShowPage = route.document && isAskShowDocument(routed);
+    const questionPage = route.document && isQuestionDocument(routed);
+    const studioPage = route.document && isStudioPageDocument(routed);
+    const showPage = askShowPage || questionPage || studioPage;
+    // The pages whose head is rendered here (head.mjs): public show and
+    // question pages under /ask/{handle}/{slug}, never Studio's.
+    const headPage = askShowPage || questionPage;
     // A creator's Ask page (/ask/{handle}): its head is rendered here from
     // the public Ask read, and a handle nobody has claimed is a real 404.
     const askPage = route.document && isAskDocument(routed);

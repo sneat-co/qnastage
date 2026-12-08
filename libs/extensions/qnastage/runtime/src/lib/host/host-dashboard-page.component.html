@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar color="light">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/studio" />
+      <ion-back-button [defaultHref]="$backHref()" />
     </ion-buttons>
     <ion-title>
       <div class="htitle">
@@ -83,7 +83,7 @@
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
             @if (problem === 'forbidden') {
-              <ion-button [routerLink]="['/show', code()]" fill="clear">
+              <ion-button [routerLink]="$publicPath()" fill="clear">
                 Open the audience page
               </ion-button>
             }
@@ -147,14 +147,20 @@
               <ion-badge color="medium">Questions closed</ion-badge>
             }
           }
-          <a
-            class="share"
-            [href]="'/show/' + code()"
-            target="_blank"
-            rel="noopener"
-            >askstage.tv/show/{{ code() }}</a
-          >
-          <qnastage-share-link [code]="code()" [title]="$title()" />
+          @if ($publicDisplay(); as addr) {
+            <a
+              class="share"
+              [href]="$publicPath()"
+              target="_blank"
+              rel="noopener"
+              >{{ addr }}</a
+            >
+          }
+          <qnastage-share-link
+            [handle]="$shareHandle()"
+            [slug]="$shareSlug()"
+            [title]="$title()"
+          />
           <span class="grow"></span>
           @if ($canOpenRoom() && $roomEntry(); as roomEntry) {
             <ion-button
@@ -262,7 +268,7 @@
 
       @if ($canPrepareVideo()) {
         @if ($isVideo()) {
-          <qnastage-host-guests [code]="code()" />
+          <qnastage-host-guests [code]="code()" [publicPath]="$publicPath()" />
           <qnastage-host-captions
             [code]="code()"
             [role]="$role()"

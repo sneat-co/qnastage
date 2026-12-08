@@ -16,16 +16,16 @@ describe('demo gate', () => {
     expect(demoAsked(at('127.0.0.1', '?demo=live'))).toBe(true);
     expect(await demoProviders(at('askstage.tv', '?demo'))).toEqual([]);
     expect(
-      await demoProviders(at('askstage.tv', '?demo', '/studio/show/k7f2xm')),
+      await demoProviders(at('askstage.tv', '?demo', '/studio/p/alex/k7f2xm')),
     ).toEqual([]);
     expect(
       (await demoProviders(at('localhost', '?demo&as=member'))).length,
     ).toBe(3); // audience source, support inbox, member viewer
   });
 
-  it('adds the host demo on /studio/show/{code}, last so its public board wins', async () => {
+  it('adds the host demo on /studio/p/{handle}/{code}, last so its public board wins', async () => {
     const p = (await demoProviders(
-      at('localhost', '?demo', '/studio/show/k7f2xm'),
+      at('localhost', '?demo', '/studio/p/alex/k7f2xm'),
     )) as { provide: unknown }[];
     expect(p.map((x) => x.provide)).toContain(QNASTAGE_HOST_SOURCE);
     expect(p.length).toBe(5); // + support inbox

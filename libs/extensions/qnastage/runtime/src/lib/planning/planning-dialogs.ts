@@ -23,8 +23,11 @@ export interface PlanningDialogs {
 }
 
 /** The show's public address, as the organiser shares it. */
-export function showLink(code: string): string {
-  return `https://askstage.tv/show/${code}`;
+export function showLink(pathOrCode: string): string {
+  const clean = pathOrCode.replace(/^\/+/, '');
+  return clean.startsWith('ask/')
+    ? `https://askstage.tv/${clean}`
+    : `https://askstage.tv/ask/${clean}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -46,10 +49,11 @@ export class IonicPlanningDialogs implements PlanningDialogs {
     return role === 'destructive';
   }
 
-  async shareLink(code: string): Promise<void> {
-    const link = showLink(code);
+  async shareLink(pathOrCode: string): Promise<void> {
+    const link = showLink(pathOrCode);
+    const display = link.replace(/^https:\/\//, '');
     const toast = await this.toasts.create({
-      message: `Your plan is ready: askstage.tv/show/${code}`,
+      message: `Your plan is ready: ${display}`,
       duration: 8000,
       position: 'bottom',
       buttons: [

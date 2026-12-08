@@ -65,8 +65,9 @@ export class SingleShowCheckoutReturnComponent {
   protected returnToShow(): void {
     this.refresh.update((n) => n + 1);
     const record = this.context();
-    if (record)
-      void this.router.navigate(['/studio/show', record.code], {
+    if (!record) return;
+    if (record.handle) {
+      void this.router.navigate(['/studio/p', record.handle, record.code], {
         queryParams: {
           singleTier: record.tier,
           space: record.spaceID,
@@ -74,5 +75,10 @@ export class SingleShowCheckoutReturnComponent {
         },
         replaceUrl: true,
       });
+    } else {
+      void this.router.navigate(['/studio'], {
+        replaceUrl: true,
+      });
+    }
   }
 }

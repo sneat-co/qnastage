@@ -121,11 +121,13 @@ afterEach(() => {
 describe('host guests card', () => {
   it('creates a single-use link on the show page and copies it', async () => {
     const { fixture, source, click, settle, writeText, origin } = mount();
+    fixture.componentRef.setInput('publicPath', '/ask/alex/2026-12-20');
+    fixture.detectChanges();
     await settle();
     expect(text(fixture)).toContain('No guests yet.');
     await click('create-guest-invite');
     expect(source.create).toHaveBeenCalledWith('rc8zf4', expect.anything());
-    const url = `${origin}/show/rc8zf4?invite=mi_1&pin=p1`;
+    const url = `${origin}/ask/alex/2026-12-20?invite=mi_1&pin=p1`;
     expect(writeText).toHaveBeenCalledWith(url);
     expect(text(fixture)).toContain('Invite link copied');
     expect(text(fixture)).toContain(url);

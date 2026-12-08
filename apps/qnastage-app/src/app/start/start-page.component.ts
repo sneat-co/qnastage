@@ -847,6 +847,7 @@ export class StartPageComponent implements OnInit {
   private readonly $askClaimState = signal<{
     state: TaskState;
     note?: string;
+    handle?: string;
   }>({ state: 'waiting' });
   protected readonly $askHandleFailed = computed(
     () => this.$askClaimState().state === 'failed',
@@ -1313,6 +1314,7 @@ export class StartPageComponent implements OnInit {
             this.$askClaimState.set({
               state: 'done',
               note: `askstage.tv/ask/${existing.handle}`,
+              handle: existing.handle,
             });
             skipClaim = true;
           } else if (existing === undefined) {
@@ -1333,6 +1335,7 @@ export class StartPageComponent implements OnInit {
             this.$askClaimState.set({
               state: 'done',
               note: `askstage.tv/ask/${claimed.handle}`,
+              handle: claimed.handle,
             });
           } catch (err) {
             if (this.destroyed) return;
@@ -1481,7 +1484,19 @@ export class StartPageComponent implements OnInit {
     this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
     this.lookup.hold(show);
     this.$error.set(undefined);
-    if (!(await this.leave(['/studio/show', show.code])) && !this.destroyed)
+    let handle = this.$askClaimState().handle;
+    if (!handle) {
+      try {
+        const ap = await this.planning.getAskPage?.(show.spaceID);
+        handle = ap?.handle;
+      } catch {
+        // Fall back to /studio when handle cannot be read.
+      }
+    }
+    const target: string[] = handle
+      ? ['/studio/p', handle, show.code]
+      : ['/studio'];
+    if (!(await this.leave(target)) && !this.destroyed)
       this.$error.set('We could not open your show. Try again.');
   }
 }

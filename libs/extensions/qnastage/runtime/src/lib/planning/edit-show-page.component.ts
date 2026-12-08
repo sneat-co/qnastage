@@ -4,6 +4,11 @@
 
 import { QNASTAGE_APP_HOME } from '../app-home';
 import {
+  defaultShowSlug,
+  normalizeShowSlug,
+  validateShowSlug,
+} from '../show-urls';
+import {
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -156,6 +161,21 @@ type PageState =
                   />
                 </ion-item>
                 <ion-item>
+                  <ion-input
+                    data-test="show-slug"
+                    [label]="
+                      'Show URL (askstage.tv/ask/' +
+                      (handle() || 'your-page') +
+                      '/)'
+                    "
+                    helperText="Letters, numbers, and hyphens (e.g. 2026-12-20 or friday-qa)."
+                    labelPlacement="stacked"
+                    [value]="$slug()"
+                    [disabled]="$sending()"
+                    (ionInput)="$slug.set($any($event).detail.value ?? '')"
+                  />
+                </ion-item>
+                <ion-item>
                   <ion-textarea
                     data-test="agenda"
                     label="Agenda"
@@ -218,7 +238,11 @@ type PageState =
                 fill="clear"
                 data-test="cancel"
                 [disabled]="$sending()"
-                [routerLink]="['/studio/show', st.show.code]"
+                [routerLink]="
+                  handle()
+                    ? ['/studio/p', handle(), st.show.code]
+                    : ['/studio']
+                "
                 [queryParams]="checkoutQuery()"
                 >Cancel</ion-button
               >
@@ -235,6 +259,7 @@ export class EditShowPageComponent {
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
 
+  readonly handle = input<string>();
   readonly code = input.required<string>();
   readonly singleTier = input<string>();
   readonly space = input<string>();
@@ -251,6 +276,7 @@ export class EditShowPageComponent {
 
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   protected readonly $title = signal('');
+  protected readonly $slug = signal(defaultShowSlug());
   protected readonly $platform = signal('youtube');
   protected readonly $handle = signal('');
   protected readonly $agenda = signal('');
@@ -263,11 +289,15 @@ export class EditShowPageComponent {
   protected readonly $agendaLeft = computed(() =>
     leftText(this.$agenda(), AGENDA_MAX_BYTES),
   );
-  protected readonly $shownProblems = computed(() =>
-    this.$tried()
-      ? planProblems({ title: this.$title(), description: this.$agenda() })
-      : [],
-  );
+  protected readonly $shownProblems = computed(() => {
+    if (!this.$tried()) return [];
+    const base = planProblems({
+      title: this.$title(),
+      description: this.$agenda(),
+    });
+    const slugErr = validateShowSlug(this.$slug());
+    return slugErr ? [...base, slugErr] : base;
+  });
 
   constructor() {
     effect(() => {
@@ -291,6 +321,7 @@ export class EditShowPageComponent {
       this.$platform.set(show.channel?.platform ?? 'youtube');
       this.$handle.set(show.channel?.handle ?? '');
       this.$title.set(show.title);
+      this.$slug.set(show.slug || defaultShowSlug());
       this.$agenda.set(show.description ?? '');
       this.$state.set({ kind: 'ready', show });
     } catch (err) {
@@ -314,7 +345,9 @@ export class EditShowPageComponent {
     this.$error.set(undefined);
     const title = this.$title().trim();
     const description = this.$agenda().trim();
-    if (planProblems({ title, description }).length) return;
+    const slugErr = validateShowSlug(this.$slug());
+    if (planProblems({ title, description }).length || slugErr) return;
+    const normalizedSlug = normalizeShowSlug(this.$slug());
     // A field left out is kept (EditShowBody): send only what changed.
     const platform = this.$platform().trim().toLowerCase();
     const handle = this.$handle().trim();
@@ -332,18 +365,28 @@ export class EditShowPageComponent {
       showID: show.id,
       ...(title !== show.title ? { title } : {}),
       ...(description !== (show.description ?? '') ? { description } : {}),
+      ...(normalizedSlug !== (show.slug ?? '') ? { slug: normalizedSlug } : {}),
     };
     this.$sending.set(true);
     try {
       const saved =
-        'title' in body || 'description' in body || 'channel' in body
+        'title' in body ||
+        'description' in body ||
+        'channel' in body ||
+        'slug' in body
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);
-      await this.router.navigate(['/studio/show', saved.code], {
-        replaceUrl: true,
-        ...(this.checkoutQuery() ? { queryParams: this.checkoutQuery() } : {}),
-      });
+      const targetHandle = this.handle() || saved.askHandle;
+      await this.router.navigate(
+        targetHandle ? ['/studio/p', targetHandle, saved.code] : ['/studio'],
+        {
+          replaceUrl: true,
+          ...(this.checkoutQuery()
+            ? { queryParams: this.checkoutQuery() }
+            : {}),
+        },
+      );
     } catch (err) {
       this.$error.set(
         planningErrorText(

@@ -257,6 +257,8 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
 })
 export class HostGuestsComponent {
   readonly code = input.required<string>();
+  /** Public show path (e.g. `/ask/{handle}/{slug}`) for guest invite links. */
+  readonly publicPath = input<string | undefined>(undefined);
   private readonly source = inject(GuestInviteSource);
   private readonly document = inject(DOCUMENT);
   private readonly dialogs = inject(QNASTAGE_PLANNING_DIALOGS);
@@ -314,7 +316,7 @@ export class HostGuestsComponent {
   private urlOf(i: GuestInvite): string {
     return guestInviteUrl(
       this.document.location.origin,
-      this.code(),
+      this.publicPath() || this.code(),
       i.inviteID,
       i.pin ?? '',
     );

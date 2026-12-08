@@ -86,7 +86,12 @@ import { loginRedirectPath } from '@sneat/auth-core';
 import { QnastageSiteFooterComponent } from '../brand/qnastage-site-footer.component';
 import { QnastageWordmarkComponent } from '../brand/qnastage-wordmark.component';
 import { showMeta } from '../brand/show-meta';
-import type { ShowVisibility } from '../public/public-page-api';
+import {
+  QNASTAGE_PUBLIC_PAGE_API,
+  type AskShowStatus,
+  type ShowVisibility,
+} from '../public/public-page-api';
+import { DYNAMIC_SHOW_TARGETS, publicShowUrl } from '../show-urls';
 import {
   applyPageMeta,
   type HeadServices,
@@ -198,12 +203,41 @@ type AudienceUserScope = { code: string; user: string | undefined };
 })
 export class AudiencePageComponent implements OnDestroy {
   protected readonly appHome = inject(QNASTAGE_APP_HOME);
-  /** The show code, from the route (askstage.tv/show/{code}). */
-  readonly code = input.required<string>();
+  /** Route params for /ask/{handle}/{slug} (including /live and /next CTA shortcuts). */
+  readonly handle = input<string>('');
+  readonly slug = input<string>('');
+  /** Optional direct show code (used in unit tests). */
+  readonly code = input<string>('');
+
+  private readonly publicPages = inject(QNASTAGE_PUBLIC_PAGE_API, {
+    optional: true,
+  });
+  protected readonly $askStatus = signal<
+    'idle' | 'loading' | AskShowStatus | 'missing'
+  >('idle');
+  private readonly $resolved = signal<
+    | { readonly handle: string; readonly slug: string; readonly code: string }
+    | undefined
+  >(undefined);
+  /** The resolved show code driving board/live/voting/rooms. */
+  protected readonly $activeCode = computed(
+    () => this.$resolved()?.code || this.code(),
+  );
+  protected readonly $displayHandle = computed(
+    () => this.$resolved()?.handle || this.handle(),
+  );
+  protected readonly $displaySlug = computed(
+    () => this.$resolved()?.slug || this.slug(),
+  );
+  protected readonly $displayAddress = computed(() => {
+    const h = this.$displayHandle();
+    const s = this.$displaySlug();
+    return h && s ? `askstage.tv/ask/${h}/${s}` : '';
+  });
 
   /** D22: the mailto report link, or undefined while no inbox is configured. */
   protected reportHref(questionID?: string): string | undefined {
-    return reportHref(this.supportEmail, this.code(), questionID);
+    return reportHref(this.supportEmail, this.$activeCode(), questionID);
   }
 
   protected readonly board = inject(AudienceBoardService);
@@ -222,6 +256,8 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly $public = signal<
     | {
         code: string;
+        slug?: string;
+        askHandle?: string;
         visibility: ShowVisibility;
         title?: string;
         description?: string;
@@ -300,7 +336,7 @@ export class AudiencePageComponent implements OnDestroy {
   );
   private readonly $privateScope = computed(() => {
     this.$viewerGeneration();
-    return { code: this.code(), user: this.$userID() };
+    return { code: this.$activeCode(), user: this.$userID() };
   });
   private readonly boostConfigured =
     inject(QNASTAGE_TEST_QUESTION_BOOSTS, { optional: true }) === true;
@@ -553,14 +589,16 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly $icsURL = computed(() => {
     const ms = this.$startMs();
     if (ms === undefined || !this.$scheduled()) return undefined;
+    const h = this.$displayHandle();
+    const s = this.$displaySlug();
     return icsDataURL(
       buildIcs(
         {
-          code: this.code(),
+          code: this.$activeCode(),
           title: this.$title(),
           startMs: ms,
           description: this.$preShow().description,
-          url: `https://askstage.tv/show/${this.code()}`,
+          url: h && s ? publicShowUrl(h, s) : 'https://askstage.tv/shows/',
         },
         this.$clock(),
       ),
@@ -576,7 +614,9 @@ export class AudiencePageComponent implements OnDestroy {
     () => this.$live()?.header.title || 'AskStage show',
   );
   protected readonly $notFound = computed(
-    () => this.board.$liveError() && !this.$live(),
+    () =>
+      this.$askStatus() === 'missing' ||
+      (this.board.$liveError() && !this.$live()),
   );
 
   private readonly sections = computed(() => audienceSections(this.$view()));
@@ -668,23 +708,36 @@ export class AudiencePageComponent implements OnDestroy {
       if (next) untracked(() => this.focusWhenShown(next));
     });
     effect(() => {
+      const handle = this.handle();
+      const slug = this.slug();
+      if (!handle || !slug) {
+        untracked(() => {
+          this.$resolved.set(undefined);
+          this.$askStatus.set('idle');
+        });
+        return;
+      }
+      untracked(() => void this.resolveAskShow(handle, slug));
+    });
+    effect(() => {
       // A public page: per-show title, description and Open Graph tags.
-      const code = this.code();
-      this.edgeCode ??= code;
-      if (code !== this.edgeCode) this.edgeHeld = false;
+      const code = this.$activeCode();
+      const handle = this.$displayHandle();
+      const slug = this.$displaySlug();
+      const key = handle && slug ? `${handle}/${slug}` : code;
+      if (!key) return;
+      this.edgeCode ??= key;
+      if (key !== this.edgeCode) this.edgeHeld = false;
       const pub = this.$public();
-      const own = pub?.code === code ? pub : undefined;
+      const own = code && pub?.code === code ? pub : undefined;
       const live = this.$live();
-      const liveOwn = live?.header.code === code ? live : undefined;
-      // Until this code's visibility is read (and the show found), keep the
-      // head the edge rendered for it, which already says whether the page
-      // is indexable. Another code (an in-app move) is noindex meanwhile.
+      const liveOwn = code && live?.header.code === code ? live : undefined;
       if (!own && !this.$notFound() && this.edgeHeld) return;
       const m = showMeta({
         code,
+        handle: handle || own?.askHandle,
+        slug: slug || own?.slug,
         title: liveOwn?.header.title ?? own?.title,
-        // This code's own answers only: the live board's agenda, else the
-        // public read's.
         description:
           (liveOwn
             ? this.$preShow().description || liveOwn.header.description
@@ -696,11 +749,12 @@ export class AudiencePageComponent implements OnDestroy {
       untracked(() => this.applyMeta(m));
     });
     effect(() => {
-      const code = this.code();
+      const code = this.$activeCode();
+      if (!code) return;
       untracked(() => {
         // Private state belongs to one show: nothing carries to the next (review B1 / m7).
         this.resetPrivate(true);
-        this.readVisibility(code);
+        if (this.$public()?.code !== code) this.readVisibility(code);
         this.board.open(code);
         if (this.$userID()) this.askMine(0);
       });
@@ -731,7 +785,7 @@ export class AudiencePageComponent implements OnDestroy {
         this.resetPrivate(false);
         // The kept request ID survives that reset for the same viewer, also
         // signed out on a show with anonymous questions (round 2, M3).
-        const kept = this.drafts.draft(this.code(), user);
+        const kept = this.drafts.draft(this.$activeCode(), user);
         if (!user || kept?.uid === user) this.restoreSubmission(kept);
         if (user) {
           this.askMine(0);
@@ -771,6 +825,54 @@ export class AudiencePageComponent implements OnDestroy {
     resetPageMeta(this.head());
   }
 
+  private async resolveAskShow(handle: string, slug: string): Promise<void> {
+    this.$askStatus.set('loading');
+    const current = () =>
+      !this.destroyed && this.handle() === handle && this.slug() === slug;
+    if (!this.publicPages?.askShow) {
+      if (current()) this.$askStatus.set('missing');
+      return;
+    }
+    try {
+      const res = await this.publicPages.askShow(handle, slug);
+      if (!current()) return;
+      if (res.status !== 'found' || !res.show?.code) {
+        this.$resolved.set(undefined);
+        this.$askStatus.set(
+          res.status === 'no_live_show' || res.status === 'no_upcoming_show'
+            ? res.status
+            : 'missing',
+        );
+        return;
+      }
+      const canonicalSlug = res.show.slug || slug;
+      this.$public.set({
+        code: res.show.code,
+        visibility: res.show.visibility ?? 'unlisted',
+        title: res.show.title,
+        description: res.show.description,
+        state: res.show.state,
+      });
+      this.$resolved.set({
+        handle: res.show.askHandle || handle,
+        slug: canonicalSlug,
+        code: res.show.code,
+      });
+      this.$askStatus.set('found');
+      if (DYNAMIC_SHOW_TARGETS.has(slug) && res.show.slug) {
+        void this.router.navigate(
+          ['/ask', res.show.askHandle || handle, res.show.slug],
+          { replaceUrl: true },
+        );
+      }
+    } catch {
+      if (current()) {
+        this.$resolved.set(undefined);
+        this.$askStatus.set('missing');
+      }
+    }
+  }
+
   /**
    * The show's visibility (public_page/{code}): only a public show's page is
    * indexable. Unknown until read, and on any failure: the page stays noindex.
@@ -781,7 +883,7 @@ export class AudiencePageComponent implements OnDestroy {
     const done = (
       answer: Omit<NonNullable<ReturnType<typeof this.$public>>, 'code'>,
     ) => {
-      if (!this.destroyed && this.code() === code)
+      if (!this.destroyed && this.$activeCode() === code)
         this.$public.set({ code, ...answer });
     };
     if (!read) {
@@ -791,6 +893,8 @@ export class AudiencePageComponent implements OnDestroy {
     read
       .then((a) =>
         done({
+          slug: a.show.slug,
+          askHandle: a.show.askHandle,
           visibility: a.show.visibility ?? 'unlisted',
           title: a.show.title,
           description: a.show.description,
@@ -831,7 +935,7 @@ export class AudiencePageComponent implements OnDestroy {
     if (newShow) {
       // A draft kept for this show in this tab comes back (sign-in round trip,
       // or a reload after an unknown outcome).
-      const d = this.drafts.draft(this.code(), this.$userID());
+      const d = this.drafts.draft(this.$activeCode(), this.$userID());
       this.$text.set(d?.text ?? '');
       if (d?.name) this.$name.set(d.name);
       this.restoreSubmission(d);
@@ -854,7 +958,7 @@ export class AudiencePageComponent implements OnDestroy {
 
   /** The answer still belongs to this page's show and viewer. */
   private sameViewer(code: string, user: string | undefined): boolean {
-    return !this.destroyed && code === this.code() && user === this.$userID();
+    return !this.destroyed && code === this.$activeCode() && user === this.$userID();
   }
 
   /**
@@ -864,7 +968,8 @@ export class AudiencePageComponent implements OnDestroy {
    * one tap posts it. Nothing is sent without a tap made signed in.
    */
   private afterSignIn(user: string): void {
-    const code = this.code();
+    const code = this.$activeCode();
+    if (!code) return;
     const d = this.drafts.draft(code, user);
     if (d) {
       this.$text.set(d.text);
@@ -1061,13 +1166,13 @@ export class AudiencePageComponent implements OnDestroy {
   /** The draft as typed, kept in memory and this tab; a changed text drops a pending request ID. */
   private keepDraft(requestID?: string, pressedSend = false): boolean {
     const uid = this.$userID();
-    const prev = this.drafts.draft(this.code(), uid);
+    const prev = this.drafts.draft(this.$activeCode(), uid);
     const text = this.$text();
     const name = this.$name();
     const kept =
       requestID ??
       (prev?.text === text && prev?.name === name ? prev.requestID : undefined);
-    return this.drafts.saveDraft(this.code(), {
+    return this.drafts.saveDraft(this.$activeCode(), {
       text,
       name,
       ...(kept ? { requestID: kept } : {}),
@@ -1086,7 +1191,7 @@ export class AudiencePageComponent implements OnDestroy {
       this.$name().trim(),
     );
     this.submission = sub;
-    const code = this.code();
+    const code = this.$activeCode();
     if (!this.$userID() && !this.$anonymousOK()) {
       // Sign-in at submit (owner, 06:09Z; signup-at-submit): the draft is
       // kept in the tab (the sign-in may reload the page) and comes back in
@@ -1158,7 +1263,7 @@ export class AudiencePageComponent implements OnDestroy {
     if (this.$voted().has(row.id) || this.$voting()) return;
     this.$voting.set(row.id);
     this.$voteError.set(undefined);
-    const code = this.code();
+    const code = this.$activeCode();
     const user = this.$userID();
     try {
       for (let attempt = 0; ; attempt++) {

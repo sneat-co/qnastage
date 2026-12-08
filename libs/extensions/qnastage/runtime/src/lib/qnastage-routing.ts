@@ -7,6 +7,7 @@ import {
   UrlSegment,
 } from '@angular/router';
 import { SHOW_CODE_PATTERN } from './audience/question-form';
+import { ASK_SEGMENT_PATTERN } from './show-urls';
 import {
   channelLinkGuard,
   channelLinkMatcher,
@@ -14,20 +15,20 @@ import {
   questionPageMatcher,
 } from './public/public-routing';
 
-// URL rule (founder, 2026-11-19): every page whose URL carries an ID or code
-// lives under a directory prefix; no bare /{id} at the root.
-//   /show/{code}         the audience's show page (and the planned page for a
-//                        plan), with the private follow-up room embedded (R1)
-//   /studio/show/{code}  the host dashboard (the planned page for a plan)
-//   /shows/              "Find a show": the code entry (U1, AP-2); its
-//                        canonical URL keeps the slash (QnastageUrlSerializer)
-//   /show/{code}/q/{questionId}[/{slug}]  one aired question of a public show
-//   /youtube/@{handle}  dispatcher (convenience redirect, never a page) to
-//     /show/{liveCode} or /youtube/@{handle}/profile
-// A participant stays on /show/{code} whichever room they are in (founder,
-// 2026-11-19); there is no /room/{code} and no /follow-up/{code}. No
-// redirects for old addresses: /host, /host/{code} and /follow-up/{code} are
-// gone (clean cut).
+// URL rule (zero Space IDs in URLs; clean cut dropping /show/*):
+//   /ask/{handle}               creator's permanent Ask page
+//   /ask/{handle}/{slug}        audience show page (default YYYY-MM-DD, editable;
+//                               planned page when opened by owner/admin)
+//   /ask/{handle}/live          dynamic CTA shortcut -> live public show
+//   /ask/{handle}/next          dynamic CTA shortcut -> next upcoming public show
+//   /ask/{handle}/{slug}/q/{questionId}[/{qSlug}]  aired question of a public show
+//   /studio                     All Ask pages dashboard
+//   /studio/p/{handle}          One Ask page workspace
+//   /studio/p/{handle}/new-show Plan a show on that page
+//   /studio/p/{handle}/{code}   Host dashboard (or planned page while planning)
+//   /studio/p/{handle}/{code}/edit  Edit show plan
+//   /shows/                     Public shows directory (canonical trailing slash)
+//   /youtube/@{handle}          Channel dispatcher -> /ask/{handle}/{slug} or profile
 
 function codeParams(segment: UrlSegment): UrlMatchResult | null {
   const code = segment.path.toLowerCase();
@@ -52,16 +53,88 @@ export function prefixedCodeMatcher(
   return match ? { ...match, consumed: segments } : null;
 }
 
-/** Matches /show/{code}: the audience's show page. */
-export function showCodeMatcher(segments: UrlSegment[]): UrlMatchResult | null {
-  return prefixedCodeMatcher(['show'], segments);
+/** Matches /ask/{handle}/{slug} (including dynamic "live" and "next" CTA shortcuts). */
+export function askShowMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length !== 3 || segments[0].path !== 'ask') return null;
+  const handle = segments[1].path.toLowerCase();
+  const slug = segments[2].path.toLowerCase();
+  if (!ASK_SEGMENT_PATTERN.test(handle) || !ASK_SEGMENT_PATTERN.test(slug)) {
+    return null;
+  }
+  if (slug === 'q') return null;
+  return {
+    consumed: segments,
+    posParams: {
+      handle: new UrlSegment(handle, {}),
+      slug: new UrlSegment(slug, {}),
+    },
+  };
 }
 
-/** Matches /studio/show/{code}: the Studio page of one show. */
-export function studioShowMatcher(
+/** Matches /studio/p/{handle}: one Ask page workspace in Studio. */
+export function studioPageMatcher(
   segments: UrlSegment[],
 ): UrlMatchResult | null {
-  return prefixedCodeMatcher(['studio', 'show'], segments);
+  if (
+    segments.length !== 3 ||
+    segments[0].path !== 'studio' ||
+    segments[1].path !== 'p'
+  ) {
+    return null;
+  }
+  const handle = segments[2].path.toLowerCase();
+  if (!ASK_SEGMENT_PATTERN.test(handle)) return null;
+  return {
+    consumed: segments,
+    posParams: { handle: new UrlSegment(handle, {}) },
+  };
+}
+
+/** Matches /studio/p/{handle}/new-show: plan a show for an Ask page. */
+export function studioNewShowMatcher(
+  segments: UrlSegment[],
+): UrlMatchResult | null {
+  if (
+    segments.length !== 4 ||
+    segments[0].path !== 'studio' ||
+    segments[1].path !== 'p' ||
+    segments[3].path !== 'new-show'
+  ) {
+    return null;
+  }
+  const handle = segments[2].path.toLowerCase();
+  if (!ASK_SEGMENT_PATTERN.test(handle)) return null;
+  return {
+    consumed: segments,
+    posParams: { handle: new UrlSegment(handle, {}) },
+  };
+}
+
+/** Matches /studio/p/{handle}/{code}[/edit]: Studio show page or edit page. */
+export function studioShowMatcher(
+  segments: UrlSegment[],
+  tail?: string,
+): UrlMatchResult | null {
+  const expected = tail ? 5 : 4;
+  if (
+    segments.length !== expected ||
+    segments[0].path !== 'studio' ||
+    segments[1].path !== 'p'
+  ) {
+    return null;
+  }
+  if (tail && segments[4].path !== tail) return null;
+  const handle = segments[2].path.toLowerCase();
+  if (!ASK_SEGMENT_PATTERN.test(handle)) return null;
+  const code = segments[3].path.toLowerCase();
+  if (!SHOW_CODE_PATTERN.test(code)) return null;
+  return {
+    consumed: segments,
+    posParams: {
+      handle: new UrlSegment(handle, {}),
+      code: new UrlSegment(code, {}),
+    },
+  };
 }
 
 /**
@@ -96,9 +169,8 @@ export const qnastageRoutes: Route[] = [
       ),
   },
   {
-    // The host and moderator dashboard of one show. Open to anyone: the
-    // page asks to sign in and the server checks the role.
-    matcher: studioShowMatcher,
+    // The host and moderator dashboard of one show at /studio/p/{handle}/{code}.
+    matcher: (segments: UrlSegment[]) => studioShowMatcher(segments),
     data: { title: 'Studio' },
     loadComponent: () =>
       import('./host/host-dashboard-page.component').then(
@@ -131,10 +203,8 @@ export const qnastageRoutes: Route[] = [
       ),
   },
   {
-    // The audience's show page at /show/{code}. Public: reading needs no
-    // sign-in; asking and voting send the visitor to sign in and back. The
-    // private follow-up room opens inside it.
-    matcher: showCodeMatcher,
+    // The audience's show page at /ask/{handle}/{slug} (plus /live and /next CTA shortcuts).
+    matcher: askShowMatcher,
     data: { title: 'Show' },
     loadComponent: () =>
       import('./audience/audience-page.component').then(

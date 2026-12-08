@@ -40,10 +40,7 @@ import { provideQnastageDailyRoom, RoomCallHub } from '../captions/room-call';
       }}</ion-button>
       <p>{{ description() }}</p>
       @if (planDemoLink()) {
-        <a
-          data-test="plan-demo"
-          routerLink="/studio/show/new"
-          [queryParams]="{ level: 'demo' }"
+        <a data-test="plan-demo" routerLink="/studio"
           >Plan a new demo</a
         >
       }

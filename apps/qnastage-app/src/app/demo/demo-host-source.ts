@@ -438,7 +438,7 @@ export function provideDemoHostSourceIfAsked(
 ): Provider[] {
   if (!location || !['localhost', '127.0.0.1'].includes(location.hostname))
     return [];
-  if (!location.pathname.startsWith('/studio/show/')) return [];
+  if (!location.pathname.startsWith('/studio/p/')) return [];
   const params = new URLSearchParams(location.search);
   const demo = params.get('demo');
   if (demo === null) return [];

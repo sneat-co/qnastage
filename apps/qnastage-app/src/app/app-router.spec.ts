@@ -71,13 +71,16 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it.each([
-    '/show/k7f2xm',
-    '/show/k7f2xm/q/q_AbCdEf0123456789xY',
-    '/show/k7f2xm/q/q_AbCdEf0123456789xY/any-slug',
+    '/ask/alex/2026-12-20',
+    '/ask/alex/live',
+    '/ask/alex/next',
+    '/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY',
+    '/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY/any-slug',
     '/youtube/@TheCreator/profile',
-    '/studio/show/k7f2xm/edit',
-    '/studio/show/K7F2XM',
-    '/studio/show/new',
+    '/studio/p/alex',
+    '/studio/p/alex/new-show',
+    '/studio/p/alex/K7F2XM',
+    '/studio/p/alex/k7f2xm/edit',
     '/shows/',
     '/my',
     '/login',
@@ -104,11 +107,12 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   );
 
   it.each([
-    '/show/k7f2xm',
+    '/ask/alex/2026-12-20',
     '/studio',
-    '/studio/show/new',
-    '/studio/show/K7F2XM',
-    '/studio/show/K7F2XM/edit',
+    '/studio/p/alex',
+    '/studio/p/alex/new-show',
+    '/studio/p/alex/K7F2XM',
+    '/studio/p/alex/K7F2XM/edit',
     '/shows/',
     '/my',
     '/login',
@@ -116,7 +120,7 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   ])(
     'redirects the registered /app alias to %s with query and fragment',
     async (path) => {
-      const suffix = '?returnTo=%2Fshow%2Fk7f2xm&mode=signIn#continue';
+      const suffix = '?returnTo=%2Fask%2Falex%2F2026-12-20&mode=signIn#continue';
       const { router, platform } = await startAt(`/app${path}${suffix}`);
       expect(router.url).toBe(`${path}${suffix}`);
       expect(platform.pathname).toBe(path);
@@ -171,12 +175,16 @@ describe('canonical-root AskStage navigation with /app assets', () => {
 
   it('reaches the question page with the question ID exactly as typed (never lowercased)', async () => {
     const id = 'q_AbCdEf0123456789xY';
-    const { router } = await startAt(`/show/K7F2XM/q/${id}/Some-Slug`);
-    expect(router.url).toBe(`/show/K7F2XM/q/${id}/Some-Slug`);
+    const { router } = await startAt(`/ask/Alex/2026-12-20/q/${id}/Some-Slug`);
+    expect(router.url).toBe(`/ask/Alex/2026-12-20/q/${id}/Some-Slug`);
     let leaf = router.routerState.snapshot.root;
     while (leaf.firstChild) leaf = leaf.firstChild;
     expect(leaf.data['title']).toBe('Question');
-    expect(leaf.params).toEqual({ code: 'k7f2xm', questionId: id });
+    expect(leaf.params).toEqual({
+      handle: 'alex',
+      slug: '2026-12-20',
+      questionId: id,
+    });
   });
 
   it('runs the channel link dispatcher for /youtube/@{handle}', async () => {
@@ -192,8 +200,10 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   });
 
   it('retains segment parameters through a prefixed auth alias', async () => {
-    const { router } = await startAt('/app/show/k7f2xm;view=details?x=1#ok');
-    expect(router.url).toBe('/show/k7f2xm;view=details?x=1#ok');
+    const { router } = await startAt(
+      '/app/ask/alex/2026-12-20;view=details?x=1#ok',
+    );
+    expect(router.url).toBe('/ask/alex/2026-12-20;view=details?x=1#ok');
   });
 
   it('runs the original canonical guard after alias redirection', async () => {
@@ -212,7 +222,11 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/app/k7f2xm/extra',
     '/app/host/abcdef',
     '/app/follow-up/abcdef',
-    // Clean cut (A2, A3): the old addresses are gone, with no redirect.
+    // Clean cut: legacy /show/*, /studio/show/*, and pre-Studio addresses are gone.
+    '/app/show/k7f2xm',
+    '/app/studio/show/new',
+    '/app/studio/show/k7f2xm',
+    '/app/studio/show/k7f2xm/edit',
     '/app/host',
     '/app/host/k7f2xm',
     '/app/follow-up/k7f2xm',

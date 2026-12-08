@@ -10,7 +10,8 @@ import {
 describe('showMeta', () => {
   it('uses the show title and the agenda for a scheduled show', () => {
     const m = showMeta({
-      code: 'k7f2xm',
+      handle: 'alex',
+      slug: '2026-12-20',
       title: 'Cooking on a budget',
       description: 'A live hour\n\non cooking well for less.',
       state: 'scheduled',
@@ -20,14 +21,19 @@ describe('showMeta', () => {
     expect(m).toEqual({
       title: 'Cooking on a budget · AskStage.TV',
       description: 'A live hour on cooking well for less.',
-      url: 'https://askstage.tv/show/k7f2xm',
+      url: 'https://askstage.tv/ask/alex/2026-12-20',
       noindex: false,
       canonical: true,
     });
   });
 
   it('falls back to a generic line without an agenda or title', () => {
-    const m = showMeta({ code: 'abc', state: 'scheduled', notFound: false });
+    const m = showMeta({
+      handle: 'alex',
+      slug: '2026-12-20',
+      state: 'scheduled',
+      notFound: false,
+    });
     expect(m.title).toBe('Live AMA video show · AskStage.TV');
     expect(m.description).toContain('“Live AMA video show”');
   });
@@ -35,7 +41,8 @@ describe('showMeta', () => {
   it('keeps a planning preview out of search engines', () => {
     expect(
       showMeta({
-        code: 'abc',
+        handle: 'alex',
+        slug: '2026-12-20',
         title: 'T',
         state: 'planning',
         visibility: 'public',
@@ -48,7 +55,8 @@ describe('showMeta', () => {
     for (const visibility of ['unlisted', undefined] as const) {
       expect(
         showMeta({
-          code: 'abc',
+          handle: 'alex',
+          slug: '2026-12-20',
           title: 'T',
           state: 'live',
           visibility,
@@ -60,18 +68,29 @@ describe('showMeta', () => {
 
   it('leads with the state when cancelled or live', () => {
     expect(
-      showMeta({ code: 'a', title: 'T', state: 'cancelled', notFound: false })
-        .description,
+      showMeta({
+        handle: 'alex',
+        slug: '2026-12-20',
+        title: 'T',
+        state: 'cancelled',
+        notFound: false,
+      }).description,
     ).toMatch(/^Cancelled\. /);
     expect(
-      showMeta({ code: 'a', title: 'T', state: 'live', notFound: false })
-        .description,
+      showMeta({
+        handle: 'alex',
+        slug: '2026-12-20',
+        title: 'T',
+        state: 'live',
+        notFound: false,
+      }).description,
     ).toMatch(/^Live now\. /);
   });
 
   it('clips a long agenda to the description limit', () => {
     const d = showMeta({
-      code: 'a',
+      handle: 'alex',
+      slug: '2026-12-20',
       title: 'T',
       description: 'x'.repeat(400),
       notFound: false,
@@ -80,11 +99,11 @@ describe('showMeta', () => {
     expect(d.endsWith('…')).toBe(true);
   });
 
-  it('marks an unknown code noindex', () => {
-    const m = showMeta({ code: 'zzz', notFound: true });
+  it('marks an unknown show noindex', () => {
+    const m = showMeta({ handle: 'alex', slug: 'missing', notFound: true });
     expect(m.noindex).toBe(true);
     expect(m.title).toBe('Show not found · AskStage.TV');
-    // #14 review: no canonical link for a code that answers no show.
+    // #14 review: no canonical link for a slug that answers no show.
     expect(m.canonical).toBe(false);
   });
 
@@ -108,13 +127,14 @@ describe('questionMeta', () => {
     showTitle: 'Cooking on a budget',
     text: 'How do you plan a week of dinners for under €40?',
     number: 3,
-    path: '/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-plan',
+    path: '/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY/how-do-you-plan',
     hasClip: true,
   };
 
   it('a found question is indexable, canonical to the server path whatever the visited slug', () => {
     const m = questionMeta({
-      code: 'k7f2xm',
+      handle: 'alex',
+      slug: '2026-12-20',
       questionID: 'q_AbCdEf0123456789xY',
       found,
     });
@@ -122,7 +142,7 @@ describe('questionMeta', () => {
       title: 'How do you plan a week of dinners for under €40? · AskStage.TV',
       description:
         'Question 3 from “Cooking on a budget” on AskStage.TV: watch the answer. How do you plan a week of dinners for under €40?',
-      url: 'https://askstage.tv/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-plan',
+      url: 'https://askstage.tv/ask/alex/2026-12-20/q/q_AbCdEf0123456789xY/how-do-you-plan',
       noindex: false,
       canonical: true,
     });
@@ -131,7 +151,8 @@ describe('questionMeta', () => {
   it('clips a long question in the title and the description', () => {
     const text = 'Why '.repeat(80);
     const m = questionMeta({
-      code: 'k7f2xm',
+      handle: 'alex',
+      slug: '2026-12-20',
       questionID: 'q_AbCdEf0123456789xY',
       found: { ...found, text, hasClip: false },
     });
@@ -144,7 +165,8 @@ describe('questionMeta', () => {
 
   it('anything not found is noindex with no canonical link', () => {
     const m = questionMeta({
-      code: 'k7f2xm',
+      handle: 'alex',
+      slug: '2026-12-20',
       questionID: 'q_AbCdEf0123456789xY',
     });
     expect(m.noindex).toBe(true);

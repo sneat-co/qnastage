@@ -45,12 +45,12 @@ import {
       <p role="alert">Your shows could not be loaded.</p>
       <button (click)="drafts.reload()">Retry</button>
     } @else if (drafts.hasValue()) {
-      @if (drafts.value().length) {
+      @if (drafts.value().shows.length) {
         <label
           >Show
           <select [value]="selected()?.id ?? ''" (change)="choose($event)">
             <option value="">Choose a draft show</option>
-            @for (show of drafts.value(); track show.id) {
+            @for (show of drafts.value().shows; track show.id) {
               <option [value]="show.id">
                 {{ show.title }} · {{ show.code }}
               </option>
@@ -64,22 +64,32 @@ import {
         <p role="alert">This show is unavailable for checkout in this team.</p>
       }
       @if (selected(); as show) {
-        <a
-          [routerLink]="['/studio/show', show.code]"
-          [queryParams]="{
-            singleTier: tier(),
-            space: show.spaceID,
-            show: show.id,
-          }"
-          >Open {{ show.title }} for single-show checkout</a
-        >
+        @if (askHandle(); as handle) {
+          <a
+            [routerLink]="['/studio/p', handle, show.code]"
+            [queryParams]="{
+              singleTier: tier(),
+              space: organizer().spaceID,
+              show: show.id,
+            }"
+            >Open {{ show.title }} for single-show checkout</a
+          >
+        } @else {
+          <a routerLink="/studio"
+            >Open {{ show.title }} for single-show checkout</a
+          >
+        }
       }
       <p>
-        <a
-          routerLink="/studio/show/new"
-          [queryParams]="{ space: organizer().spaceID, singleTier: tier() }"
-          >Plan a new video show</a
-        >
+        @if (askHandle(); as handle) {
+          <a
+            [routerLink]="['/studio/p', handle, 'new-show']"
+            [queryParams]="{ singleTier: tier() }"
+            >Plan a new video show</a
+          >
+        } @else {
+          <a routerLink="/studio">Plan a new video show</a>
+        }
       </p>
     } @else {
       <p role="status">Loading draft shows…</p>
@@ -98,22 +108,33 @@ export class SingleShowPickerComponent {
   protected readonly drafts = resource({
     params: () => this.organizer(),
     loader: async ({ params }) => {
-      const shows = await this.api.planningShows(params.spaceID);
-      return shows.filter(
-        (s) => s.spaceID === params.spaceID && s.state === 'planning',
-      );
+      const [shows, askPage] = await Promise.all([
+        this.api.planningShows(params.spaceID),
+        this.api.getAskPage?.(params.spaceID).catch(() => null) ??
+          Promise.resolve(null),
+      ]);
+      return {
+        handle: askPage?.handle ?? null,
+        shows: shows.filter(
+          (s) => s.spaceID === params.spaceID && s.state === 'planning',
+        ),
+      };
     },
   });
+  protected readonly askHandle = computed(() =>
+    this.drafts.hasValue() ? this.drafts.value().handle : null,
+  );
   protected readonly selected = computed<PlannedShow | undefined>(() =>
     this.drafts.hasValue()
-      ? this.drafts.value().find((s) => s.id === this.requestedShow())
+      ? this.drafts.value().shows.find((s) => s.id === this.requestedShow())
       : undefined,
   );
   protected choose(event: Event): void {
     const id = (event.target as HTMLSelectElement).value;
     if (
       id &&
-      (!this.drafts.hasValue() || !this.drafts.value().some((s) => s.id === id))
+      (!this.drafts.hasValue() ||
+        !this.drafts.value().shows.some((s) => s.id === id))
     )
       return;
     void this.router.navigate([], {

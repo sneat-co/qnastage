@@ -62,7 +62,10 @@ export interface PlannedShow {
   readonly spaceID: string;
   readonly state: ShowState;
   readonly code: string;
+  /** Human-friendly URL segment under /ask/{handle}/{slug} (default YYYY-MM-DD). */
   readonly slug?: string;
+  /** Claimed Ask handle of the owning page, when known. */
+  readonly askHandle?: string;
   readonly title: string;
   /** The agenda, plain text. May be empty. */
   readonly description: string;
@@ -132,6 +135,7 @@ export interface CreateShowBody {
   readonly requestID: string;
   readonly title: string;
   readonly description?: string;
+  readonly slug?: string;
   readonly settings: {
     readonly visibility?: string;
     readonly callerSeconds: number;
@@ -148,6 +152,7 @@ export interface EditShowBody {
   readonly showID: string;
   readonly title?: string;
   readonly description?: string;
+  readonly slug?: string;
   /** While planning only (edit_show_level.json). */
   readonly level?: ShowLevel;
 }
@@ -438,6 +443,10 @@ export interface SpaceAskPageState {
   readonly channels: readonly PageChannel[];
 }
 
+export interface StudioAskPageState extends SpaceAskPageState {
+  readonly spaceID: string;
+}
+
 export interface SpaceAskPageAnswer {
   readonly askPage: AskPageInfo | null;
   readonly channels?: readonly PageChannel[];
@@ -543,6 +552,10 @@ export interface PlanningApi {
   getAskPage?(spaceID: string): Promise<AskPageInfo | null>;
   /** Ask page handle together with the Space's persisted channels. */
   getSpaceAskPageState?(spaceID: string): Promise<SpaceAskPageState>;
+  /** Resolves an Ask handle to its Space for an authenticated owner/admin. */
+  getStudioAskPage?(handle: string): Promise<StudioAskPageState>;
+  /** Looks up a planning/scheduled/live/cancelled show by (handle, slug) for its owner/admin. */
+  studioShowBySlug?(handle: string, slug: string): Promise<PlannedShow>;
   /** Reserves or renames the Space's permanent Ask page handle. */
   claimAskPage?(spaceID: string, handle: string): Promise<AskPageInfo>;
   /** Replaces the channels associated with the Space's AskStage page. */
@@ -673,6 +686,30 @@ export class SneatPlanningApi implements PlanningApi {
       askPage: a?.askPage ?? null,
       channels: a?.channels ?? [],
     };
+  }
+
+  async getStudioAskPage(handle: string): Promise<StudioAskPageState> {
+    const a = await firstValueFrom(
+      this.api.get<StudioAskPageState>(
+        'qnastage/studio_ask_page',
+        new HttpParams({ fromObject: { handle } }),
+      ),
+    );
+    return {
+      spaceID: a.spaceID,
+      askPage: a.askPage ?? null,
+      channels: a.channels ?? [],
+    };
+  }
+
+  async studioShowBySlug(handle: string, slug: string): Promise<PlannedShow> {
+    const a = await firstValueFrom(
+      this.api.get<ShowAnswer>(
+        'qnastage/studio_show_by_slug',
+        new HttpParams({ fromObject: { handle, slug } }),
+      ),
+    );
+    return a.show;
   }
 
   async claimAskPage(spaceID: string, handle: string): Promise<AskPageInfo> {

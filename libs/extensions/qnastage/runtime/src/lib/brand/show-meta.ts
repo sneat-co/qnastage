@@ -5,7 +5,9 @@
 // defaults in index.html.
 
 export interface ShowMetaInput {
-  readonly code: string;
+  readonly code?: string;
+  readonly handle?: string;
+  readonly slug?: string;
   readonly title?: string;
   readonly description?: string;
   readonly state?: string;
@@ -52,11 +54,14 @@ function clip(s: string, max: number): string {
 }
 
 export function showMeta(input: ShowMetaInput): ShowMeta {
-  const url = `https://askstage.tv/show/${input.code}`;
+  const url =
+    input.handle && input.slug
+      ? `https://askstage.tv/ask/${input.handle}/${input.slug}`
+      : `https://askstage.tv/shows/`;
   if (input.notFound) {
     return {
       title: 'Show not found' + SHOW_META_SUFFIX,
-      description: 'No AskStage.TV show answers to this code.',
+      description: 'No AskStage.TV show answers to this address.',
       url,
       noindex: true,
       canonical: false,
@@ -86,14 +91,15 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
 export const QUESTION_META_TITLE_MAX = 90;
 
 export interface QuestionMetaInput {
-  readonly code: string;
+  readonly handle: string;
+  readonly slug: string;
   readonly questionID: string;
   /** The question endpoint's answer; absent when it did not answer 200. */
   readonly found?: {
     readonly showTitle?: string;
     readonly text: string;
     readonly number?: number;
-    /** `/show/{code}/q/{id}/{slug}` from the answer: the canonical path. */
+    /** `/ask/{handle}/{slug}/q/{id}/{qSlug}` from the answer: the canonical path. */
     readonly path: string;
     readonly hasClip: boolean;
   };
@@ -111,7 +117,7 @@ export function questionMeta(input: QuestionMetaInput): ShowMeta {
     return {
       title: 'Question not found' + SHOW_META_SUFFIX,
       description: 'This AskStage.TV question is not public.',
-      url: `https://askstage.tv/show/${input.code}/q/${input.questionID}`,
+      url: `https://askstage.tv/ask/${input.handle}/${input.slug}/q/${input.questionID}`,
       noindex: true,
       canonical: false,
     };

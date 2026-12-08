@@ -146,7 +146,7 @@ describe('StartPageComponent (/start)', () => {
               canActivate: [() => studioGate],
             },
             {
-              path: 'studio/show/:code',
+              path: 'studio/p/:handle/:code',
               component: StubPage,
               canActivate: [() => showGate],
             },
@@ -278,7 +278,7 @@ describe('StartPageComponent (/start)', () => {
     await settle(h);
     expect(channels.verify).toHaveBeenCalledWith(CLAIM.channelID);
     expect(channels.linkSpace).toHaveBeenCalledWith(CLAIM.channelID, SPACE.id);
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/creator/k7f2xm');
     expect(held().code).toBe('ASK7QX2P');
     expect(device['qnastage.lastPlanningSpace']).toBe(SPACE.id);
   });
@@ -293,7 +293,7 @@ describe('StartPageComponent (/start)', () => {
     expect(text(h, 'error')).toContain('could not find the code');
     expect(url()).toContain('/start');
     await page(h).openShow();
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/creator/k7f2xm');
   });
 
   it('drafts a Twitch show without a claim and goes straight to Studio', async () => {
@@ -310,7 +310,7 @@ describe('StartPageComponent (/start)', () => {
       }),
     );
     // The voucher is a bearer ID: kept on the device, never in Studio's URL.
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/thecreator/k7f2xm');
     expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
   });
 
@@ -362,7 +362,7 @@ describe('StartPageComponent (/start)', () => {
     ]);
     await back('/start?channel=%40creator&platform=youtube');
     expect(channels.linkSpace).toHaveBeenCalledWith(CLAIM.channelID, SPACE.id);
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/creator/k7f2xm');
   });
 
   it('still drafts the show when YouTube cannot be reached', async () => {
@@ -370,7 +370,7 @@ describe('StartPageComponent (/start)', () => {
     channels.claim.mockRejectedValueOnce(refusal('youtube_unavailable', 503));
     await back('/start?channel=%40creator&platform=youtube');
     expect(createShow).toHaveBeenCalledTimes(1);
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/creator/k7f2xm');
   });
 
   it('retries a failed draft with the same request ID and without a second claim', async () => {
@@ -406,7 +406,7 @@ describe('StartPageComponent (/start)', () => {
     await open(
       '/start?channel=twitch.tv%2Fthecreator&platform=twitch&code=%3Cscript%3E',
     );
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/thecreator/k7f2xm');
   });
 
   it("keeps a link's voucher or code with #155's discount links, before any show is drafted", async () => {
@@ -430,7 +430,7 @@ describe('StartPageComponent (/start)', () => {
     await settle(h);
     // ...to the drafted show in Studio, held for this account's checkout
     // (not in the URL: Studio's checkout reads the discount links).
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/thecreator/k7f2xm');
     expect(held()).toMatchObject({ code: 'ASK7QX2P', owner: 'uid-a' });
     expect(TestBed.inject(QnastageDiscountLinks).codes()).toEqual(['ASK7QX2P']);
   });
@@ -561,7 +561,7 @@ describe('StartPageComponent (/start)', () => {
       '/start?channel=twitch.tv%2Fthecreator&platform=twitch&voucher=GIFT2345AB',
     );
     expect(createShow).toHaveBeenCalledTimes(1);
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/thecreator/k7f2xm');
     expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
   });
 
@@ -590,10 +590,10 @@ describe('StartPageComponent (/start)', () => {
     const go = vi.spyOn(TestBed.inject(Router), 'navigate');
     await Promise.all([page(h).openShow(), page(h).openShow()]);
     await settle(h);
-    expect(go.mock.calls.filter(([c]) => c[0] === '/studio/show')).toHaveLength(
+    expect(go.mock.calls.filter(([c]) => c[0] === '/studio/p')).toHaveLength(
       1,
     );
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/creator/k7f2xm');
     expect(has(h, 'error')).toBe(false);
   });
 
@@ -610,7 +610,7 @@ describe('StartPageComponent (/start)', () => {
     await page(h).setUp();
     await settle(h);
     expect(createShow).toHaveBeenCalledTimes(1);
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/thecreator/k7f2xm');
   });
 
   it('drops the note when another account takes over without a sign-out', async () => {
@@ -782,7 +782,7 @@ describe('StartPageComponent (/start)', () => {
     await settle(h);
     expect(channels.verify).toHaveBeenCalledTimes(1);
     expect(channels.linkSpace).toHaveBeenCalledTimes(2);
-    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(url()).toBe('/studio/p/creator/k7f2xm');
   });
 
   it('offers a new code when the claim expired', async () => {
@@ -829,7 +829,7 @@ describe('StartPageComponent (/start)', () => {
     let answer!: (v: readonly MyChannel[]) => void;
     channels.myChannels.mockReturnValueOnce(new Promise((r) => (answer = r)));
     await open('/start');
-    await TestBed.inject(Router).navigateByUrl('/studio/show/zzzzzz');
+    await TestBed.inject(Router).navigateByUrl('/studio/p/alex/zzzzzz');
     answer([
       {
         platform: 'youtube',
@@ -839,7 +839,7 @@ describe('StartPageComponent (/start)', () => {
       },
     ]);
     await new Promise((r) => setTimeout(r));
-    expect(url()).toBe('/studio/show/zzzzzz');
+    expect(url()).toBe('/studio/p/alex/zzzzzz');
   });
 
   it('auto-suggests and lets the user customize their Ask page handle across sign-in', async () => {

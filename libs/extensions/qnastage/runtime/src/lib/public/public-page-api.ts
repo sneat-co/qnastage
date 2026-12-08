@@ -22,15 +22,29 @@ export interface ChannelAnswer {
   readonly title: string;
   /** Set only when exactly one show of the channel is live and public. */
   readonly liveCode?: string;
+  /** Set alongside liveCode when the Space has a published Ask handle and the show has a slug. */
+  readonly liveAskHandle?: string;
+  readonly liveShowSlug?: string;
 }
 
-/** HTTP 2: `show` of public_page/{code}. */
+/** HTTP 2: `show` of public_page/{code} or ask/{handle}/{slug}. */
 export interface PublicShow {
   readonly code: string;
+  readonly slug?: string;
+  readonly askHandle?: string;
   readonly title: string;
   readonly description?: string;
   readonly state: string;
   readonly visibility?: ShowVisibility;
+}
+
+export type AskShowStatus = 'found' | 'no_live_show' | 'no_upcoming_show';
+
+export interface AskShowResolution {
+  readonly handle: string;
+  readonly target: string;
+  readonly status: AskShowStatus;
+  readonly show?: PublicShow;
 }
 
 export interface PublicShowAnswer {
@@ -72,6 +86,12 @@ export interface PublicPageApi {
   channel(platform: string, handle: string): Promise<ChannelAnswer>;
   show(code: string): Promise<PublicShowAnswer>;
   question(code: string, questionID: string): Promise<PublicQuestionAnswer>;
+  askShow?(handle: string, target: string): Promise<AskShowResolution>;
+  askQuestion?(
+    handle: string,
+    slug: string,
+    questionID: string,
+  ): Promise<PublicQuestionAnswer>;
 }
 
 export const QNASTAGE_PUBLIC_PAGE_API = new InjectionToken<PublicPageApi>(
@@ -113,6 +133,22 @@ export class SneatPublicPageApi implements PublicPageApi {
     // questionID is case-sensitive: passed exactly as the route captured it.
     return this.get(
       `qnastage/public_page/${encodeURIComponent(code)}/q/${encodeURIComponent(questionID)}`,
+    );
+  }
+
+  askShow(handle: string, target: string): Promise<AskShowResolution> {
+    return this.get(
+      `qnastage/ask/${encodeURIComponent(handle)}/${encodeURIComponent(target)}`,
+    );
+  }
+
+  askQuestion(
+    handle: string,
+    slug: string,
+    questionID: string,
+  ): Promise<PublicQuestionAnswer> {
+    return this.get(
+      `qnastage/ask/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}/q/${encodeURIComponent(questionID)}`,
     );
   }
 }

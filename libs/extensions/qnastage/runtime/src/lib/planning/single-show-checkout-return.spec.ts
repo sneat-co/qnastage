@@ -19,6 +19,7 @@ const record: SingleShowReturnContext = {
   spaceID: DATED_SHOW.spaceID,
   showID: DATED_SHOW.id,
   code: DATED_SHOW.code,
+  handle: 'alex',
   tier: '2',
   chargeID: 'charge-a',
   createdAt: 1000,
@@ -127,14 +128,17 @@ describe('single-show private per-tab TEST return', () => {
       f.componentRef.setInput('outcome', outcome);
       expect(await settle(f)).toContain('does not confirm payment');
       f.nativeElement.querySelector('button').click();
-      expect(navigate).toHaveBeenCalledWith(['/studio/show', record.code], {
-        queryParams: {
-          singleTier: '2',
-          space: record.spaceID,
-          show: record.showID,
+      expect(navigate).toHaveBeenCalledWith(
+        ['/studio/p', 'alex', record.code],
+        {
+          queryParams: {
+            singleTier: '2',
+            space: record.spaceID,
+            show: record.showID,
+          },
+          replaceUrl: true,
         },
-        replaceUrl: true,
-      });
+      );
       userID.next('organizer-b');
       expect(await settle(f)).toContain('No recent checkout');
       expect(f.nativeElement.querySelector('button')).toBeNull();

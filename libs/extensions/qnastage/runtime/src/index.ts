@@ -24,10 +24,34 @@ export {
 export { provideQnastage } from './lib/provide-qnastage';
 export {
   qnastageRoutes,
+  askShowMatcher,
   prefixedCodeMatcher,
-  showCodeMatcher,
+  studioNewShowMatcher,
+  studioPageMatcher,
   studioShowMatcher,
 } from './lib/qnastage-routing';
+export {
+  ASK_SEGMENT_PATTERN,
+  DYNAMIC_SHOW_TARGETS,
+  MAX_SHOW_SLUG_BYTES,
+  MIN_SHOW_SLUG_BYTES,
+  RESERVED_SHOW_SLUGS,
+  defaultShowSlug,
+  normalizeShowSlug,
+  publicAskPagePath,
+  publicQuestionPath,
+  publicShowDisplay,
+  publicShowLivePath,
+  publicShowNextPath,
+  publicShowPath,
+  publicShowUrl,
+  studioEditShowPath,
+  studioNewShowPath,
+  studioPagePath,
+  studioShowPath,
+  suggestAskHandle,
+  validateShowSlug,
+} from './lib/show-urls';
 export {
   channelLinkGuard,
   channelLinkMatcher,
@@ -38,6 +62,8 @@ export {
 } from './lib/public/public-routing';
 export {
   QNASTAGE_PUBLIC_PAGE_API,
+  type AskShowResolution,
+  type AskShowStatus,
   type ChannelAnswer,
   type PublicPageApi,
   type PublicQuestion,
@@ -130,6 +156,7 @@ export {
   type ShowState as PlannedShowState,
   type SpaceAskPageAnswer,
   type SpaceAskPageState,
+  type StudioAskPageState,
   type SpaceChannelsAnswer,
   validateAskHandle,
 } from './lib/planning/planning-api';

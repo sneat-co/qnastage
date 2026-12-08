@@ -25,6 +25,9 @@ import {
   type ShowRefBody,
   type ShowVisibilityBody,
   type SpaceAskPageState,
+  type StudioAskPageState,
+  defaultShowSlug,
+  normalizeShowSlug,
 } from '@sneat/extension-qnastage';
 import { BehaviorSubject, of } from 'rxjs';
 
@@ -60,6 +63,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-studio',
       state: 'live',
       code: 'live7q',
+      slug: '2026-12-07',
       title: 'Live Q&A: Building AskStage in public',
       description:
         'Drop your questions about live Q&A workflows, OBS setups, and creator monetization.',
@@ -76,6 +80,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-studio',
       state: 'scheduled',
       code: 'rc8zf4',
+      slug: '2026-12-20',
       title: 'AMA: Home studios & lighting setups',
       description:
         'We talk about home studios: rooms, microphones and light.\nBring your questions.',
@@ -92,6 +97,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-studio',
       state: 'planning',
       code: 'k7f2xm',
+      slug: '2026-12-27',
       title: 'Mixing vocals & podcast audio live',
       description: '',
       level: { kind: 'text' },
@@ -104,6 +110,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-gaming',
       state: 'scheduled',
       code: 'tw9p4r',
+      slug: '2026-12-11',
       title: 'Friday Night Speedrun & Viewer Q&A',
       description: 'Ask anything while we chase a new PB on Twitch.',
       level: { kind: 'text' },
@@ -119,6 +126,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-gaming',
       state: 'planning',
       code: 'gm4n8v',
+      slug: '2026-12-18',
       title: 'Co-op boss rush community AMA',
       description: 'Picking loadouts and answering viewer questions.',
       level: { kind: 'text' },
@@ -131,6 +139,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-club',
       state: 'planning',
       code: 'pc6w2d',
+      slug: 'ep-42',
       title: 'Episode 42 Listener Mailbag',
       description: 'Recording our monthly listener Q&A episode.',
       level: { kind: 'text' },
@@ -143,6 +152,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-studio',
       state: 'ended',
       code: 'dn3k9b',
+      slug: '2026-11-01',
       title: 'Camera lenses under €500 — Viewer Q&A',
       description: 'Completed live session.',
       level: { kind: 'text' },
@@ -156,6 +166,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: 'demo-club',
       state: 'ended',
       code: 'ep41m8',
+      slug: 'ep-41',
       title: 'Episode 41 Listener Mailbag',
       description: 'Completed podcast Q&A.',
       level: { kind: 'text' },
@@ -180,6 +191,7 @@ export class DemoPlanningApi implements PlanningApi {
       spaceID: body.spaceID,
       state: 'planning',
       code,
+      slug: body.slug ? normalizeShowSlug(body.slug) : defaultShowSlug(),
       title: body.title,
       description: body.description ?? '',
       level: body.level ?? { kind: 'text' },
@@ -198,6 +210,9 @@ export class DemoPlanningApi implements PlanningApi {
       ...(body.title !== undefined ? { title: body.title } : {}),
       ...(body.description !== undefined
         ? { description: body.description }
+        : {}),
+      ...(body.slug !== undefined
+        ? { slug: normalizeShowSlug(body.slug) }
         : {}),
       ...(body.level !== undefined ? { level: body.level } : {}),
     };
@@ -381,6 +396,33 @@ export class DemoPlanningApi implements PlanningApi {
       askPage: this.askPages.get(spaceID) ?? null,
       channels: this.pageChannels.get(spaceID) ?? [],
     };
+  }
+
+  async getStudioAskPage(rawHandle: string): Promise<StudioAskPageState> {
+    const handle = normalizeAskHandle(rawHandle);
+    for (const [spaceID, askPage] of this.askPages.entries()) {
+      if (askPage.handle === handle) {
+        return {
+          spaceID,
+          askPage,
+          channels: this.pageChannels.get(spaceID) ?? [],
+        };
+      }
+    }
+    throw notFound();
+  }
+
+  async studioShowBySlug(
+    rawHandle: string,
+    rawSlug: string,
+  ): Promise<PlannedShow> {
+    const page = await this.getStudioAskPage(rawHandle);
+    const slug = normalizeShowSlug(rawSlug);
+    const found = this.shows.find(
+      (s) => s.spaceID === page.spaceID && s.slug === slug,
+    );
+    if (!found) throw notFound();
+    return { ...found, askHandle: page.askPage?.handle };
   }
 
   async setSpaceChannels(

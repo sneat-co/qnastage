@@ -26,6 +26,13 @@ import { SingleShowCheckoutComponent } from './single-show-checkout.component';
 import { QNASTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './single-show-checkout-api';
 import { QNASTAGE_APP_HOME } from '../app-home';
 import {
+  publicShowDisplay,
+  publicShowPath,
+  studioEditShowPath,
+  studioPagePath,
+  studioShowPath,
+} from '../show-urls';
+import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -228,14 +235,16 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
               </div>
               <div class="meta">
                 <!-- The public page, in a new tab (founder, 2026-11-20). -->
-                <a
-                  class="public-link"
-                  data-test="public-link"
-                  [href]="'/show/' + show.code"
-                  target="_blank"
-                  rel="noopener"
-                  >askstage.tv/show/{{ show.code }}</a
-                >
+                @if (publicPathOf(show); as pubPath) {
+                  <a
+                    class="public-link"
+                    data-test="public-link"
+                    [href]="pubPath"
+                    target="_blank"
+                    rel="noopener"
+                    >{{ publicDisplayOf(show) }}</a
+                  >
+                }
                 @if (startOf(show); as when) {
                   <ion-note data-test="start">{{ when }}</ion-note>
                 }
@@ -474,9 +483,8 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                 <ion-list lines="none">
                   <ion-item>
                     <ion-label class="ion-text-wrap">
-                      The show is published. Its page at askstage.tv/show/{{
-                        show.code
-                      }}
+                      The show is published. Its page at
+                      {{ publicDisplayOf(show) || 'askstage.tv/ask/' + pageHandle(show) }}
                       opens to everyone within about a minute.
                     </ion-label>
                   </ion-item>
@@ -517,7 +525,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                     size="small"
                     data-test="edit"
                     [disabled]="!!$busy()"
-                    [routerLink]="['/studio/show', show.code, 'edit']"
+                    [routerLink]="editLinkOf(show)"
                     [queryParams]="
                       singleTier() === undefined
                         ? null
@@ -614,7 +622,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                 >
               </p>
               <p>
-                <a [routerLink]="['/studio/show', show.code, 'edit']"
+                <a [routerLink]="editLinkOf(show)"
                   >Change this show’s channel</a
                 >
               </p>
@@ -715,7 +723,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                       >Review single-show pricing</a
                     >
                     <p>
-                      <a [routerLink]="['/studio/show', show.code]"
+                      <a [routerLink]="studioShowLinkOf(show)"
                         >Return to regular publishing</a
                       >
                     </p>
@@ -778,8 +786,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
               }
               <ion-button
                 fill="clear"
-                [routerLink]="['/studio']"
-                [queryParams]="{ space: show.spaceID }"
+                [routerLink]="studioBackLink(show)"
                 >My shows</ion-button
               >
             </div>
@@ -822,11 +829,43 @@ export class PlannedShowPageComponent {
   /** The form's time zone: the browser's until the user picks another (not stored). */
   protected readonly $zone = signal(this.zone);
 
-  /** The show code from the address. */
-  readonly code = input.required<string>();
+  /** Route params from /studio/p/{handle}/{code} or /ask/{handle}/{slug}. */
+  readonly handle = input<string | undefined>(undefined);
+  readonly code = input<string | undefined>(undefined);
+  readonly slug = input<string | undefined>(undefined);
   readonly singleTier = input<string>();
   readonly space = input<string>();
   readonly show = input<string>();
+  private readonly $resolvedHandle = signal<string | undefined>(undefined);
+
+  protected pageHandle(show?: PlannedShow): string | undefined {
+    return this.handle() || show?.askHandle || this.$resolvedHandle();
+  }
+
+  protected publicPathOf(show: PlannedShow): string | undefined {
+    const h = this.pageHandle(show);
+    return h && show.slug ? publicShowPath(h, show.slug) : undefined;
+  }
+
+  protected publicDisplayOf(show: PlannedShow): string {
+    const h = this.pageHandle(show);
+    return h && show.slug ? publicShowDisplay(h, show.slug) : '';
+  }
+
+  protected editLinkOf(show: PlannedShow): readonly string[] {
+    const h = this.pageHandle(show);
+    return h ? [studioEditShowPath(h, show.code)] : ['/studio'];
+  }
+
+  protected studioShowLinkOf(show: PlannedShow): readonly string[] {
+    const h = this.pageHandle(show);
+    return h ? [studioShowPath(h, show.code)] : ['/studio'];
+  }
+
+  protected studioBackLink(show?: PlannedShow): readonly string[] {
+    const h = this.pageHandle(show);
+    return h ? [studioPagePath(h)] : ['/studio'];
+  }
   protected readonly checkoutTier = computed(() =>
     singleShowTier(this.singleTier()),
   );
@@ -897,7 +936,13 @@ export class PlannedShowPageComponent {
     });
     effect(() => {
       const code = this.code();
-      untracked(() => this.load(code, this.lookup.take(code)));
+      const handle = this.handle();
+      const slug = this.slug();
+      if (code) {
+        untracked(() => this.load(code, this.lookup.take(code)));
+      } else if (handle && slug) {
+        untracked(() => this.loadBySlug(handle, slug));
+      }
     });
   }
 
@@ -924,7 +969,43 @@ export class PlannedShowPageComponent {
   }
 
   protected reload(): void {
-    this.load(this.code());
+    const code = this.code();
+    if (code) {
+      void this.load(code);
+    } else if (this.handle() && this.slug()) {
+      void this.loadBySlug(this.handle()!, this.slug()!);
+    }
+  }
+
+  private async loadBySlug(handle: string, slug: string): Promise<void> {
+    this.$state.set({ kind: 'loading' });
+    this.setError(undefined);
+    if (!this.api.studioShowBySlug) {
+      this.$state.set({ kind: 'missing' });
+      return;
+    }
+    try {
+      const show = await this.api.studioShowBySlug(handle, slug);
+      this.$resolvedHandle.set(handle);
+      this.$state.set(
+        show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
+      );
+      this.$draft.set(draftOf(show, this.$zone()));
+      this.dateBaseZone = this.$zone();
+      this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
+    } catch (err) {
+      this.$state.set(
+        isNoSuchShow(err)
+          ? { kind: 'missing' }
+          : {
+              kind: 'failed',
+              text: planningErrorText(
+                err,
+                'We could not load the plan. Check the connection and retry.',
+              ),
+            },
+      );
+    }
   }
 
   private setError(text: string | undefined, offerDelete = false): void {
@@ -956,6 +1037,14 @@ export class PlannedShowPageComponent {
     this.$state.set(
       show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
     );
+    if (!this.handle() && !show.askHandle && this.api.getAskPage) {
+      void this.api
+        .getAskPage(show.spaceID)
+        .then((ap) => {
+          if (ap?.handle) this.$resolvedHandle.set(ap.handle);
+        })
+        .catch(() => undefined);
+    }
     this.$draft.set(draftOf(show, this.$zone()));
     this.dateBaseZone = this.$zone();
     this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
@@ -1185,8 +1274,8 @@ export class PlannedShowPageComponent {
       // Success also when the plan is already gone (delete_show.json).
       await this.api.deleteShow({ spaceID: show.spaceID, showID: show.id });
       this.$state.set({ kind: 'deleted' });
-      await this.router.navigate(['/studio'], {
-        queryParams: { space: show.spaceID },
+      const back = this.studioBackLink(show);
+      await this.router.navigate([...back], {
         replaceUrl: true,
       });
     } catch (err) {

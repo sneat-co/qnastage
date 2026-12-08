@@ -18,17 +18,54 @@
 <ion-content>
   <div class="page">
     <!-- A guest invite needs a full account (an anonymous session would burn the single-use link). -->
-    <qnastage-guest-backstage [code]="code()" [signedIn]="!!fullAccountID()" />
-    @if ($state() === 'live') {
+    @if ($activeCode()) {
+      <qnastage-guest-backstage
+        [code]="$activeCode()"
+        [signedIn]="!!fullAccountID()"
+      />
+    }
+    @if ($state() === 'live' && $activeCode()) {
       <qnastage-viewer-watch
-        [code]="code()"
+        [code]="$activeCode()"
         [signedIn]="$signedIn()"
         [streamMode]="$live()?.streamMode"
         [onAir]="$live()?.onAir"
       />
-      <qnastage-on-stream-captions [code]="code()" />
+      <qnastage-on-stream-captions [code]="$activeCode()" />
     }
-    @if ($notFound()) {
+    @if (
+      $askStatus() === 'no_live_show' || $askStatus() === 'no_upcoming_show'
+    ) {
+      <ion-card data-test="ask-shortcut-empty">
+        <ion-item-divider color="light">
+          <ion-label>
+            <h2>
+              {{
+                $askStatus() === 'no_live_show'
+                  ? 'No live show right now'
+                  : 'No upcoming show scheduled yet'
+              }}
+            </h2>
+          </ion-label>
+        </ion-item-divider>
+        <ion-list lines="none">
+          <ion-item>
+            <ion-label class="ion-text-wrap">
+              You can still send a question anytime on
+              <strong>askstage.tv/ask/{{ handle() }}</strong>.
+            </ion-label>
+          </ion-item>
+          <ion-item>
+            <ion-button
+              [routerLink]="['/ask', handle()]"
+              fill="solid"
+              data-test="open-ask-page"
+              >Ask {{ handle() }}</ion-button
+            >
+          </ion-item>
+        </ion-list>
+      </ion-card>
+    } @else if ($notFound()) {
       <ion-card>
         <ion-item-divider color="light">
           <ion-label><h2>We can't open this show</h2></ion-label>
@@ -36,28 +73,44 @@
         <ion-list lines="none">
           <ion-item>
             <ion-label class="ion-text-wrap">
-              No show answers to the code <strong>{{ code() }}</strong
-              >, or the connection is down. Check the code on the stream and try
-              again.
+              No show answers to
+              <strong>{{ $displayAddress() || $activeCode() }}</strong
+              >, or the connection is down. Check the link and try again.
             </ion-label>
           </ion-item>
           <ion-item>
-            <ion-button [routerLink]="appHome" fill="solid"
-              >Enter another code</ion-button
-            >
+            @if (handle()) {
+              <ion-button [routerLink]="['/ask', handle()]" fill="solid"
+                >Open askstage.tv/ask/{{ handle() }}</ion-button
+              >
+            } @else {
+              <ion-button [routerLink]="appHome" fill="solid"
+                >Browse shows</ion-button
+              >
+            }
           </ion-item>
         </ion-list>
       </ion-card>
+    } @else if ($askStatus() === 'loading') {
+      <section class="show" aria-label="Loading show">
+        <div class="show-in">
+          <ion-skeleton-text animated style="width: 45%" />
+          <ion-skeleton-text animated style="width: 75%; height: 28px" />
+        </div>
+      </section>
     } @else {
       @for (scope of $followUpScopes(); track scope) {
         <qnastage-caller-follow-up [code]="scope.code" />
       }
       @if (
-        $callInVisible() && $signedIn() && ($state() === 'live' || $ended())
+        $callInVisible() &&
+        $signedIn() &&
+        $activeCode() &&
+        ($state() === 'live' || $ended())
       ) {
         <!-- The private follow-up room opens here, on the show page (R1, A2). -->
         <qnastage-follow-up-link
-          [code]="code()"
+          [code]="$activeCode()"
           [phase]="$state() ?? ''"
           [embed]="true"
           [eager]="$followUpScopes().length > 0"
@@ -104,8 +157,14 @@
                 >
               }
             }
-            <span class="code">askstage.tv/show/{{ code() }}</span>
-            <qnastage-share-link [code]="code()" [title]="$title()" />
+            @if ($displayAddress(); as addr) {
+              <span class="code">{{ addr }}</span>
+            }
+            <qnastage-share-link
+              [handle]="$displayHandle()"
+              [slug]="$displaySlug()"
+              [title]="$title()"
+            />
           </div>
         </div>
       </section>
