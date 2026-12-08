@@ -583,7 +583,12 @@ describe('NewShowPageComponent view lifetime', () => {
   it.each([true, false])(
     'shares only after successful own navigation: %s',
     async (navigated) => {
+      api.askPages.set('spacezulu7q', {
+        handle: 'alex',
+        publishedAt: '2026-11-20T00:00:00Z',
+      });
       const { fixture, navigate } = setup('spacezulu7q');
+      fixture.componentRef.setInput('handle', 'alex');
       navigate.mockImplementation(async () => {
         fixture.componentInstance.ionViewWillLeave();
         return navigated;
@@ -593,7 +598,9 @@ describe('NewShowPageComponent view lifetime', () => {
       el(fixture, 'create').click();
       await settle(fixture);
       expect(navigate).toHaveBeenCalledOnce();
-      expect(dialogs.shared).toEqual(navigated ? ['rc8zf4'] : []);
+      expect(dialogs.shared).toEqual(
+        navigated ? [`ask/alex/${api.creates[0].slug}`] : [],
+      );
     },
   );
 
