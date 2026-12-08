@@ -68,3 +68,38 @@ func (a *API) updateAskQuestion(w http.ResponseWriter, r *http.Request, service 
 		return struct{}{}, service.UpdateAskQuestion(r.Context(), a.full(r, c), request)
 	})
 }
+
+func (a *API) readAskShow(w http.ResponseWriter, r *http.Request, service *f.Facade) {
+	answer, err := service.PublicAskShow(r.Context(), r.PathValue("handle"), r.PathValue("slug"))
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	policy := publicText
+	if answer.Target == f.AskShowTargetLive || answer.Target == f.AskShowTargetNext {
+		policy = channelCache
+	}
+	writeJSON(w, http.StatusOK, policy, answer)
+}
+
+func (a *API) readAskQuestion(w http.ResponseWriter, r *http.Request, service *f.Facade) {
+	answer, err := service.PublicAskQuestionPage(r.Context(), r.PathValue("handle"), r.PathValue("slug"), r.PathValue("questionID"))
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, publicText, answer)
+}
+
+func (a *API) readStudioAskPage(w http.ResponseWriter, r *http.Request, service *f.Facade) {
+	signedInGet(w, r, func(r *http.Request, c f.Caller) (f.StudioAskPageState, error) {
+		return service.ReadStudioAskPage(r.Context(), a.full(r, c), r.URL.Query().Get("handle"))
+	})
+}
+
+func (a *API) studioShowBySlug(w http.ResponseWriter, r *http.Request, service *f.Facade) {
+	planGet(w, r, func(r *http.Request, c f.Caller) (ShowAnswer, error) {
+		show, err := service.StudioShowBySlug(r.Context(), c, r.URL.Query().Get("handle"), r.URL.Query().Get("slug"))
+		return ShowAnswer{Show: show}, err
+	})
+}

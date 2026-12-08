@@ -73,7 +73,7 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("CreateShow: %v, %v", err, created)
 	}
-	want := PlannedShow{ID: testShow.ShowID, SpaceID: testShow.SpaceID, State: "planning", Code: p.Code,
+	want := PlannedShow{ID: testShow.ShowID, SpaceID: testShow.SpaceID, State: "planning", Code: p.Code, Slug: "2026-11-20",
 		Title: "Studio Q&A", Description: "We talk about home studios.", Level: ShowLevel{Kind: "text"}, CreatedBy: organiser.UserID, CreatedAt: e.clock.now(), Visibility: "unlisted"}
 	if *p != want || !validCode(p.Code) {
 		t.Fatalf("planned = %+v", p)

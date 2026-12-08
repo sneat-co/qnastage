@@ -62,11 +62,13 @@ var youTubeHandle = regexp.MustCompile(`^[A-Za-z0-9._-]{3,30}$`)
 // ChannelAnswer is the channel link's answer: the channel header, and the
 // code of its one live public show, if exactly one is live.
 type ChannelAnswer struct {
-	Platform  string `json:"platform"`
-	ChannelID string `json:"channelID"`
-	Handle    string `json:"handle"`
-	Title     string `json:"title"`
-	LiveCode  string `json:"liveCode,omitempty"`
+	Platform      string `json:"platform"`
+	ChannelID     string `json:"channelID"`
+	Handle        string `json:"handle"`
+	Title         string `json:"title"`
+	LiveCode      string `json:"liveCode,omitempty"`
+	LiveAskHandle string `json:"liveAskHandle,omitempty"`
+	LiveShowSlug  string `json:"liveShowSlug,omitempty"`
 }
 
 // ChannelDispatch resolves /{platform}/@{handle} (R6b): the channel, and
@@ -92,28 +94,43 @@ func (f *Facade) ChannelDispatch(ctx context.Context, platform, handle string) (
 	if len(spaces) > MaxDispatchSpaces {
 		spaces = spaces[:MaxDispatchSpaces]
 	}
-	var codes []string
+	type liveMatch struct {
+		spaceID coretypes.SpaceID
+		code    string
+		slug    string
+	}
+	var matches []liveMatch
+	var liveAskHandle string
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		codes = codes[:0] // a retried transaction starts over
+		matches = matches[:0] // a retried transaction starts over
+		liveAskHandle = ""
 		for _, spaceID := range spaces {
 			records, err := liveChannelShows(ctx, tx, coretypes.SpaceID(spaceID), ch.ChannelID)
 			if err != nil {
 				return err
 			}
 			for _, r := range records {
-				codes = append(codes, r.Data().(*dbo4qnastage.ShowDbo).Code)
+				sd := r.Data().(*dbo4qnastage.ShowDbo)
+				matches = append(matches, liveMatch{spaceID: coretypes.SpaceID(spaceID), code: sd.Code, slug: sd.Slug})
 			}
-			if len(codes) > 1 { // several live: the profile, whatever the rest hold
+			if len(matches) > 1 { // several live: the profile, whatever the rest hold
 				break
 			}
+		}
+		if len(matches) == 1 && matches[0].slug != "" {
+			liveAskHandle, _ = readSpaceAskHandle(ctx, tx, matches[0].spaceID)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(codes) == 1 {
-		answer.LiveCode = codes[0]
+	if len(matches) == 1 {
+		answer.LiveCode = matches[0].code
+		if liveAskHandle != "" && matches[0].slug != "" {
+			answer.LiveAskHandle = liveAskHandle
+			answer.LiveShowSlug = matches[0].slug
+		}
 	}
 	return answer, nil
 }
@@ -146,6 +163,8 @@ func visibility(s *dbo4qnastage.ShowDbo) string {
 // channel, or one copied at go live), so a public page never credits one.
 type PublicShow struct {
 	Code        string `json:"code"`
+	Slug        string `json:"slug,omitempty"`
+	AskHandle   string `json:"askHandle,omitempty"`
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
 	State       string `json:"state"`
@@ -201,7 +220,13 @@ func (f *Facade) PublicPage(ctx context.Context, code string) (*PublicPageAnswer
 }
 
 func publicShow(s *dbo4qnastage.ShowDbo) PublicShow {
-	return PublicShow{Code: s.Code, Title: s.Title, Description: s.Description, State: s.State, Visibility: visibility(s)}
+	return PublicShow{Code: s.Code, Slug: s.Slug, Title: s.Title, Description: s.Description, State: s.State, Visibility: visibility(s)}
+}
+
+func publicShowWithAsk(s *dbo4qnastage.ShowDbo, askHandle string) PublicShow {
+	ps := publicShow(s)
+	ps.AskHandle = askHandle
+	return ps
 }
 
 // PublicQuestionPage is a question page's data (GET
@@ -217,6 +242,10 @@ func (f *Facade) PublicQuestionPage(ctx context.Context, code, questionID string
 	if err != nil {
 		return nil, err
 	}
+	return f.publicQuestionForShow(ctx, show, s, questionID, "")
+}
+
+func (f *Facade) publicQuestionForShow(ctx context.Context, show dal4qnastage.ShowRef, s *dbo4qnastage.ShowDbo, questionID, askHandle string) (*PublicPageAnswer, error) {
 	if s.State == dbo4qnastage.ShowStatePlanning {
 		// A plan answers as an unknown code does, to everyone (R5).
 		return nil, ErrShowNotFound
@@ -229,7 +258,7 @@ func (f *Facade) PublicQuestionPage(ctx context.Context, code, questionID string
 	}
 	var q dbo4qnastage.QuestionDbo
 	var next *time.Time
-	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		q = dbo4qnastage.QuestionDbo{} // a retried transaction starts over
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4qnastage.NewQuestionKey(show, questionID), &q), ErrQuestionNotFound); err != nil {
 			return err
@@ -237,6 +266,7 @@ func (f *Facade) PublicQuestionPage(ctx context.Context, code, questionID string
 		if !aired(&q) {
 			return ErrQuestionNotFound
 		}
+		var err error
 		next, err = nextPresented(ctx, tx, show, *q.PresentedAt)
 		return err
 	})
@@ -244,12 +274,16 @@ func (f *Facade) PublicQuestionPage(ctx context.Context, code, questionID string
 		return nil, err
 	}
 	slug := Slug(q.Text)
+	path := QuestionPath(s.Code, questionID, slug)
+	if askHandle != "" && s.Slug != "" {
+		path = AskQuestionPath(askHandle, s.Slug, questionID, slug)
+	}
 	pq := &PublicQuestion{ID: questionID, Text: q.Text, PresentedAt: *q.PresentedAt, Slug: slug,
-		Path: QuestionPath(s.Code, questionID, slug), Clip: questionClip(s.Stream, *q.PresentedAt, next, q.FinishedAt)}
+		Path: path, Clip: questionClip(s.Stream, *q.PresentedAt, next, q.FinishedAt)}
 	if q.Number != nil {
 		pq.Number = *q.Number
 	}
-	return &PublicPageAnswer{Show: publicShow(s), Question: pq}, nil
+	return &PublicPageAnswer{Show: publicShowWithAsk(s, askHandle), Question: pq}, nil
 }
 
 // aired reports a question shown on air whose text is public.

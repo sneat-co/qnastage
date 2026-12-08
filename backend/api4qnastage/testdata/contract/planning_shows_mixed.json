@@ -12,6 +12,7 @@
         "spaceID": "spacezulu7q",
         "state": "planning",
         "code": "wng3pr",
+        "slug": "2026-11-20-6",
         "title": "AMA: home studios",
         "description": "We talk about home studios.",
         "level": {
@@ -28,6 +29,7 @@
         "spaceID": "spacezulu7q",
         "state": "planning",
         "code": "3b2c9b",
+        "slug": "2026-11-20-5",
         "title": "AMA: home studios",
         "description": "We talk about home studios.",
         "level": {
@@ -42,6 +44,7 @@
         "spaceID": "spacezulu7q",
         "state": "scheduled",
         "code": "9tx8j2",
+        "slug": "2026-11-20-4",
         "title": "AMA: home studios",
         "description": "We talk about home studios.",
         "level": {
@@ -59,6 +62,7 @@
         "spaceID": "spacezulu7q",
         "state": "live",
         "code": "xjgcx2",
+        "slug": "2026-11-20",
         "title": "Studio questions",
         "description": "Home studios: microphones, rooms and cables.",
         "level": {

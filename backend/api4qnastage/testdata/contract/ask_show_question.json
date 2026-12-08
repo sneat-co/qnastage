@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "CDN-Cache-Control": "public, max-age=60",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "show": {
+      "code": "rc8zf4",
+      "slug": "2026-12-20",
+      "askHandle": "alex",
+      "title": "Friday Q\u0026A",
+      "state": "live",
+      "visibility": "public"
+    },
+    "question": {
+      "id": "q_0WLcqPGno4B2W39DJX",
+      "text": "How do CTA URLs work?",
+      "number": 1,
+      "presentedAt": "2026-11-20T17:59:15.4Z",
+      "slug": "how-do-cta-urls-work",
+      "path": "/ask/alex/2026-12-20/q/q_0WLcqPGno4B2W39DJX/how-do-cta-urls-work"
+    }
+  }
+}
