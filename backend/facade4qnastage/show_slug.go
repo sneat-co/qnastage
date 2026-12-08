@@ -17,6 +17,7 @@ import (
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 )
 
 const (
@@ -89,10 +90,10 @@ func freeShowSlug(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes
 	return "", ErrShowSlugTaken
 }
 
-// readSpaceAskHandle reads a Space's claimed Ask handle, returning "" when unset.
+// readSpaceAskHandle reads a Space's published Ask handle, returning "" when unset or unpublished.
 func readSpaceAskHandle(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID) (string, error) {
 	space, _, exists, err := readSpaceRecord(ctx, tx, spaceID)
-	if err != nil || !exists || space.AskPage == nil {
+	if err != nil || !exists || space.AskPage == nil || space.AskPage.PublishedAt.IsZero() {
 		return "", err
 	}
 	if space.AskPage.Handle == teamAskHandle {
@@ -174,7 +175,10 @@ func (f *Facade) StudioShowBySlug(ctx context.Context, caller Caller, rawHandle,
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		spaceID, err := f.resolveAskPage(ctx, tx, handle, false)
 		if err != nil {
-			return ErrShowNotFound
+			if errors.Is(err, ErrAskPageNotFound) {
+				return ErrShowNotFound
+			}
+			return err
 		}
 		foundRef, foundShow, ok, err := showBySlug(ctx, tx, spaceID, slug)
 		if err != nil {
@@ -195,6 +199,9 @@ func (f *Facade) StudioShowBySlug(ctx context.Context, caller Caller, rawHandle,
 		return nil, ErrShowNotFound
 	}
 	if err := f.planner(ctx, caller, ref.SpaceID); err != nil {
+		if !errors.Is(err, ErrShowNotFound) {
+			logus.Errorf(ctx, "qnastage: studio_show_by_slug: the Space roles of %s could not be read: %v", ref.SpaceID, err)
+		}
 		return nil, ErrShowNotFound
 	}
 	p := plannedShow(ref, s)
@@ -319,7 +326,10 @@ func (f *Facade) resolveAskNextShow(ctx context.Context, handle string) (*AskSho
 			return 1
 		}
 		if a.start != nil && b.start != nil {
-			return cmp.Or(a.start.Compare(*b.start), a.show.CreatedAt.Compare(b.show.CreatedAt), strings.Compare(a.id, b.id))
+			if aFuture {
+				return cmp.Or(a.start.Compare(*b.start), a.show.CreatedAt.Compare(b.show.CreatedAt), strings.Compare(a.id, b.id))
+			}
+			return cmp.Or(b.start.Compare(*a.start), b.show.CreatedAt.Compare(a.show.CreatedAt), strings.Compare(b.id, a.id))
 		}
 		if a.start != nil {
 			return -1

@@ -274,7 +274,7 @@ func TestReadStudioAskPageAndStudioShowBySlug(t *testing.T) {
 	_, err = e.f.StudioShowBySlug(ctx, manager, "alex", "2026-12-20")
 	require.ErrorIs(t, err, ErrShowNotFound)
 
-	// Error propagation in StudioShowBySlug and ReadStudioAskPage.
+	// Error propagation in StudioShowBySlug (resolveAskPage DB fault, showBySlug DB fault, and role lookup fault) and ReadStudioAskPage.
 	e.f.db = &failingQueryOnFieldDB{DB: e.db, field: dbo4qnastage.FieldSlug, err: errors.New("studio slug err")}
 	_, err = e.f.StudioShowBySlug(ctx, manager, "alex", "2026-12-20")
 	require.ErrorContains(t, err, "studio slug err")
@@ -282,6 +282,18 @@ func TestReadStudioAskPageAndStudioShowBySlug(t *testing.T) {
 	e.f.db = &failingExtSecondGetDB{DB: e.db, err: errors.New("read space err")}
 	_, err = e.f.ReadStudioAskPage(ctx, manager, "alex")
 	require.ErrorContains(t, err, "read space err")
+
+	// Transient DB error in resolveAskPage inside StudioShowBySlug propagates (not swallowed as 404).
+	e.f.db = &failingFirstExtGetDB{DB: e.db, err: errors.New("resolve ask err")}
+	_, err = e.f.StudioShowBySlug(ctx, manager, "alex", "2026-12-20")
+	require.ErrorContains(t, err, "resolve ask err")
+
+	// Role-lookup failure in StudioShowBySlug logs and returns ErrShowNotFound.
+	e.f.db = e.db
+	e.updateShow(dal4qnastage.ShowRef{SpaceID: sid, ShowID: show.ID}, update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStatePlanning))
+	e.f.spaceRoles = &fakeSpaceRoles{err: errors.New("roles outage")}
+	_, err = e.f.StudioShowBySlug(ctx, manager, "alex", "2026-12-20")
+	require.ErrorIs(t, err, ErrShowNotFound)
 }
 
 func TestPublicAskShowAndLiveNextAndQuestionAndChannelDispatch(t *testing.T) {
@@ -331,7 +343,8 @@ func TestPublicAskShowAndLiveNextAndQuestionAndChannelDispatch(t *testing.T) {
 
 	// Seed multiple scheduled shows (unlisted ignored, future sorted before past and undated).
 	schedUnlisted := createOne("req-pub-sched-001", "Unlisted Sched", "unlisted-sched", "")
-	schedPast := createOne("req-pub-sched-002", "Past Sched", "past-sched", dbo4qnastage.ShowVisibilityPublic)
+	schedPastOld := createOne("req-pub-sched-002", "Past Sched Old", "past-sched-old", dbo4qnastage.ShowVisibilityPublic)
+	schedPastNew := createOne("req-pub-sched-007", "Past Sched New", "past-sched-new", dbo4qnastage.ShowVisibilityPublic)
 	schedLater := createOne("req-pub-sched-003", "Later Sched", "later-sched", dbo4qnastage.ShowVisibilityPublic)
 	schedSoon := createOne("req-pub-sched-004", "Soon Sched", "soon-sched", dbo4qnastage.ShowVisibilityPublic)
 	schedUndated1 := createOne("req-pub-sched-005", "Undated 1", "undated-1", dbo4qnastage.ShowVisibilityPublic)
@@ -346,12 +359,14 @@ func TestPublicAskShowAndLiveNextAndQuestionAndChannelDispatch(t *testing.T) {
 	require.NoError(t, err)
 	_, err = e.f.SetShowDate(ctx, manager, ShowDateRequest{ShowRequest: ShowRequest{SpaceID: sid, ShowID: schedSoon.ID}, Schedule: schedFor(now.Add(2 * time.Hour))})
 	require.NoError(t, err)
-	// Seed a past dated show by setting date then advancing clock slightly.
-	_, err = e.f.SetShowDate(ctx, manager, ShowDateRequest{ShowRequest: ShowRequest{SpaceID: sid, ShowID: schedPast.ID}, Schedule: schedFor(now.Add(30 * time.Minute))})
+	// Seed two past dated shows by setting dates then advancing clock past both.
+	_, err = e.f.SetShowDate(ctx, manager, ShowDateRequest{ShowRequest: ShowRequest{SpaceID: sid, ShowID: schedPastOld.ID}, Schedule: schedFor(now.Add(15 * time.Minute))})
+	require.NoError(t, err)
+	_, err = e.f.SetShowDate(ctx, manager, ShowDateRequest{ShowRequest: ShowRequest{SpaceID: sid, ShowID: schedPastNew.ID}, Schedule: schedFor(now.Add(30 * time.Minute))})
 	require.NoError(t, err)
 	e.clock.t = now.Add(1 * time.Hour)
 
-	for _, id := range []string{schedUnlisted.ID, schedPast.ID, schedLater.ID, schedSoon.ID, schedUndated1.ID, schedUndated2.ID} {
+	for _, id := range []string{schedUnlisted.ID, schedPastOld.ID, schedPastNew.ID, schedLater.ID, schedSoon.ID, schedUndated1.ID, schedUndated2.ID} {
 		e.updateShow(dal4qnastage.ShowRef{SpaceID: sid, ShowID: id}, update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStateScheduled))
 	}
 
@@ -368,20 +383,30 @@ func TestPublicAskShowAndLiveNextAndQuestionAndChannelDispatch(t *testing.T) {
 	require.Equal(t, AskShowStatusFound, res.Status)
 	require.Equal(t, dbo4qnastage.ShowVisibilityUnlisted, res.Show.Visibility)
 
-	// Cover past-vs-undated and undated-vs-undated branches in resolveAskNextShow.
+	// Cover past-vs-past (picks most recent overdue), past-vs-undated, and undated-vs-undated branches.
 	for _, id := range []string{schedLater.ID, schedSoon.ID} {
 		e.updateShow(dal4qnastage.ShowRef{SpaceID: sid, ShowID: id}, update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStateEnded))
 	}
 	res, err = e.f.PublicAskShow(ctx, "alex", "next")
 	require.NoError(t, err)
 	require.Equal(t, AskShowStatusFound, res.Status)
-	require.Equal(t, "past-sched", res.Show.Slug)
+	require.Equal(t, "past-sched-new", res.Show.Slug)
 
-	e.updateShow(dal4qnastage.ShowRef{SpaceID: sid, ShowID: schedPast.ID}, update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStateEnded))
+	for _, id := range []string{schedPastOld.ID, schedPastNew.ID} {
+		e.updateShow(dal4qnastage.ShowRef{SpaceID: sid, ShowID: id}, update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStateEnded))
+	}
 	res, err = e.f.PublicAskShow(ctx, "alex", "next")
 	require.NoError(t, err)
 	require.Equal(t, AskShowStatusFound, res.Status)
 	require.Contains(t, []string{"undated-1", "undated-2"}, res.Show.Slug)
+
+	// Unlisted-only live show is never leaked via /ask/alex/live.
+	unlistedLive := createOne("req-pub-live-0000", "Unlisted Live", "unlisted-live", "")
+	e.updateShow(dal4qnastage.ShowRef{SpaceID: sid, ShowID: unlistedLive.ID}, update.ByFieldName(dbo4qnastage.FieldState, dbo4qnastage.ShowStateLive))
+	res, err = e.f.PublicAskShow(ctx, "alex", "live")
+	require.NoError(t, err)
+	require.Equal(t, AskShowStatusNoLive, res.Status)
+	require.Nil(t, res.Show)
 
 	// Seed 2 public live shows; /ask/alex/live picks newest LiveAt public show.
 	live1 := createOne("req-pub-live-0001", "Live 1", "live-one", dbo4qnastage.ShowVisibilityPublic)
@@ -484,6 +509,29 @@ func (f *failingExtSecondGetTx) Get(ctx context.Context, rec record.Record) erro
 		if f.count == 2 {
 			return f.err
 		}
+	}
+	return f.ReadTransaction.Get(ctx, rec)
+}
+
+type failingFirstExtGetDB struct {
+	dal.DB
+	err error
+}
+
+func (f *failingFirstExtGetDB) RunReadonlyTransaction(ctx context.Context, fn dal.ROTxWorker, opts ...dal.TransactionOption) error {
+	return f.DB.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		return fn(ctx, &failingFirstExtGetTx{ReadTransaction: tx, err: f.err})
+	}, opts...)
+}
+
+type failingFirstExtGetTx struct {
+	dal.ReadTransaction
+	err error
+}
+
+func (f *failingFirstExtGetTx) Get(ctx context.Context, rec record.Record) error {
+	if rec.Key().Collection() == "ext" {
+		return f.err
 	}
 	return f.ReadTransaction.Get(ctx, rec)
 }
