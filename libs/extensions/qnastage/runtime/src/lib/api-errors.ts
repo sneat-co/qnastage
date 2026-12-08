@@ -57,7 +57,8 @@ export type QnastageErrorCode =
   | 'stage_full'
   | 'full_sign_in_required'
   | 'ask_page_not_found'
-  | 'ask_handle_unavailable';
+  | 'ask_handle_unavailable'
+  | 'show_slug_unavailable';
 
 const ERROR_TEXT: Record<QnastageErrorCode, string> = {
   unauthenticated: 'Sign in to do this.',
@@ -121,6 +122,8 @@ const ERROR_TEXT: Record<QnastageErrorCode, string> = {
     'To also stream vertical, add a vertical stream key on the channel page or paste one.',
   ask_page_not_found: 'This Ask page is unavailable.',
   ask_handle_unavailable: 'That Ask page handle is already taken. Try another.',
+  show_slug_unavailable:
+    'This show URL is already used on this Ask page. Pick another one.',
 };
 
 /** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */

@@ -62,6 +62,7 @@ export interface PlannedShow {
   readonly spaceID: string;
   readonly state: ShowState;
   readonly code: string;
+  readonly slug?: string;
   readonly title: string;
   /** The agenda, plain text. May be empty. */
   readonly description: string;
