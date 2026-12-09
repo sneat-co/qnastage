@@ -107,7 +107,9 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 		return Order{}, notAdmitted(err)
 	}
 	_, tier := const4qnastage.AudienceBand(want.Audience.Subscribers)
-	if want.Offer.Tier != tier || want.Revision != audienceRevision(sc, want.Locator, want.Audience, want.Offer) {
+	if (want.Offer.OfferVersion == "" && want.Offer.Tier != tier) ||
+		(want.Offer.OfferVersion != "" && want.Offer.Tier != "") ||
+		want.Revision != audienceRevision(sc, want.Locator, want.Audience, want.Offer) {
 		return Order{}, notAdmitted(ErrPurchaseQuoteChanged)
 	}
 	price, err := b.catalog.price(want.Offer)
@@ -120,7 +122,12 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 		order.Discount = p.HostedDiscount{Kind: p.HostedPrivateDiscount, CodeID: want.DiscountCode,
 			ListMinor: price.AmountMinor, AmountOffMinor: int64(want.DiscountCents)}
 	} else if want.Discount != nil {
-		order.Discount = p.NewHostedDiscount(want.Discount.Paymentus(want.Offer.Units))
+		if want.Discount.Kind == p.HostedFoundingDiscount {
+			order.Discount = p.HostedDiscount{Kind: p.HostedFoundingDiscount, CodeID: want.Discount.CodeID,
+				ListMinor: price.AmountMinor, AmountOffMinor: int64(want.Discount.DiscountCents)}
+		} else {
+			order.Discount = p.NewHostedDiscount(want.Discount.Paymentus(want.Offer.Units))
+		}
 	}
 	order.Consent = p.HostedConsent{Version: want.ConsentVersion}
 	row, err := b.rail.Admit(ctx, order)
@@ -142,7 +149,7 @@ func (b *PackOrders) Checkout(ctx context.Context, order Order) (string, error) 
 	if err := b.admission.Check(); err != nil {
 		return "", err
 	}
-	if !isPack(order.Offer.Plan) || order.ID == "" || order.Scope.SpaceID == "" || order.Scope.PayerUserID == "" {
+	if !isCheckoutPack(order.Offer.Plan) || order.ID == "" || order.Scope.SpaceID == "" || order.Scope.PayerUserID == "" {
 		return "", ErrInvalid
 	}
 	original, found, err := b.findOriginal(ctx, order.Scope, order.ID)

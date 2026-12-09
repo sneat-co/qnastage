@@ -118,22 +118,23 @@ type BoundedRenewalCheckout interface {
 }
 
 type AudienceCheckout struct {
-	resolver       PurchaseAudienceResolver
-	orders         AudienceOrderAuthority
-	payments       HostedCheckout
-	now            func() time.Time
-	maxEvidenceAge time.Duration
-	keys           *QuoteKeys
-	admission      AdmissionPolicy
-	discounts      PackDiscounts
-	privateOffers  PrivatePackOffers
+	resolver          PurchaseAudienceResolver
+	orders            AudienceOrderAuthority
+	payments          HostedCheckout
+	now               func() time.Time
+	maxEvidenceAge    time.Duration
+	keys              *QuoteKeys
+	admission         AdmissionPolicy
+	discounts         PackDiscounts
+	privateOffers     PrivatePackOffers
+	foundingDiscounts FoundingPackDiscounts
 }
 
 func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration, keys *QuoteKeys, admission ...AdmissionPolicy) (*AudienceCheckout, error) {
 	if r == nil || o == nil || p == nil || now == nil || maxEvidenceAge <= 0 || keys == nil || len(keys.secrets[keys.active]) < 32 {
 		return nil, ErrInvalid
 	}
-	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission), nil, nil}, nil
+	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission), nil, nil, nil}, nil
 }
 
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
@@ -174,11 +175,26 @@ func (a VerifiedAudience) CheckFresh(locator ChannelLocator, at time.Time, maxAg
 	return a.validate(locator, at)
 }
 
+func isCheckoutPack(plan string) bool {
+	if isPack(plan) {
+		return true
+	}
+	family, suffix, ok := strings.Cut(plan, "-")
+	return ok && (family == "solo" || family == "studio") && isPack(suffix)
+}
+
+func selectCheckoutOffer(plan, tier string) (Offer, error) {
+	if family, suffix, ok := strings.Cut(plan, "-"); ok && (family == "solo" || family == "studio") && isPack(suffix) {
+		return VersionedOffer(family+"-v1", suffix)
+	}
+	return SelectOffer(plan, tier)
+}
+
 func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator ChannelLocator, plan string) (AudienceOrder, error) {
 	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() {
 		return AudienceOrder{}, ErrInvalid
 	}
-	offer, err := SelectOffer(plan, "0")
+	offer, err := selectCheckoutOffer(plan, "0")
 	if err != nil {
 		return AudienceOrder{}, err
 	}
@@ -201,7 +217,7 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 		return AudienceOrder{}, err
 	}
 	_, tier := const4qnastage.AudienceBand(a.Subscribers)
-	offer, _ = SelectOffer(plan, tier)
+	offer, _ = selectCheckoutOffer(plan, tier)
 	if available, ok := c.orders.(interface{ CheckCheckoutOffer(Offer) error }); ok {
 		if err := available.CheckCheckoutOffer(offer); err != nil {
 			return AudienceOrder{}, err
@@ -237,12 +253,16 @@ func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator Chann
 	if o.Offer.Recurring() {
 		claims.Reference = &RenewalReference{Platform: o.Audience.Platform, ChannelID: o.Audience.ChannelID}
 	}
-	discount, err := c.packDiscount(ctx, o, codes)
-	if err != nil {
-		return AudienceQuote{}, err
-	}
-	if discount != nil && discount.Applies() {
-		claims.Discount = discount
+	var discount *FirstDiscount
+	if promo == nil {
+		var err error
+		discount, err = c.packDiscount(ctx, o, codes)
+		if err != nil {
+			return AudienceQuote{}, err
+		}
+		if discount != nil && discount.Applies() {
+			claims.Discount = discount
+		}
 	}
 	token := c.keys.sign(claims)
 	responseRequestID := ""
@@ -341,6 +361,13 @@ func (c *AudienceCheckout) OpenPlans() []string {
 			continue
 		}
 		out = append(out, plan)
+	}
+	if hasChecker {
+		for _, plan := range []string{"solo-pack1", "solo-pack5", "solo-pack10", "studio-pack1", "studio-pack5", "studio-pack10"} {
+			if checker.CheckCheckoutPlan(plan) == nil {
+				out = append(out, plan)
+			}
+		}
 	}
 	return out
 }

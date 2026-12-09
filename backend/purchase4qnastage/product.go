@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
+	"github.com/sneat-co/qnastage/backend/founding4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/strongo/logus"
@@ -92,6 +94,21 @@ type ProductConfig struct {
 	// Subscriptions optionally enables G7 bounded host subscriptions with K7b
 	// RenewalGate (plan generic-paymentus, lane C-Q2).
 	Subscriptions *SubscriptionsConfig
+	// Founding optionally enables AskStage Founding Membership policy,
+	// cash-out protection, four-eyes OOB hooks, and campaign progress tasks.
+	Founding *founding4qnastage.Service
+	// FoundingSessions optionally verifies Founding Checkout Sessions on
+	// checkout.session.completed / checkout.session.async_payment_succeeded webhooks.
+	FoundingSessions founding4qnastage.SessionReader
+	// FoundingReferrals optionally configures Founding G5 referral holds.
+	FoundingReferrals *founding4qnastage.ReferralHoldConfig
+	// Runner is optionally bound to dispatch follow-up actions (late-sold-out
+	// refunds and Founding referral holds) from async capability tasks.
+	Runner *exactlyonce.Runner
+	// TopUps optionally links Paymentus G6 "wallet" top-up module for G9 cash-outs.
+	TopUps *moneymodule.Module[struct{}]
+	// Currencies optionally overrides supported product currencies (defaults to ["EUR"]).
+	Currencies []string
 	// Now is the clock (defaults to Store.now).
 	Now func() time.Time
 }
@@ -113,7 +130,7 @@ type Product struct {
 //   - G3 Sneat-started refunds (moneymodule.RequestAction) with 2/month cap
 //   - G5 referral commission holds (moneymodule.WithEarningHold) when configured
 func NewProduct(cfg ProductConfig) (*Product, error) {
-	if cfg.Store == nil || cfg.GrantSource == nil || cfg.Offers == nil {
+	if cfg.Store == nil || (cfg.GrantSource == nil && cfg.Founding == nil) || cfg.Offers == nil {
 		return nil, s.ErrInvalid
 	}
 	if cfg.Now == nil {
@@ -124,14 +141,41 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 	if cfg.Stripe != nil {
 		stripe = hostedStripe{inner: cfg.Stripe, p: p}
 	}
+	var batchPolicy capabilities.Hook[[]moneymodule.PaymentState, any]
+	if cfg.Founding != nil {
+		batchPolicy = p.compositeBatchPolicyHook(cfg.Founding)
+	}
+	policyHook := capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, ps moneymodule.PaymentState) (policyState, error) {
+			if cfg.Founding != nil {
+				ent := founding4qnastage.EntitlementSpaceFromMetadata(ps.Metadata, ps.SpaceID)
+				fst, matched, err := cfg.Founding.PolicyLoadTx(ctx, tx, ent, []moneymodule.PaymentState{ps})
+				if err != nil {
+					return policyState{}, err
+				}
+				if matched {
+					return policyState{isFounding: true, founding: fst}, nil
+				}
+			}
+			return p.policyHook().Load(ctx, tx, AskStageRights(ps))
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, st policyState, d *capabilities.Draft, fx capabilities.Effects) error {
+			if st.isFounding && cfg.Founding != nil {
+				return cfg.Founding.PolicyApplyTx(ctx, tx, st.founding, fx)
+			}
+			return p.policyHook().Apply(ctx, tx, st, d, fx)
+		},
+	)
 	money, err := moneymodule.New(moneymodule.Config[policyState]{
-		Product:  ProductID,
-		Scope:    cfg.Scope,
-		Stripe:   stripe,
-		Disputes: cfg.Disputes,
-		Legs:     moneymodule.LegSourceFunc(p.originLegs),
-		Policy:   moneymodule.RightsPolicy(AskStageRights, p.policyHook()),
-		Now:      cfg.Now,
+		Product:     ProductID,
+		Scope:       cfg.Scope,
+		Stripe:      stripe,
+		Disputes:    cfg.Disputes,
+		Legs:        moneymodule.LegSourceFunc(p.originLegs),
+		Policy:      policyHook,
+		BatchPolicy: batchPolicy,
+		TopUps:      cfg.TopUps,
+		Now:         cfg.Now,
 	})
 	if err != nil {
 		return nil, err
@@ -139,19 +183,46 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 	p.money = money
 
 	grantHook := p.packGrantHook()
-	grantAction, grantErr := hostedfundingdal.OnGrant(cfg.GrantSource, grantHook)
-	returnTask, retErr := hostedfundingdal.OnReturn(cfg.GrantSource, p.packReturnHook())
+	var (
+		grantAction capabilities.ActionRoute
+		grantErr    error
+		returnTask  capabilities.Task
+		retErr      error
+	)
+	if cfg.GrantSource != nil {
+		grantAction, grantErr = hostedfundingdal.OnGrant(cfg.GrantSource, grantHook)
+		returnTask, retErr = hostedfundingdal.OnReturn(cfg.GrantSource, p.packReturnHook())
+	}
 	var (
 		otherSessions capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any]
 		checkoutRoute *capabilities.Route
 		checkoutErr   error
 	)
-	if cfg.CheckoutVerifier != nil {
-		if cfg.Subscriptions != nil {
-			otherSessions, checkoutErr = hostedfundingdal.OtherSessionsHook(cfg.GrantSource, cfg.CheckoutVerifier, grantHook)
-		} else {
+	if cfg.Subscriptions != nil {
+		var packOther capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any]
+		if cfg.CheckoutVerifier != nil {
+			packOther, checkoutErr = hostedfundingdal.OtherSessionsHook(cfg.GrantSource, cfg.CheckoutVerifier, grantHook)
+		}
+		if checkoutErr == nil {
+			otherSessions = combineOtherSessions(packOther, cfg.Founding, cfg.FoundingSessions)
+		}
+	} else {
+		switch {
+		case cfg.CheckoutVerifier != nil && cfg.Founding != nil && cfg.FoundingSessions != nil:
+			packFetcher, err := hostedfundingdal.OtherSessionsHook(cfg.GrantSource, cfg.CheckoutVerifier, grantHook)
+			if err != nil {
+				checkoutErr = err
+			} else {
+				combined := combineOtherSessions(packFetcher, cfg.Founding, cfg.FoundingSessions)
+				r := onCombinedCheckoutSessionRoute(combined)
+				checkoutRoute = &r
+			}
+		case cfg.CheckoutVerifier != nil:
 			var r capabilities.Route
 			r, checkoutErr = hostedfundingdal.OnCheckoutSession(cfg.GrantSource, cfg.CheckoutVerifier, grantHook)
+			checkoutRoute = &r
+		case cfg.Founding != nil && cfg.FoundingSessions != nil:
+			r := cfg.Founding.OnCheckoutSessionRoute(hostedfundingdal.CheckoutSessionEventTypes, cfg.FoundingSessions)
 			checkoutRoute = &r
 		}
 	}
@@ -159,9 +230,11 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 		return nil, err
 	}
 	actions := []capabilities.ActionRoute{
-		grantAction,
 		p.returnRequestRoute(),
 		moneymodule.RequestAction(money, p.refundRequestHook()),
+	}
+	if cfg.GrantSource != nil {
+		actions = append([]capabilities.ActionRoute{grantAction}, actions...)
 	}
 	if cfg.Referrals != nil {
 		refAction, err := p.referralCommissionRoute(*cfg.Referrals)
@@ -174,7 +247,34 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 	if checkoutRoute != nil {
 		events = append(events, *checkoutRoute)
 	}
-	tasks := append(money.Tasks(), returnTask)
+	tasks := money.Tasks()
+	if cfg.GrantSource != nil {
+		tasks = append(tasks, returnTask)
+	}
+	if cfg.Founding != nil {
+		actions = append(actions,
+			cfg.Founding.ScheduleExpiryRoute(),
+			moneymodule.CashOutAction(money, cfg.Store.db, cfg.Founding.CashOutHook()),
+			moneymodule.RecordOutOfBandRefundAction(money, cfg.Founding.ApproveOutOfBandRefundHook()),
+			moneymodule.ReverseOutOfBandRefundAction(money, cfg.Founding.ReverseOutOfBandRefundHook()),
+		)
+		tasks = append(tasks,
+			cfg.Founding.ExpireOrderTask(),
+			founding4qnastage.RefreshProgressTask(cfg.Now),
+			p.lateSoldOutRefundTask(cfg.Runner),
+		)
+		if cfg.Subscriptions != nil || checkoutRoute != nil {
+			events = append(events, cfg.Founding.SessionExpiredRoute())
+		}
+		if refCfg := foundingRefConfig(cfg); refCfg != nil {
+			frefAction, frefErr := founding4qnastage.ReferralCommissionRoute(*refCfg, cfg.Now)
+			if frefErr != nil {
+				return nil, frefErr
+			}
+			actions = append(actions, frefAction)
+			tasks = append(tasks, p.foundingReferralDispatchTask(refCfg, cfg.Runner))
+		}
+	}
 	if cfg.Subscriptions != nil {
 		subs, err := p.newSubscriptionsModule(*cfg.Subscriptions, otherSessions)
 		if err != nil {
@@ -185,15 +285,291 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 		tasks = append(tasks, subs.Tasks...)
 		actions = append(actions, subs.Actions...)
 	}
+	currencies := cfg.Currencies
+	if len(currencies) == 0 {
+		currencies = []string{"EUR"}
+	}
 	p.Capability, err = capabilities.NewProduct(capabilities.Spec{
 		ID:           ProductID,
-		Currencies:   []string{"EUR"},
+		Currencies:   currencies,
 		TopUpAllowed: true,
 		Events:       events,
 		Tasks:        tasks,
 		Actions:      actions,
 	})
 	return p, err
+}
+
+type taggedSessionValue struct {
+	founding bool
+	inner    any
+}
+
+type compositeOtherSessionsHook struct {
+	pack     capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any]
+	founding *founding4qnastage.CheckoutSessionHook
+}
+
+func combineOtherSessions(
+	pack capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any],
+	fm *founding4qnastage.Service,
+	sessions founding4qnastage.SessionReader,
+) capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any] {
+	var fh *founding4qnastage.CheckoutSessionHook
+	if fm != nil && sessions != nil {
+		fh = fm.SettleCheckoutSessionHook(sessions)
+	}
+	if fh == nil {
+		return pack
+	}
+	return &compositeOtherSessionsHook{pack: pack, founding: fh}
+}
+
+func (c *compositeOtherSessionsHook) FetchSession(ctx context.Context, ev capabilities.Event, sess stripeplumbing.SetupSession) (any, error) {
+	if sess.Metadata["founding_order"] != "" {
+		if c.founding == nil {
+			return nil, fmt.Errorf("%w: founding session handler unbound", exactlyonce.ErrRefused)
+		}
+		v, err := c.founding.FetchSession(ctx, ev, sess)
+		if err != nil {
+			return nil, err
+		}
+		return taggedSessionValue{founding: true, inner: v}, nil
+	}
+	if pf, ok := c.pack.(stripesubs.OtherSessionFetcher); ok {
+		v, err := pf.FetchSession(ctx, ev, sess)
+		if err != nil {
+			return nil, err
+		}
+		return taggedSessionValue{founding: false, inner: v}, nil
+	}
+	return nil, fmt.Errorf("%w: non-founding payment checkout session unsupported", exactlyonce.ErrRefused)
+}
+
+func (c *compositeOtherSessionsHook) LoadWithFetched(ctx context.Context, tx dal.ReadTransaction, msg capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], fetched any) (any, error) {
+	tv, ok := fetched.(taggedSessionValue)
+	if !ok {
+		return nil, s.ErrConflict
+	}
+	if tv.founding {
+		st, err := c.founding.LoadWithFetched(ctx, tx, msg, tv.inner)
+		if err != nil {
+			return nil, err
+		}
+		return taggedSessionValue{founding: true, inner: st}, nil
+	}
+	if pf, ok := c.pack.(stripesubs.OtherSessionFetcher); ok {
+		st, err := pf.LoadWithFetched(ctx, tx, msg, tv.inner)
+		if err != nil {
+			return nil, err
+		}
+		return taggedSessionValue{founding: false, inner: st}, nil
+	}
+	return nil, s.ErrConflict
+}
+
+func (c *compositeOtherSessionsHook) Load(ctx context.Context, tx dal.ReadTransaction, msg capabilities.Message[capabilities.Event, stripeplumbing.SetupSession]) (any, error) {
+	if msg.Fetched.Metadata["founding_order"] != "" && c.founding != nil {
+		st, err := c.founding.Load(ctx, tx, msg)
+		if err != nil {
+			return nil, err
+		}
+		return taggedSessionValue{founding: true, inner: st}, nil
+	}
+	if c.pack != nil {
+		st, err := c.pack.Load(ctx, tx, msg)
+		if err != nil {
+			return nil, err
+		}
+		return taggedSessionValue{founding: false, inner: st}, nil
+	}
+	return nil, s.ErrConflict
+}
+
+func (c *compositeOtherSessionsHook) Apply(ctx context.Context, tx dal.ReadwriteTransaction, st any, d *capabilities.Draft, fx capabilities.Effects) error {
+	tv, ok := st.(taggedSessionValue)
+	if !ok {
+		return s.ErrConflict
+	}
+	if tv.founding {
+		return c.founding.Apply(ctx, tx, tv.inner, d, fx)
+	}
+	if c.pack != nil {
+		return c.pack.Apply(ctx, tx, tv.inner, d, fx)
+	}
+	return s.ErrConflict
+}
+
+func onCombinedCheckoutSessionRoute(hook capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any]) capabilities.Route {
+	fetcher := hook.(stripesubs.OtherSessionFetcher)
+	return capabilities.OnEvents(hostedfundingdal.CheckoutSessionEventTypes, func(ctx context.Context, ev capabilities.Event) (any, error) {
+		var sess stripeplumbing.SetupSession
+		_ = json.Unmarshal(ev.Object, &sess)
+		sess.Live = ev.Live
+		return fetcher.FetchSession(ctx, ev, sess)
+	}, capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, m capabilities.Message[capabilities.Event, any]) (any, error) {
+			return fetcher.LoadWithFetched(ctx, tx, capabilities.Message[capabilities.Event, stripeplumbing.SetupSession]{Msg: m.Msg}, m.Fetched)
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, st any, d *capabilities.Draft, fx capabilities.Effects) error {
+			return hook.Apply(ctx, tx, st, d, fx)
+		},
+	))
+}
+
+func foundingRefConfig(cfg ProductConfig) *founding4qnastage.ReferralHoldConfig {
+	if cfg.FoundingReferrals != nil {
+		return cfg.FoundingReferrals
+	}
+	if cfg.Founding != nil {
+		return cfg.Founding.Referrals()
+	}
+	return nil
+}
+
+type compositeBatchPolicyState struct {
+	founding   []*founding4qnastage.PolicyApplyState
+	nonFounding []policyState
+}
+
+func (p *Product) compositeBatchPolicyHook(fm *founding4qnastage.Service) capabilities.Hook[[]moneymodule.PaymentState, any] {
+	return moneymodule.BatchPolicyHook(capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, states []moneymodule.PaymentState) (any, error) {
+			bySpace := map[string][]moneymodule.PaymentState{}
+			var nonFounding []moneymodule.PaymentState
+			for _, ps := range states {
+				resolvedSpace, matched, err := fm.ResolvePaymentMembershipTx(ctx, tx, ps)
+				if err != nil {
+					return nil, err
+				}
+				if matched {
+					bySpace[resolvedSpace] = append(bySpace[resolvedSpace], ps)
+				} else {
+					nonFounding = append(nonFounding, ps)
+				}
+			}
+			var out compositeBatchPolicyState
+			for sp, list := range bySpace {
+				st, _, err := fm.PolicyLoadForSpaceTx(ctx, tx, sp, list)
+				if err != nil {
+					return nil, err
+				}
+				if st != nil {
+					out.founding = append(out.founding, st)
+				}
+			}
+			regHook := p.policyHook()
+			for _, ps := range nonFounding {
+				pst, err := regHook.Load(ctx, tx, AskStageRights(ps))
+				if err != nil {
+					return nil, err
+				}
+				if pst.writePurchase || pst.fenceSub {
+					out.nonFounding = append(out.nonFounding, pst)
+				}
+			}
+			return out, nil
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, raw any, d *capabilities.Draft, fx capabilities.Effects) error {
+			out, _ := raw.(compositeBatchPolicyState)
+			for _, st := range out.founding {
+				if err := fm.PolicyApplyTx(ctx, tx, st, fx); err != nil {
+					return err
+				}
+			}
+			regHook := p.policyHook()
+			for _, pst := range out.nonFounding {
+				if err := regHook.Apply(ctx, tx, pst, d, fx); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	))
+}
+
+func (p *Product) lateSoldOutRefundTask(runner *exactlyonce.Runner) capabilities.Task {
+	return capabilities.OnWork(founding4qnastage.EffectLateSoldOutRefund, actionWork{
+		fn: func(ctx context.Context, ref capabilities.TaskRef) (string, error) {
+			if runner == nil {
+				return "unwired", nil
+			}
+			action := exactlyonce.Action{
+				ID:      founding4qnastage.HashActionID("rr", ref.Refs["order"], ref.Refs["pi"]),
+				Product: ProductID,
+				Type:    moneymodule.ActionRefundRequest,
+				Refs: map[string]string{
+					"pi":      ref.Refs["pi"],
+					"mode":    ref.Refs["mode"],
+					"account": ref.Refs["account"],
+					"space":   ref.Refs["space"],
+					"order":   ref.Refs["order"],
+					"reason":  founding4qnastage.ReasonLateSoldOut,
+					"kind":    RefundKindLateSoldOut,
+				},
+			}
+			res, err := runner.RunAction(ctx, action)
+			if err != nil {
+				if errors.Is(err, exactlyonce.ErrRefused) {
+					return "refused", nil
+				}
+				return "", err
+			}
+			return string(res.Outcome), nil
+		},
+	})
+}
+
+func (p *Product) foundingReferralDispatchTask(cfg *founding4qnastage.ReferralHoldConfig, runner *exactlyonce.Runner) capabilities.Task {
+	return capabilities.OnWork(founding4qnastage.EffectFoundingReferral, actionWork{
+		fn: func(ctx context.Context, ref capabilities.TaskRef) (string, error) {
+			if runner == nil || cfg == nil || cfg.Spaces == nil {
+				return "unwired", nil
+			}
+			spaceID, orderID, referrer := ref.Refs["space"], ref.Refs["order"], ref.Refs["referrer"]
+			if spaceID == "" || orderID == "" || referrer == "" {
+				return "invalid", nil
+			}
+			beneficiarySpace, err := cfg.Spaces.Resolve(ctx, referrer)
+			if err != nil {
+				if record.IsNotFound(err) {
+					return "referrer_gone", nil
+				}
+				return "", err
+			}
+			if beneficiarySpace == "" || beneficiarySpace == spaceID {
+				return "no_commission", nil
+			}
+			res, err := runner.RunAction(ctx, founding4qnastage.FoundingReferralAction(spaceID, orderID, beneficiarySpace))
+			if err != nil {
+				if errors.Is(err, exactlyonce.ErrRefused) {
+					return "refused", nil
+				}
+				return "", err
+			}
+			return string(res.Outcome), nil
+		},
+	})
+}
+
+type actionWork struct {
+	fn func(context.Context, capabilities.TaskRef) (string, error)
+}
+
+func (w actionWork) Load(context.Context, dal.ReadTransaction, capabilities.TaskRef) (any, error) {
+	return nil, nil
+}
+func (w actionWork) Apply(context.Context, dal.ReadwriteTransaction, capabilities.TaskRef, any, *capabilities.Draft, capabilities.Effects) error {
+	return nil
+}
+func (w actionWork) Call(ctx context.Context, ref capabilities.TaskRef, _ any) (any, error) {
+	return w.fn(ctx, ref)
+}
+func (w actionWork) Complete(_ context.Context, _ dal.ReadwriteTransaction, _ capabilities.TaskRef, result any, d *capabilities.Draft, _ capabilities.Effects) error {
+	if s, ok := result.(string); ok && d != nil && s != "" {
+		d.Outcome = s
+	}
+	return nil
 }
 
 // hashActionID formats a valid exactlyonce action ID "{prefix}_{32 hex chars}"
@@ -523,8 +899,14 @@ func (p *Product) resolvePaymentTarget(ctx context.Context, pay moneymodule.Paym
 	}
 	space := pay.Metadata[stripemeta.KeySpace]
 	ref := pay.Metadata[stripemeta.KeyRef]
+	var db dal.DB
+	if p.cfg.GrantSource != nil && p.cfg.GrantSource.Store != nil {
+		db = p.cfg.GrantSource.Store.Database()
+	} else if p.cfg.Store != nil {
+		db = p.cfg.Store.db
+	}
 	var target hostedTarget
-	err := p.cfg.GrantSource.Store.Database().RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+	err := db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 		target, err = p.readHostedTargetTx(ctx, tx, pay.ID)
 		if err != nil || target.found || space == "" {
 			return err
@@ -541,7 +923,7 @@ func (p *Product) resolvePaymentTarget(ctx context.Context, pay moneymodule.Paym
 			return err
 		}
 		if space != "" {
-			err = p.cfg.GrantSource.Store.Database().RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+			err = db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 				target, err = p.readSubscriptionTargetTx(ctx, tx, pay.ID, space, ref)
 				return err
 			})
@@ -622,6 +1004,9 @@ func (p *Product) readSubscriptionTargetTx(ctx context.Context, tx dal.ReadTrans
 }
 
 func (p *Product) readHostedTargetTx(ctx context.Context, tx dal.ReadTransaction, pi string) (hostedTarget, error) {
+	if p.cfg.GrantSource == nil {
+		return hostedTarget{}, nil
+	}
 	store := p.cfg.GrantSource.Store
 	ftx, err := store.FundingTransaction(ctx, tx)
 	if err != nil {
@@ -712,10 +1097,20 @@ func (p *Product) originLegs(ctx context.Context, tx dal.ReadTransaction, pay mo
 		}
 		return moneymodule.Origin{Header: paymentreversal.Header{Product: ProductID, SpaceID: space, Live: pay.Live}}, nil
 	}
+	if p.cfg.Founding != nil {
+		entitleSpace := founding4qnastage.EntitlementSpaceFromMetadata(pay.Metadata, space)
+		if origin, found, err := founding4qnastage.OriginLegs(ctx, tx, entitleSpace, pay); err != nil {
+			return moneymodule.Origin{}, err
+		} else if found {
+			return origin, nil
+		}
+	}
 	return moneymodule.Origin{}, fmt.Errorf("%w: payment %s has no askstage record", moneymodule.ErrFundingNotBooked, pay.ID)
 }
 
 type policyState struct {
+	isFounding    bool
+	founding      *founding4qnastage.PolicyApplyState
 	writePurchase bool
 	key           *record.Key
 	restricted    bool

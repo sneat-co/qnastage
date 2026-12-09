@@ -37,10 +37,11 @@ func TestVersionedStudioTermsMatchTheApprovedCatalogue(t *testing.T) {
 			order := p.HostedOrder{PriceID: price.ID, SKU: price.LookupKey, AmountMinor: price.AmountMinor, Interval: price.Interval, IntervalCount: price.Count}
 			active := map[string]p.HostedPrice{price.LookupKey: price}
 			if offer.Recurring() {
-				_, err := NewSubscriptionCatalog(active)
-				require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
-				catalog, err := NewSubscriptionCatalog(nil, price)
+				catalog, err := NewSubscriptionCatalog(active)
 				require.NoError(t, err)
+				gotPrice, _, err := catalog.Price(offer)
+				require.NoError(t, err)
+				require.Equal(t, price.ID, gotPrice.ID)
 				got, notice, err := catalog.OriginalOffer(order)
 				require.NoError(t, err)
 				require.Equal(t, offer, got)
@@ -51,10 +52,11 @@ func TestVersionedStudioTermsMatchTheApprovedCatalogue(t *testing.T) {
 				_, err = offer.PackUnitCentsV1()
 				require.ErrorIs(t, err, ErrConflict)
 			} else {
-				_, err := NewPackCatalog(active)
-				require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
-				catalog, err := NewPackCatalog(nil, price)
+				catalog, err := NewPackCatalog(active)
 				require.NoError(t, err)
+				gotPrice, err := catalog.price(offer)
+				require.NoError(t, err)
+				require.Equal(t, price.ID, gotPrice.ID)
 				got, err := catalog.OriginalOffer(order)
 				require.NoError(t, err)
 				require.Equal(t, offer, got)

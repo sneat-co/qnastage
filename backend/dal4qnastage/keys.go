@@ -157,3 +157,47 @@ func NewAskQuestionsRef(spaceID coretypes.SpaceID) dal.CollectionRef {
 func NewPrivatePackOfferKey(userID, offerID string) *record.Key {
 	return record.NewKeyWithParentAndID(dal4userus.NewUserExtKey(userID, const4qnastage.ExtensionID), "privatePackOffers", offerID)
 }
+
+// NewUserExtKey is users/{userID}/ext/qnastage.
+func NewUserExtKey(userID string) *record.Key {
+	return dal4userus.NewUserExtKey(userID, const4qnastage.ExtensionID)
+}
+
+// NewFoundingConfigKey is ext/qnastage/foundingConfig/{campaignID}.
+func NewFoundingConfigKey(campaignID string) *record.Key {
+	root := record.NewKeyWithID(const4qnastage.ExtCollection, const4qnastage.ExtensionIDString)
+	return record.NewKeyWithParentAndID(root, const4qnastage.FoundingConfigCollection, campaignID)
+}
+
+// FoundingTierKeyID returns the composite document ID {campaignID}_{tier}.
+func FoundingTierKeyID(campaignID, tier string) string {
+	return campaignID + "_" + tier
+}
+
+// NewFoundingTierKey is ext/qnastage/foundingTiers/{campaignID}_{tier}.
+func NewFoundingTierKey(campaignID, tier string) *record.Key {
+	root := record.NewKeyWithID(const4qnastage.ExtCollection, const4qnastage.ExtensionIDString)
+	return record.NewKeyWithParentAndID(root, const4qnastage.FoundingTiersCollection, FoundingTierKeyID(campaignID, tier))
+}
+
+// NewFoundingDirectoryKey is ext/qnastage/foundingDirectory/{membershipID}.
+func NewFoundingDirectoryKey(membershipID string) *record.Key {
+	root := record.NewKeyWithID(const4qnastage.ExtCollection, const4qnastage.ExtensionIDString)
+	return record.NewKeyWithParentAndID(root, const4qnastage.FoundingDirectoryCollection, membershipID)
+}
+
+// NewFoundingDirectoryRef is the collection ext/qnastage/foundingDirectory.
+func NewFoundingDirectoryRef() dal.CollectionRef {
+	root := record.NewKeyWithID(const4qnastage.ExtCollection, const4qnastage.ExtensionIDString)
+	return dal.NewCollectionRef(const4qnastage.FoundingDirectoryCollection, "", root)
+}
+
+// NewFoundingOrderKey is spaces/{spaceID}/ext/qnastage/foundingOrders/{orderID}.
+func NewFoundingOrderKey(spaceID coretypes.SpaceID, orderID string) *record.Key {
+	return record.NewKeyWithParentAndID(NewSpaceRecordKey(spaceID), const4qnastage.FoundingOrdersCollection, orderID)
+}
+
+// NewFoundingOrdersRef is the collection spaces/{spaceID}/ext/qnastage/foundingOrders.
+func NewFoundingOrdersRef(spaceID coretypes.SpaceID) dal.CollectionRef {
+	return dal.NewCollectionRef(const4qnastage.FoundingOrdersCollection, "", NewSpaceRecordKey(spaceID))
+}

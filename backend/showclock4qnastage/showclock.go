@@ -42,6 +42,13 @@ const (
 	// MaxVideoShowsPerDay is the per-Space guard (REQ per-day-guard), per
 	// UTC day (owner question Q4's default).
 	MaxVideoShowsPerDay = 3
+
+	// Named E3 / studio-pricing-v1 timing constants for Solo Creator and Studio plans.
+	SoloIncludedLimit     = 90 * time.Minute
+	StudioIncludedLimit   = 120 * time.Minute
+	PlanRoomOpensBefore   = 10 * time.Minute
+	PlanNotLiveCloseAfter = 5 * time.Minute
+	PlanMaxLimit          = 4 * time.Hour
 )
 
 // Limits are one kind of show's timing rules: a regular video show's (the
@@ -69,12 +76,41 @@ var DemoLimits = Limits{
 	WrapUp: WrapUp, FirstWarning: 5 * time.Minute, SecondWarning: SecondWarning,
 }
 
+// SoloLimits are Solo Creator (solo-v1) timing rules: 90m live + 15m total pre-live window.
+var SoloLimits = Limits{
+	RoomOpensBefore: PlanRoomOpensBefore, NotLiveCloseAfter: PlanNotLiveCloseAfter,
+	IncludedLimit: SoloIncludedLimit, ExtensionStep: ExtensionStep, MaxLimit: PlanMaxLimit,
+	MaxExtensions: int((PlanMaxLimit - SoloIncludedLimit) / ExtensionStep),
+	WrapUp: WrapUp, FirstWarning: FirstWarning, SecondWarning: SecondWarning,
+}
+
+// StudioLimits are Studio (studio-v1) timing rules: 120m live + 15m total pre-live window.
+var StudioLimits = Limits{
+	RoomOpensBefore: PlanRoomOpensBefore, NotLiveCloseAfter: PlanNotLiveCloseAfter,
+	IncludedLimit: StudioIncludedLimit, ExtensionStep: ExtensionStep, MaxLimit: PlanMaxLimit,
+	MaxExtensions: int((PlanMaxLimit - StudioIncludedLimit) / ExtensionStep),
+	WrapUp: WrapUp, FirstWarning: FirstWarning, SecondWarning: SecondWarning,
+}
+
 // LimitsFor is a demo's or a regular show's rules.
 func LimitsFor(demo bool) Limits {
+	return LimitsForOffer("", demo)
+}
+
+// LimitsForOffer returns the show timing limits for offerVersion ("solo-v1",
+// "studio-v1", or "" for legacy regular shows) and demo flag.
+func LimitsForOffer(offerVersion string, demo bool) Limits {
 	if demo {
 		return DemoLimits
 	}
-	return RegularLimits
+	switch offerVersion {
+	case "solo-v1":
+		return SoloLimits
+	case "studio-v1":
+		return StudioLimits
+	default:
+		return RegularLimits
+	}
 }
 
 // ErrInvalidClock: a ShowClock that breaks the rules.
@@ -88,10 +124,12 @@ type ShowClock struct {
 	Extensions int
 	// Demo applies DemoLimits instead of RegularLimits.
 	Demo bool
+	// OfferVersion optionally selects solo-v1 or studio-v1 limits.
+	OfferVersion string
 }
 
 // Limits are the rules this clock follows.
-func (c ShowClock) Limits() Limits { return LimitsFor(c.Demo) }
+func (c ShowClock) Limits() Limits { return LimitsForOffer(c.OfferVersion, c.Demo) }
 
 // Validate checks whole-second times, a go-live inside the go-live window,
 // and 0..MaxExtensions extensions, none before go-live.

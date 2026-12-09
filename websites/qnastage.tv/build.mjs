@@ -1,5 +1,5 @@
 // Build: copy public/ to dist/, then expand <!--@include name--> (partials/name.html)
-// and the price table and references (prices.json) at build time. No dependencies.
+// and offer JSON data at build time. No dependencies.
 // <!--@include analytics--> is Google Analytics: it expands to nothing while
 // analytics.json has an empty ga4MeasurementId.
 // Every English page is also written in each locale of i18n.mjs (dist/<locale>/...),
@@ -22,57 +22,14 @@ const CHECK = process.argv[2] === 'check' ? process.argv[3] : null;
 const I18N = process.env.QNASTAGE_I18N_DIR || 'i18n';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
-const bands = JSON.parse(read('prices.json'));
 // The website previews the same frozen amounts the backend verifies.
 const studioOffers = JSON.parse(read('../../backend/showpurchase/studio-pricing-v1.json'));
+const foundingOffers = JSON.parse(read('../../backend/showpurchase/founding-membership-v1.json'));
 // GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
 const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
 if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
-const showPrices = (b) => [b.single, b.single - 4, b.single - 8, b.weeklyTotal / 4, b.yearlyTotal / 12];
-const llmsBands = bands.map((b) => {
-  const [single, pack5, pack10, weekly, monthly] = showPrices(b);
-  return `${b.label.replace(/–/g, '-')}: €${single} one show, €${pack5 * 5} 5-pack total (€${pack5}/show), €${pack10 * 10} 10-pack total (€${pack10}/show), €${weekly}/show weekly host (€${b.weeklyTotal} every 4 weeks), €${monthly}/show monthly host (€${b.yearlyTotal} once a year)`;
-}).join('; ');
-const euro = (loc) => new Intl.NumberFormat(loc.lang, {
-  style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2,
-});
-
-const priceTable = (loc, t) => {
-  const num = new Intl.NumberFormat(loc.lang, { useGrouping: 'always' }); // es would write 1000 but 10.000
-  const eur = euro(loc);
-  const choosePlan = t('Choose plan');
-  const rows = bands.map((b, tier) => {
-    const label = b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to'));
-    const [singleNum, pack5Num, pack10Num, weeklyNum, monthlyNum] = showPrices(b);
-    const single = eur.format(singleNum);
-    const pack5 = eur.format(pack5Num);
-    const pack5Total = t('{total} total').replace('{total}', eur.format(pack5Num * 5));
-    const pack10 = eur.format(pack10Num);
-    const pack10Total = t('{total} total').replace('{total}', eur.format(pack10Num * 10));
-    const weekly = eur.format(weeklyNum);
-    const weeklyTotal = t('{total} / 4 wks').replace('{total}', eur.format(b.weeklyTotal));
-    const monthly = eur.format(monthlyNum);
-    const yearlyTotal = t('{total} / yr').replace('{total}', eur.format(b.yearlyTotal));
-    const allowance = t('{minutes} person-minutes').replace('{minutes}', num.format(b.roomPersonMinutes));
-    const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=pack5" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
-    const perShowSuffix = `<span class="price-unit">${t('/show')}</span>`;
-    const cell = (plan, planName, price, sub = '', withUnit = false) =>
-      `<a class="price-link" href="/checkout?tier=${tier}&amp;plan=${plan}" aria-label="${planName} · ${label} · ${price}${withUnit ? t('/show') : ''}${sub ? ' · ' + sub : ''}">${price}${withUnit ? perShowSuffix : ''}${sub ? `<small class="price-sub">${sub}</small>` : ''}</a>`;
-    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${cell('pack1', t('One show'), single)}</td><td>${cell('pack5', t('5-pack'), pack5, pack5Total, true)}</td><td>${cell('pack10', t('10-pack'), pack10, pack10Total, true)}</td><td>${cell('weekly', t('Weekly host'), weekly, weeklyTotal, true)}</td><td class="price-recommended">${cell('monthly', t('Monthly host'), monthly, yearlyTotal, true)}</td></tr>`;
-  }).join('');
-  return `<table class="price-comparison" aria-labelledby="prices-per-show">
-<thead><tr>
-<th scope="col" class="price-plan-heading">${t('Subscribers or followers')}<small id="prices-per-show">${t('Per show · VAT included')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('One show')}</span><small>${t('Pay once, no subscription')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('5-pack')}</span><small>${t('5 shows, pay once')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('10-pack')}</span><small>${t('10 shows, pay once')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Weekly host')}</span><small>${t('4 shows every 4 weeks')}</small></th>
-<th scope="col" class="price-plan-heading price-recommended"><span class="price-recommendation">${t('Recommended')}</span><span class="price-plan-name">${t('Monthly host')}</span><small>${t('12 shows a year')}</small></th>
-</tr></thead>
-<tbody>${rows}</tbody></table>`;
-};
 // strings the build itself writes into locale pages
-const BUILD_KEYS = ['{minutes} person-minutes', '/show', '{total} total', '{total} / 4 wks', '{total} / yr', 'Up to', 'Per show · VAT included', 'Subscribers or followers', 'One show', 'Pay once, no subscription', '5-pack', '5 shows, pay once', '10-pack', '10 shows, pay once', 'Weekly host', '4 shows every 4 weeks', 'Monthly host', '12 shows a year', 'Recommended', 'Choose plan', 'Price', 'Per show', 'VAT included', 'Select', 'Language', 'The legal text is available in English only for now.'];
+const BUILD_KEYS = ['Language', 'The legal text is available in English only for now.'];
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.
@@ -88,7 +45,7 @@ const localDates = (html, loc) => html.replace(/(<time datetime="(\d{4}-\d{2}-\d
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const urlOf = (f, root) => '/' + path.relative(root, f).split(path.sep).join('/').replace(/index\.html$/, '');
-const NAV = ['/how-it-works/', '/pricing/', '/earn/'];
+const NAV = ['/how-it-works/', '/pricing/', '/founding-membership/', '/earn/'];
 
 // English page with partials expanded (prices still a marker)
 // The one place a page may name Google: the analytics partial, verbatim (check()).
@@ -222,7 +179,7 @@ const decodeEntities = (value) => String(value ?? '').replaceAll('&amp;', '&').r
 
 // Core pages carry WebPage + BreadcrumbList JSON-LD that matches the page's own <title>,
 // description, canonical and language (Home > page), in every locale.
-const CORE = ['/how-it-works/', '/pricing/', '/earn/', '/for-your-audience/', '/about/tech-stack/', '/compare/live-qa-question-tools/'];
+const CORE = ['/how-it-works/', '/pricing/', '/founding-membership/', '/earn/', '/for-your-audience/', '/about/tech-stack/', '/compare/live-qa-question-tools/'];
 const checkCoreLd = (out, f, loc, url) => {
   if (!CORE.includes(url)) return;
   const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
@@ -337,16 +294,11 @@ for (const f of walk('public')) {
       out = out.replace('<!--@langmenu-->', () => langMenu(loc, url, loc.path ? t('Language') || 'Language' : 'Language'));
       out = seoHead(out, loc, url);
     }
-    out = out.replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
-      if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
-      // Pricing links point to the app checkout, outside the localized marketing pages.
-      if (m === '{{bands}}') return llmsBands;
-      return priceTable(loc, translateBuild);
-    });
-    out = out.replaceAll('{{singleStart}}', () => euro(loc).format(bands[0].single));
-    out = out.replaceAll('{{lowestStart}}', () => euro(loc).format(Math.min(...showPrices(bands[0]))));
     out = out.replace('<!--@studio-offer-data-->', () =>
       `<script id="qna-studio-offer-data" type="application/json">${JSON.stringify(studioOffers).replace(/</g, '\\u003c')}</script>`,
+    );
+    out = out.replace('<!--@founding-offer-data-->', () =>
+      `<script id="qna-founding-offer-data" type="application/json">${JSON.stringify(foundingOffers).replace(/</g, '\\u003c')}</script>`,
     );
     check(out, f, url);
     if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); checkGuideLd(out, f, loc, url); }

@@ -3,6 +3,239 @@ import type { ParamMap } from '@angular/router';
 
 export const checkoutTiers = paidShowAudienceBrackets;
 
+export type FoundingTierID = 'backer' | 'believer' | 'champion';
+export type FoundingCurrency = 'EUR' | 'USD';
+export type HostingOfferVersion = 'solo-v1' | 'studio-v1';
+export type HostingPlanKey =
+  | 'single'
+  | 'pack1'
+  | 'pack5'
+  | 'pack10'
+  | 'weekly'
+  | 'monthly';
+
+export interface FoundingTierSpec {
+  id: FoundingTierID;
+  name: string;
+  discountBp: number;
+  initialAllocation: number;
+  contributionMinor: Readonly<Record<FoundingCurrency, number>>;
+  effectivePowerMinor: Readonly<Record<FoundingCurrency, number>>;
+}
+
+export const FOUNDING_TIERS: readonly FoundingTierSpec[] = [
+  {
+    id: 'backer',
+    name: 'AskStage Backer',
+    discountBp: 2000,
+    initialAllocation: 200,
+    contributionMinor: { EUR: 25000, USD: 27500 },
+    effectivePowerMinor: { EUR: 31250, USD: 34375 },
+  },
+  {
+    id: 'believer',
+    name: 'AskStage Believer',
+    discountBp: 3000,
+    initialAllocation: 100,
+    contributionMinor: { EUR: 50000, USD: 55000 },
+    effectivePowerMinor: { EUR: 71429, USD: 78571 },
+  },
+  {
+    id: 'champion',
+    name: 'AskStage Champion',
+    discountBp: 5000,
+    initialAllocation: 50,
+    contributionMinor: { EUR: 100000, USD: 110000 },
+    effectivePowerMinor: { EUR: 200000, USD: 220000 },
+  },
+];
+
+export interface HostingOfferSpec {
+  version: HostingOfferVersion;
+  label: string;
+  maxOnScreen: number;
+  maxGuests: number;
+  pricesMinor: Readonly<
+    Record<FoundingCurrency, Readonly<Record<HostingPlanKey, number>>>
+  >;
+}
+
+export const HOSTING_PLAN_UNITS: Readonly<Record<HostingPlanKey, number>> = {
+  single: 1,
+  pack1: 1,
+  pack5: 5,
+  pack10: 10,
+  weekly: 4,
+  monthly: 1,
+};
+
+export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
+  {
+    version: 'solo-v1',
+    label: 'Solo Creator',
+    maxOnScreen: 3,
+    maxGuests: 2,
+    pricesMinor: {
+      EUR: {
+        single: 1200,
+        pack1: 1200,
+        pack5: 5700,
+        pack10: 10800,
+        weekly: 4200,
+        monthly: 1100,
+      },
+      USD: {
+        single: 1320,
+        pack1: 1320,
+        pack5: 6270,
+        pack10: 11880,
+        weekly: 4620,
+        monthly: 1210,
+      },
+    },
+  },
+  {
+    version: 'studio-v1',
+    label: 'Studio',
+    maxOnScreen: 6,
+    maxGuests: 5,
+    pricesMinor: {
+      EUR: {
+        single: 1900,
+        pack1: 1900,
+        pack5: 9025,
+        pack10: 17100,
+        weekly: 6600,
+        monthly: 1750,
+      },
+      USD: {
+        single: 2090,
+        pack1: 2090,
+        pack5: 9928,
+        pack10: 18810,
+        weekly: 7260,
+        monthly: 1925,
+      },
+    },
+  },
+];
+
+export function isFoundingTierID(v: unknown): v is FoundingTierID {
+  return v === 'backer' || v === 'believer' || v === 'champion';
+}
+
+export function isHostingOfferVersion(v: unknown): v is HostingOfferVersion {
+  return v === 'solo-v1' || v === 'studio-v1';
+}
+
+export function normalizeCurrency(v: unknown): FoundingCurrency {
+  return v === 'USD' ? 'USD' : 'EUR';
+}
+
+/**
+ * Resolves Founding Member price in minor cents matching Go's non-stacking rule:
+ * for packs, the lifetime discount applies off single-show base * units and
+ * never stacks on top of regular bundle discounts.
+ */
+export function resolveMemberHostingPrice(
+  offerVersion: HostingOfferVersion,
+  plan: HostingPlanKey,
+  currency: FoundingCurrency,
+  discountBp: number,
+): { regularMinor: number; memberMinor: number; savedMinor: number } {
+  const offer = HOSTING_OFFERS.find((o) => o.version === offerVersion);
+  if (!offer) return { regularMinor: 0, memberMinor: 0, savedMinor: 0 };
+  const table = offer.pricesMinor[currency];
+  const regularMinor = table[plan];
+  const bp = Math.max(0, Math.min(10000, discountBp));
+  if (bp === 0) {
+    return { regularMinor, memberMinor: regularMinor, savedMinor: 0 };
+  }
+  const baseMinor =
+    plan === 'pack1' || plan === 'pack5' || plan === 'pack10'
+      ? table.single * HOSTING_PLAN_UNITS[plan]
+      : regularMinor;
+  const discounted = Math.round((baseMinor * (10000 - bp)) / 10000);
+  const memberMinor = Math.min(regularMinor, discounted);
+  return {
+    regularMinor,
+    memberMinor,
+    savedMinor: Math.max(0, regularMinor - memberMinor),
+  };
+}
+
+export function studioCheckoutSelection(query: ParamMap) {
+  const offerValues = query.getAll('offer');
+  if (offerValues.length !== 1) return undefined;
+  const offerVersion = offerValues[0];
+  if (!isHostingOfferVersion(offerVersion)) return undefined;
+  const planValues = query.getAll('plan');
+  const plan = planValues.length === 0 ? 'pack1' : planValues[0];
+  if (planValues.length > 1 || !isCheckoutPlan(plan)) return undefined;
+  const currency = normalizeCurrency(query.get('currency'));
+  const offer = HOSTING_OFFERS.find((o) => o.version === offerVersion)!;
+  const regularMinor = offer.pricesMinor[currency][plan];
+  return {
+    offer,
+    offerVersion,
+    plan,
+    currency,
+    regularMinor,
+    withTier: FOUNDING_TIERS.map((t) => ({
+      tier: t,
+      ...resolveMemberHostingPrice(offerVersion, plan, currency, t.discountBp),
+    })),
+  };
+}
+
+export function foundingCheckoutSelection(query: ParamMap) {
+  const foundingValues = query.getAll('founding');
+  if (foundingValues.length !== 1) return undefined;
+  const tierId = foundingValues[0];
+  if (!isFoundingTierID(tierId)) return undefined;
+  const tier = FOUNDING_TIERS.find((t) => t.id === tierId)!;
+  const currency = normalizeCurrency(query.get('currency'));
+  const contributionMinor = tier.contributionMinor[currency];
+  const effectivePowerMinor = tier.effectivePowerMinor[currency];
+  const offerVal = query.get('offer');
+  let combined:
+    | {
+        offer: HostingOfferSpec;
+        plan: HostingPlanKey;
+        regularMinor: number;
+        memberMinor: number;
+        savedMinor: number;
+        creditsRemainingMinor: number;
+      }
+    | undefined;
+  if (offerVal && isHostingOfferVersion(offerVal)) {
+    const planRaw = query.get('plan') ?? 'monthly';
+    const plan: HostingPlanKey = isCheckoutPlan(planRaw) ? planRaw : 'monthly';
+    const offer = HOSTING_OFFERS.find((o) => o.version === offerVal)!;
+    const price = resolveMemberHostingPrice(
+      offerVal,
+      plan,
+      currency,
+      tier.discountBp,
+    );
+    combined = {
+      offer,
+      plan,
+      ...price,
+      creditsRemainingMinor: Math.max(0, contributionMinor - price.memberMinor),
+    };
+  }
+  return {
+    tierId,
+    tier,
+    currency,
+    contributionMinor,
+    creditsMinor: contributionMinor,
+    effectivePowerMinor,
+    combined,
+  };
+}
+
 const plans = ['pack5', 'pack10', 'pack1', 'single', 'weekly', 'monthly'] as const;
 export type CheckoutPlan = (typeof plans)[number];
 

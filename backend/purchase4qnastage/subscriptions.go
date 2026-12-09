@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,8 +18,10 @@ import (
 	"github.com/sneat-co/paymentus/backend/paymentreversal"
 	"github.com/sneat-co/paymentus/backend/stripeplumbing"
 	"github.com/sneat-co/paymentus/backend/stripesubs"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
+	"github.com/sneat-co/qnastage/backend/founding4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -36,6 +39,13 @@ type SubscriptionsConfig struct {
 	// StripeProductID is the Stripe product ID used when inline price_data is
 	// sent (optional when Catalog is used).
 	StripeProductID string
+	// ProductScopedCustomer isolates Stripe customer.balance per product.
+	ProductScopedCustomer bool
+	// TaxMode optionally resolves per-currency paid-credit tax mode
+	// (defaults to stripesubs.TaxModeOff until written Irish VAT ruling).
+	TaxMode func(currency string) string
+	// AllowUSD allows USD recurring AskStage subscriptions when configured.
+	AllowUSD bool
 }
 
 // SubscriptionCheckoutRequest opens a G7 setup-mode Checkout (SaveCard) for a
@@ -110,20 +120,26 @@ func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig, otherSessions 
 	if cfg.Stripe == nil {
 		return nil, s.ErrInvalid
 	}
+	taxMode := cfg.TaxMode
+	if taxMode == nil {
+		taxMode = func(string) string { return stripesubs.TaxModeOff }
+	}
 	return stripesubs.New(stripesubs.Config[subReadyState, subFactState]{
-		Product:        ProductID,
-		Scope:          p.cfg.Scope,
-		Stripe:         cfg.Stripe,
-		Now:            p.cfg.Now,
-		WalletFunding:  false, // AskStage has no trial: charged at once, granted on invoice.paid.
-		CardOptional:   false,
-		Ready:          capabilities.HookFuncs(p.loadSubReady, p.applySubReady),
-		Terms:          p.loadSubTerms,
-		Facts:          capabilities.HookFuncs(p.loadSubFact, p.applySubFact),
-		Refused:        capabilities.HookFuncs(p.loadSubRefused, p.applySubRefused),
-		RenewalGate:    capabilities.HookFuncs(p.loadRenewalGate, p.applyRenewalGate),
-		RenewalRefused: capabilities.HookFuncs(p.loadRenewalRefused, p.applyRenewalRefused),
-		OtherSessions:  otherSessions,
+		Product:               ProductID,
+		Scope:                 p.cfg.Scope,
+		Stripe:                cfg.Stripe,
+		Now:                   p.cfg.Now,
+		WalletFunding:         false, // AskStage has no trial: charged at once, granted on invoice.paid.
+		ProductScopedCustomer: cfg.ProductScopedCustomer,
+		TaxMode:               taxMode,
+		CardOptional:          false,
+		Ready:                 capabilities.HookFuncs(p.loadSubReady, p.applySubReady),
+		Terms:                 p.loadSubTerms,
+		Facts:                 capabilities.HookFuncs(p.loadSubFact, p.applySubFact),
+		Refused:               capabilities.HookFuncs(p.loadSubRefused, p.applySubRefused),
+		RenewalGate:           capabilities.HookFuncs(p.loadRenewalGate, p.applyRenewalGate),
+		RenewalRefused:        capabilities.HookFuncs(p.loadRenewalRefused, p.applyRenewalRefused),
+		OtherSessions:         otherSessions,
 	})
 }
 
@@ -131,14 +147,17 @@ func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig, otherSessions 
 func (p *Product) Subs() *stripesubs.Module { return p.subs }
 
 func (p *Product) resolveSubPrice(offer s.Offer, explicit stripeplumbing.SubscriptionPrice) (stripeplumbing.SubscriptionPrice, string, int, error) {
-	if offer.OfferVersion != "" {
-		return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrCheckoutPlanUnavailable
-	}
 	if _, err := offer.SubscriptionUnitCentsV1(); err != nil {
 		return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrInvalid
 	}
 	interval, count := "year", 1
-	if offer.Plan == "weekly" {
+	if offer.OfferVersion != "" {
+		if offer.Plan == "solo-monthly" || offer.Plan == "studio-monthly" {
+			interval, count = "month", 1
+		} else {
+			interval, count = "week", 4
+		}
+	} else if offer.Plan == "weekly" {
 		interval, count = "week", 4
 	}
 	cfg := p.cfg.Subscriptions
@@ -179,13 +198,174 @@ func (p *Product) resolveSubPrice(offer s.Offer, explicit stripeplumbing.Subscri
 	return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrInvalid
 }
 
+func (p *Product) discountedInlinePrice(offer s.Offer, price stripeplumbing.SubscriptionPrice, interval string, count, finalCents int) stripeplumbing.SubscriptionPrice {
+	prodID := price.ProductID
+	if p.cfg.Subscriptions != nil && p.cfg.Subscriptions.StripeProductID != "" {
+		prodID = p.cfg.Subscriptions.StripeProductID
+	}
+	if prodID == "" && p.cfg.Subscriptions != nil && p.cfg.Subscriptions.Catalog != nil {
+		if hp, _, err := p.cfg.Subscriptions.Catalog.Price(offer); err == nil && hp.ProductID != "" {
+			prodID = hp.ProductID
+		}
+	}
+	if price.Price == "" || prodID != "" {
+		return stripeplumbing.SubscriptionPrice{
+			Currency:      subCurrency(offer.Currency),
+			ProductID:     prodID,
+			UnitAmount:    int64(finalCents),
+			Interval:      interval,
+			IntervalCount: count,
+		}
+	}
+	return price
+}
+
+func removePeriodKey(keys []string, target string) ([]string, bool) {
+	for i, k := range keys {
+		if k == target {
+			out := make([]string, 0, len(keys)-1)
+			out = append(out, keys[:i]...)
+			out = append(out, keys[i+1:]...)
+			return out, true
+		}
+	}
+	return keys, false
+}
+
+func resolveMemberFoundingSpaceTx(ctx context.Context, tx dal.ReadTransaction, entitleSpace, subscriberUID string) (string, dbo4qnastage.SpaceDbo, bool, error) {
+	trySpace := func(spaceID string) (dbo4qnastage.SpaceDbo, bool, error) {
+		if coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+			return dbo4qnastage.SpaceDbo{}, false, nil
+		}
+		var sp dbo4qnastage.SpaceDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)), &sp)); err != nil {
+			if record.IsNotFound(err) {
+				return dbo4qnastage.SpaceDbo{}, false, nil
+			}
+			return dbo4qnastage.SpaceDbo{}, false, err
+		}
+		if sp.Founding == nil {
+			return dbo4qnastage.SpaceDbo{}, false, nil
+		}
+		return sp, true, nil
+	}
+	if sp, ok, err := trySpace(entitleSpace); err != nil || ok {
+		return entitleSpace, sp, ok, err
+	}
+	if subscriberUID == "" {
+		return "", dbo4qnastage.SpaceDbo{}, false, nil
+	}
+	var u dbo4qnastage.UserExtDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewUserExtKey(subscriberUID), &u)); err != nil {
+		if record.IsNotFound(err) {
+			return "", dbo4qnastage.SpaceDbo{}, false, nil
+		}
+		return "", dbo4qnastage.SpaceDbo{}, false, err
+	}
+	if u.FoundingSpaceID != "" && u.FoundingSpaceID != entitleSpace {
+		sp, ok, err := trySpace(u.FoundingSpaceID)
+		return u.FoundingSpaceID, sp, ok, err
+	}
+	return "", dbo4qnastage.SpaceDbo{}, false, nil
+}
+
+func loadDiscountKeyAddTx(ctx context.Context, tx dal.ReadTransaction, entitleSpace, subscriberUID, periodKey string) (*record.Key, *dbo4qnastage.FoundingMembershipDbo, error) {
+	if periodKey == "" {
+		return nil, nil, nil
+	}
+	spaceID, sp, ok, err := resolveMemberFoundingSpaceTx(ctx, tx, entitleSpace, subscriberUID)
+	if err != nil || !ok {
+		return nil, nil, err
+	}
+	if sp.Founding.Status != founding4qnastage.StatusActive {
+		return nil, nil, s.ErrConflict
+	}
+	for _, k := range sp.Founding.ActiveDiscountedPeriodKeys {
+		if k == periodKey {
+			return nil, nil, nil
+		}
+	}
+	if len(sp.Founding.ActiveDiscountedPeriodKeys) >= founding4qnastage.MaxConcurrentDiscountedPeriods {
+		return nil, nil, mapActionErr(founding4qnastage.ErrConcurrentPeriodCap)
+	}
+	fm := *sp.Founding
+	fm.ActiveDiscountedPeriodKeys = append(append([]string(nil), sp.Founding.ActiveDiscountedPeriodKeys...), periodKey)
+	return dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)), &fm, nil
+}
+
+func loadDiscountKeyReleaseTx(ctx context.Context, tx dal.ReadTransaction, entitleSpace, subscriberUID, periodKey string) (*record.Key, *dbo4qnastage.FoundingMembershipDbo, error) {
+	if periodKey == "" {
+		return nil, nil, nil
+	}
+	trySpace := func(spaceID string) (*record.Key, *dbo4qnastage.FoundingMembershipDbo, bool, error) {
+		if coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+			return nil, nil, false, nil
+		}
+		spKey := dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID))
+		var sp dbo4qnastage.SpaceDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(spKey, &sp)); err != nil {
+			if record.IsNotFound(err) {
+				return nil, nil, false, nil
+			}
+			return nil, nil, false, err
+		}
+		if sp.Founding == nil {
+			return nil, nil, false, nil
+		}
+		next, removed := removePeriodKey(sp.Founding.ActiveDiscountedPeriodKeys, periodKey)
+		if !removed {
+			return nil, nil, false, nil
+		}
+		fm := *sp.Founding
+		fm.ActiveDiscountedPeriodKeys = next
+		return spKey, &fm, true, nil
+	}
+	if k, fm, ok, err := trySpace(entitleSpace); err != nil || ok {
+		return k, fm, err
+	}
+	if subscriberUID == "" {
+		return nil, nil, nil
+	}
+	var u dbo4qnastage.UserExtDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewUserExtKey(subscriberUID), &u)); err != nil {
+		if record.IsNotFound(err) {
+			return nil, nil, nil
+		}
+		return nil, nil, err
+	}
+	if u.FoundingSpaceID != "" && u.FoundingSpaceID != entitleSpace {
+		k, fm, _, err := trySpace(u.FoundingSpaceID)
+		return k, fm, err
+	}
+	return nil, nil, nil
+}
+
+func subCurrency(cur string) string {
+	if cur == "" {
+		return "EUR"
+	}
+	return cur
+}
+
+func foundingChargeAndDiscount(offer s.Offer, foundingDiscountBP int) (chargeCents, discountCents int, discountCode string) {
+	if foundingDiscountBP <= 0 || !offer.DiscountEligible() {
+		return offer.PaidCents, 0, ""
+	}
+	q, err := s.ResolvePrice(offer, foundingDiscountBP, 0)
+	if err != nil || q.AppliedDiscountSource != s.DiscountSourceFounding || q.FinalCents <= 0 || q.FinalCents >= offer.PaidCents {
+		return offer.PaidCents, 0, ""
+	}
+	return q.FinalCents, offer.PaidCents - q.FinalCents, s.DiscountCodeFounding
+}
+
 func subPrice(sub dbo4qnastage.SubscriptionDbo) stripeplumbing.SubscriptionPrice {
 	if sub.PriceID != "" {
 		return stripeplumbing.SubscriptionPrice{Price: sub.PriceID}
 	}
+	chargeCents, _, _ := foundingChargeAndDiscount(subOffer(sub), sub.FoundingDiscountBP)
 	return stripeplumbing.SubscriptionPrice{
-		Currency: "EUR", ProductID: sub.StripeProductID,
-		UnitAmount: int64(sub.PaidCents), Interval: sub.Interval, IntervalCount: sub.IntervalCount,
+		Currency: subCurrency(sub.Currency), ProductID: sub.StripeProductID,
+		UnitAmount: int64(chargeCents), Interval: sub.Interval, IntervalCount: sub.IntervalCount,
 	}
 }
 
@@ -193,22 +373,23 @@ func gatePrice(g *dbo4qnastage.SubscriptionGateDbo) stripeplumbing.SubscriptionP
 	if g.PriceID != "" {
 		return stripeplumbing.SubscriptionPrice{Price: g.PriceID}
 	}
+	chargeCents, _, _ := foundingChargeAndDiscount(gateOffer(g), g.FoundingDiscountBP)
 	return stripeplumbing.SubscriptionPrice{
-		Currency: "EUR", ProductID: g.StripeProductID,
-		UnitAmount: int64(g.PaidCents), Interval: g.Interval, IntervalCount: g.IntervalCount,
+		Currency: subCurrency(g.Currency), ProductID: g.StripeProductID,
+		UnitAmount: int64(chargeCents), Interval: g.Interval, IntervalCount: g.IntervalCount,
 	}
 }
 
 func subOffer(sub dbo4qnastage.SubscriptionDbo) s.Offer {
 	return s.Offer{
-		Plan: sub.Plan, OfferVersion: sub.OfferVersion, Tier: sub.Tier,
+		Plan: sub.Plan, OfferVersion: sub.OfferVersion, Tier: sub.Tier, Currency: sub.Currency,
 		Units: sub.Units, PaidCents: sub.PaidCents, SingleCents: sub.SingleCents,
 	}
 }
 
 func gateOffer(g *dbo4qnastage.SubscriptionGateDbo) s.Offer {
 	return s.Offer{
-		Plan: g.Plan, OfferVersion: g.OfferVersion, Tier: g.Tier,
+		Plan: g.Plan, OfferVersion: g.OfferVersion, Tier: g.Tier, Currency: g.Currency,
 		Units: g.Units, PaidCents: g.PaidCents, SingleCents: g.SingleCents,
 	}
 }
@@ -263,22 +444,45 @@ func (p *Product) StartSubscriptionCheckout(ctx context.Context, req Subscriptio
 	if err != nil {
 		return stripeplumbing.SetupCheckout{}, err
 	}
+	foundingDiscountBP := 0
+	periodKey := req.SpaceID + "/" + req.Ref
+	if p.cfg.Founding != nil && req.Offer.DiscountEligible() {
+		var quote founding4qnastage.MemberPriceQuote
+		if rerr := p.cfg.Store.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+			var qerr error
+			quote, qerr = founding4qnastage.ResolveMemberPrice(ctx, tx, p.cfg.Founding.SpaceOwners(), founding4qnastage.MemberPriceRequest{
+				ShowSpaceID:        req.SpaceID,
+				PayerUID:           req.PayerUserID,
+				Offer:              req.Offer,
+				RecurringPeriodKey: periodKey,
+			})
+			return qerr
+		}); rerr != nil {
+			return stripeplumbing.SetupCheckout{}, mapActionErr(rerr)
+		}
+		if quote.AppliedDiscountSource == s.DiscountSourceFounding && quote.FinalCents > 0 {
+			foundingDiscountBP = quote.MemberDiscountBP
+			price = p.discountedInlinePrice(req.Offer, price, interval, count, quote.FinalCents)
+		}
+	}
 	want := dbo4qnastage.SubscriptionDbo{
-		StartRef:         req.Ref,
-		SubscriberUserID: req.PayerUserID,
-		Live:             req.Live,
-		Plan:             req.Offer.Plan,
-		OfferVersion:     req.Offer.OfferVersion,
-		Tier:             req.Offer.Tier,
-		Units:            req.Offer.Units,
-		PaidCents:        req.Offer.PaidCents,
-		SingleCents:      req.Offer.SingleCents,
-		PriceID:          price.Price,
-		StripeProductID:  price.ProductID,
-		Interval:         interval,
-		IntervalCount:    count,
-		RenewalChannel:   &dbo4qnastage.PurchaseRenewalReference{Platform: req.Channel.Platform, ChannelID: req.Channel.ChannelID},
-		StartLater:       req.StartLater,
+		StartRef:           req.Ref,
+		SubscriberUserID:   req.PayerUserID,
+		Live:               req.Live,
+		Plan:               req.Offer.Plan,
+		OfferVersion:       req.Offer.OfferVersion,
+		Tier:               req.Offer.Tier,
+		Currency:           req.Offer.Currency,
+		FoundingDiscountBP: foundingDiscountBP,
+		Units:              req.Offer.Units,
+		PaidCents:          req.Offer.PaidCents,
+		SingleCents:        req.Offer.SingleCents,
+		PriceID:            price.Price,
+		StripeProductID:    price.ProductID,
+		Interval:           interval,
+		IntervalCount:      count,
+		RenewalChannel:     &dbo4qnastage.PurchaseRenewalReference{Platform: req.Channel.Platform, ChannelID: req.Channel.ChannelID},
+		StartLater:         req.StartLater,
 	}
 	key := subscriptionKey(req.SpaceID, req.Ref)
 	if err := p.cfg.Store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -287,6 +491,7 @@ func (p *Product) StartSubscriptionCheckout(ctx context.Context, req Subscriptio
 		if err == nil {
 			if existing.StartRef != want.StartRef || existing.SubscriberUserID != want.SubscriberUserID ||
 				existing.Live != want.Live || existing.Plan != want.Plan || existing.Tier != want.Tier ||
+				existing.FoundingDiscountBP != want.FoundingDiscountBP ||
 				existing.Units != want.Units || existing.PaidCents != want.PaidCents ||
 				existing.SingleCents != want.SingleCents || existing.PriceID != want.PriceID ||
 				existing.StripeProductID != want.StripeProductID || existing.Interval != want.Interval ||
@@ -307,7 +512,7 @@ func (p *Product) StartSubscriptionCheckout(ctx context.Context, req Subscriptio
 		Space:      req.SpaceID,
 		Ref:        req.Ref,
 		Live:       req.Live,
-		Currency:   "EUR",
+		Currency:   subCurrency(req.Offer.Currency),
 		SuccessURL: req.SuccessURL,
 		CancelURL:  req.CancelURL,
 		RequestID:  req.RequestID,
@@ -376,33 +581,67 @@ func (p *Product) ApproveSubscriptionRenewal(ctx context.Context, runner *exactl
 		if sub.Interval != "" && (sub.Interval != interval || max(sub.IntervalCount, 1) != count) {
 			return s.ErrConflict
 		}
+		foundingDiscountBP := 0
+		if p.cfg.Founding != nil && req.Offer.DiscountEligible() {
+			quote, qerr := founding4qnastage.ResolveMemberPrice(ctx, tx, p.cfg.Founding.SpaceOwners(), founding4qnastage.MemberPriceRequest{
+				ShowSpaceID:        req.SpaceID,
+				PayerUID:           req.PayerUserID,
+				Offer:              req.Offer,
+				RecurringPeriodKey: req.SpaceID + "/" + req.Ref,
+			})
+			if qerr != nil {
+				return mapActionErr(qerr)
+			}
+			if quote.AppliedDiscountSource == s.DiscountSourceFounding && quote.FinalCents > 0 {
+				foundingDiscountBP = quote.MemberDiscountBP
+				price = p.discountedInlinePrice(req.Offer, price, interval, count, quote.FinalCents)
+			}
+		}
 		var rev int64
 		if sub.Gate != nil {
 			rev = sub.Gate.RevisionSeq
 			if sub.Gate.Approved && !sub.Gate.Consumed && sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(periodStart) &&
+				sub.Gate.FoundingDiscountBP == foundingDiscountBP &&
 				gateOffer(sub.Gate) == req.Offer && gatePrice(sub.Gate) == price {
 				return nil
 			}
 		}
+		var addFMKey *record.Key
+		var addFM *dbo4qnastage.FoundingMembershipDbo
+		if foundingDiscountBP > 0 {
+			var aerr error
+			addFMKey, addFM, aerr = loadDiscountKeyAddTx(ctx, tx, req.SpaceID, req.PayerUserID, req.SpaceID+"/"+req.Ref)
+			if aerr != nil {
+				return aerr
+			}
+		}
 		rev++
 		gate := &dbo4qnastage.SubscriptionGateDbo{
-			PeriodStart:     periodStart,
-			RevisionSeq:     rev,
-			Approved:        true,
-			Plan:            req.Offer.Plan,
-			OfferVersion:    req.Offer.OfferVersion,
-			Tier:            req.Offer.Tier,
-			Units:           req.Offer.Units,
-			PaidCents:       req.Offer.PaidCents,
-			SingleCents:     req.Offer.SingleCents,
-			PriceID:         price.Price,
-			StripeProductID: price.ProductID,
-			Interval:        interval,
-			IntervalCount:   count,
-			ApprovedBy:      req.PayerUserID,
-			ApprovedAt:      &now,
+			PeriodStart:        periodStart,
+			RevisionSeq:        rev,
+			Approved:           true,
+			Plan:               req.Offer.Plan,
+			OfferVersion:       req.Offer.OfferVersion,
+			Tier:               req.Offer.Tier,
+			Currency:           req.Offer.Currency,
+			FoundingDiscountBP: foundingDiscountBP,
+			Units:              req.Offer.Units,
+			PaidCents:          req.Offer.PaidCents,
+			SingleCents:        req.Offer.SingleCents,
+			PriceID:            price.Price,
+			StripeProductID:    price.ProductID,
+			Interval:           interval,
+			IntervalCount:      count,
+			ApprovedBy:         req.PayerUserID,
+			ApprovedAt:         &now,
 		}
-		return tx.Update(ctx, key, []update.Update{update.ByFieldName("gate", gate)})
+		if err := tx.Update(ctx, key, []update.Update{update.ByFieldName("gate", gate)}); err != nil {
+			return err
+		}
+		if addFMKey != nil && addFM != nil {
+			return tx.Update(ctx, addFMKey, []update.Update{update.ByFieldName("founding", addFM)})
+		}
+		return nil
 	}); err != nil {
 		return exactlyonce.Result{}, err
 	}
@@ -516,7 +755,7 @@ func (p *Product) CancelSubscription(ctx context.Context, runner *exactlyonce.Ru
 // UpdateSubscriptionCard opens a G7 setup-mode Checkout session that replaces
 // the subscription's default card.
 func (p *Product) UpdateSubscriptionCard(ctx context.Context, spaceID, payerUserID, ref, requestID, successURL, cancelURL string) (stripeplumbing.SetupCheckout, error) {
-	cmd, err := p.subscriptionCommand(ctx, spaceID, payerUserID, ref)
+	cmd, cur, err := p.subscriptionCommandWithCurrency(ctx, spaceID, payerUserID, ref)
 	if err != nil {
 		return stripeplumbing.SetupCheckout{}, err
 	}
@@ -525,7 +764,7 @@ func (p *Product) UpdateSubscriptionCard(ctx context.Context, spaceID, payerUser
 	}
 	return p.subs.UpdateCard(ctx, stripesubs.UpdateCardRequest{
 		Command:    cmd,
-		Currency:   "EUR",
+		Currency:   subCurrency(cur),
 		SuccessURL: successURL,
 		CancelURL:  cancelURL,
 		RequestID:  requestID,
@@ -543,21 +782,26 @@ func (p *Product) SubscriptionHostedInvoiceURL(ctx context.Context, spaceID, pay
 }
 
 func (p *Product) subscriptionCommand(ctx context.Context, spaceID, payerUserID, ref string) (stripesubs.Command, error) {
+	cmd, _, err := p.subscriptionCommandWithCurrency(ctx, spaceID, payerUserID, ref)
+	return cmd, err
+}
+
+func (p *Product) subscriptionCommandWithCurrency(ctx context.Context, spaceID, payerUserID, ref string) (stripesubs.Command, string, error) {
 	if p.subs == nil {
-		return stripesubs.Command{}, s.ErrRenewalUnavailable
+		return stripesubs.Command{}, "", s.ErrRenewalUnavailable
 	}
 	scope := s.Scope{SpaceID: spaceID, PayerUserID: payerUserID}
 	if !validScope(scope) || !validSubRef(ref) {
-		return stripesubs.Command{}, s.ErrInvalid
+		return stripesubs.Command{}, "", s.ErrInvalid
 	}
 	sub, err := p.readSubscription(ctx, spaceID, ref)
 	if err != nil {
-		return stripesubs.Command{}, err
+		return stripesubs.Command{}, "", err
 	}
 	if sub.SubscriberUserID != payerUserID || sub.SubscriptionID == "" {
-		return stripesubs.Command{}, s.ErrConflict
+		return stripesubs.Command{}, "", s.ErrConflict
 	}
-	return stripesubs.Command{Space: spaceID, Ref: ref, Live: sub.Live, Subscription: sub.SubscriptionID}, nil
+	return stripesubs.Command{Space: spaceID, Ref: ref, Live: sub.Live, Subscription: sub.SubscriptionID}, sub.Currency, nil
 }
 
 func (p *Product) readSubscription(ctx context.Context, spaceID, ref string) (dbo4qnastage.SubscriptionDbo, error) {
@@ -586,35 +830,59 @@ func readSubscriptionTx(ctx context.Context, tx dal.ReadTransaction, spaceID, re
 // --- G7 Ready / Terms / Refused hooks ---
 
 type subReadyState struct {
-	key  *record.Key
-	sub  dbo4qnastage.SubscriptionDbo
-	card stripesubs.SavedCard
+	key         *record.Key
+	sub         dbo4qnastage.SubscriptionDbo
+	card        stripesubs.SavedCard
+	addKey      *record.Key
+	addFounding *dbo4qnastage.FoundingMembershipDbo
 }
 
 func (st subReadyState) Now() bool {
 	return !st.sub.StartLater && st.sub.RefusalCode == "" && !st.sub.GateCanceled && !st.sub.Ended
 }
 
+func subEntitlementSpace(start stripesubs.Start) string {
+	if start.EntitlementSpace != "" {
+		return start.EntitlementSpace
+	}
+	return start.Space
+}
+
 func (p *Product) loadSubReady(ctx context.Context, tx dal.ReadTransaction, card stripesubs.SavedCard) (subReadyState, error) {
-	key, sub, err := readSubscriptionTx(ctx, tx, card.Space, card.Ref)
+	entSpace := subEntitlementSpace(card.Start)
+	key, sub, err := readSubscriptionTx(ctx, tx, entSpace, card.Ref)
 	if err != nil {
 		return subReadyState{}, err
 	}
 	if sub.Live != card.Live {
 		return subReadyState{}, s.ErrConflict
 	}
-	return subReadyState{key: key, sub: sub, card: card}, nil
+	st := subReadyState{key: key, sub: sub, card: card}
+	if sub.FoundingDiscountBP > 0 {
+		ak, fm, err := loadDiscountKeyAddTx(ctx, tx, entSpace, sub.SubscriberUserID, entSpace+"/"+card.Ref)
+		if err != nil {
+			return subReadyState{}, err
+		}
+		st.addKey, st.addFounding = ak, fm
+	}
+	return st, nil
 }
 
 func (p *Product) applySubReady(ctx context.Context, tx dal.ReadwriteTransaction, st subReadyState, _ *capabilities.Draft, _ capabilities.Effects) error {
-	return tx.Update(ctx, st.key, []update.Update{
+	if err := tx.Update(ctx, st.key, []update.Update{
 		update.ByFieldName("setupSessionID", st.card.Session),
 		update.ByFieldName("customerID", st.card.Customer),
-	})
+	}); err != nil {
+		return err
+	}
+	if st.addKey != nil && st.addFounding != nil {
+		return tx.Update(ctx, st.addKey, []update.Update{update.ByFieldName("founding", st.addFounding)})
+	}
+	return nil
 }
 
 func (p *Product) loadSubTerms(ctx context.Context, tx dal.ReadTransaction, start stripesubs.Start) (stripesubs.Terms, error) {
-	_, sub, err := readSubscriptionTx(ctx, tx, start.Space, start.Ref)
+	_, sub, err := readSubscriptionTx(ctx, tx, subEntitlementSpace(start), start.Ref)
 	if err != nil {
 		return stripesubs.Terms{}, err
 	}
@@ -626,21 +894,38 @@ func (p *Product) loadSubTerms(ctx context.Context, tx dal.ReadTransaction, star
 }
 
 type subRefusedState struct {
-	key  *record.Key
-	code string
+	key             *record.Key
+	code            string
+	releaseKey      *record.Key
+	releaseFounding *dbo4qnastage.FoundingMembershipDbo
 }
 
 func (p *Product) loadSubRefused(ctx context.Context, tx dal.ReadTransaction, r stripesubs.Refusal) (any, error) {
-	key, _, err := readSubscriptionTx(ctx, tx, r.Space, r.Ref)
+	entitleSpace := subEntitlementSpace(r.Start)
+	key, sub, err := readSubscriptionTx(ctx, tx, entitleSpace, r.Ref)
 	if err != nil {
 		return nil, err
 	}
-	return subRefusedState{key: key, code: r.Code}, nil
+	st := subRefusedState{key: key, code: r.Code}
+	if sub.FoundingDiscountBP > 0 {
+		rk, fm, err := loadDiscountKeyReleaseTx(ctx, tx, entitleSpace, sub.SubscriberUserID, entitleSpace+"/"+r.Ref)
+		if err != nil {
+			return nil, err
+		}
+		st.releaseKey, st.releaseFounding = rk, fm
+	}
+	return st, nil
 }
 
 func (p *Product) applySubRefused(ctx context.Context, tx dal.ReadwriteTransaction, raw any, _ *capabilities.Draft, _ capabilities.Effects) error {
 	st := raw.(subRefusedState)
-	return tx.Update(ctx, st.key, []update.Update{update.ByFieldName("refusalCode", st.code)})
+	if err := tx.Update(ctx, st.key, []update.Update{update.ByFieldName("refusalCode", st.code)}); err != nil {
+		return err
+	}
+	if st.releaseKey != nil && st.releaseFounding != nil {
+		return tx.Update(ctx, st.releaseKey, []update.Update{update.ByFieldName("founding", st.releaseFounding)})
+	}
+	return nil
 }
 
 // --- K7b RenewalGate / RenewalRefused hooks ---
@@ -655,7 +940,7 @@ func (a subApproval) Approved() (stripeplumbing.SubscriptionPrice, bool) { retur
 func (a subApproval) Revision() string                                   { return a.rev }
 
 func (p *Product) loadRenewalGate(ctx context.Context, tx dal.ReadTransaction, r stripesubs.Renewal) (stripesubs.Approval, error) {
-	_, sub, err := readSubscriptionTx(ctx, tx, r.Space, r.Ref)
+	_, sub, err := readSubscriptionTx(ctx, tx, subEntitlementSpace(r.Start), r.Ref)
 	if err != nil {
 		return nil, err
 	}
@@ -685,7 +970,7 @@ type renewalRefusedState struct {
 }
 
 func (p *Product) loadRenewalRefused(ctx context.Context, tx dal.ReadTransaction, r stripesubs.RenewalRefusal) (any, error) {
-	key, sub, err := readSubscriptionTx(ctx, tx, r.Space, r.Ref)
+	key, sub, err := readSubscriptionTx(ctx, tx, subEntitlementSpace(r.Start), r.Ref)
 	if err != nil {
 		return nil, err
 	}
@@ -728,6 +1013,8 @@ type subFactState struct {
 	paidEnd         time.Time
 	first           *f.FirstPurchaseStep
 	stopPurchaseKey *record.Key
+	releaseKey      *record.Key
+	releaseFounding *dbo4qnastage.FoundingMembershipDbo
 }
 
 // ObservedAt returns zero when an unbooked invoice.paid must still insert its
@@ -768,7 +1055,8 @@ func factStopTime(fact stripesubs.Fact) time.Time {
 }
 
 func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact stripesubs.Fact) (subFactState, error) {
-	key, sub, err := readSubscriptionTx(ctx, tx, fact.Start.Space, fact.Start.Ref)
+	entitleSpace := subEntitlementSpace(fact.Start)
+	key, sub, err := readSubscriptionTx(ctx, tx, entitleSpace, fact.Start.Ref)
 	if err != nil {
 		return subFactState{}, err
 	}
@@ -781,16 +1069,20 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 		return st, nil
 	}
 	stopped := factStopped(fact)
+	expectedCur := subCurrency(sub.Currency)
 	if fact.Kind == stripesubs.KindPaid {
 		inv := fact.Invoice
-		if inv == nil || !validID(inv.ID) || !strings.EqualFold(inv.Currency, "EUR") || inv.PeriodStart.IsZero() || !inv.PeriodEnd.After(inv.PeriodStart) {
+		if inv == nil || !validID(inv.ID) || !strings.EqualFold(inv.Currency, expectedCur) || inv.PeriodStart.IsZero() || !inv.PeriodEnd.After(inv.PeriodStart) {
+			return subFactState{}, s.ErrInvalid
+		}
+		if strings.EqualFold(expectedCur, "USD") && (p.cfg.Subscriptions == nil || !p.cfg.Subscriptions.AllowUSD) {
 			return subFactState{}, s.ErrInvalid
 		}
 		paymentID := inv.PaymentIntent
 		if paymentID == "" {
 			paymentID = inv.ID
 		}
-		scope := s.Scope{SpaceID: fact.Start.Space, PayerUserID: sub.SubscriberUserID}
+		scope := s.Scope{SpaceID: entitleSpace, PayerUserID: sub.SubscriberUserID}
 		invStart := inv.PeriodStart.UTC().Truncate(time.Microsecond)
 		invEnd := inv.PeriodEnd.UTC().Truncate(time.Microsecond)
 
@@ -821,31 +1113,42 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 		var price stripeplumbing.SubscriptionPrice
 		var interval string
 		var count int
+		var foundingDiscountBP int
 		if sub.PaidPeriods == 0 {
 			offer, price, interval, count = subOffer(sub), subPrice(sub), sub.Interval, sub.IntervalCount
+			foundingDiscountBP = sub.FoundingDiscountBP
 		} else {
 			if sub.Gate == nil || !sub.Gate.Approved || sub.Gate.Consumed || sub.GateCanceled ||
 				!sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(invStart) {
 				return subFactState{}, fmt.Errorf("%w: renewal period %s not approved", s.ErrConflict, invStart.Format(time.RFC3339))
 			}
 			offer, price, interval, count = gateOffer(sub.Gate), gatePrice(sub.Gate), sub.Gate.Interval, sub.Gate.IntervalCount
+			foundingDiscountBP = sub.Gate.FoundingDiscountBP
 		}
-		if inv.AmountPaid != int64(offer.PaidCents) {
-			return subFactState{}, fmt.Errorf("%w: invoice %s amount %d != offer %d", s.ErrConflict, inv.ID, inv.AmountPaid, offer.PaidCents)
+		expectedPaidCents, discountCents, discountCode := foundingChargeAndDiscount(offer, foundingDiscountBP)
+		if inv.AmountPaid != int64(expectedPaidCents) {
+			return subFactState{}, fmt.Errorf("%w: invoice %s amount %d != offer %d", s.ErrConflict, inv.ID, inv.AmountPaid, expectedPaidCents)
 		}
 		settle := s.Settlement{
-			OrderID:   sub.StartRef,
-			ID:        inv.ID,
-			PaymentID: paymentID,
-			Scope:     scope,
-			Offer:     offer,
-			PaidAt:    fact.ObservedAt.UTC(),
-			Start:     inv.PeriodStart.UTC(),
-			End:       inv.PeriodEnd.UTC(),
+			OrderID:       sub.StartRef,
+			ID:            inv.ID,
+			PaymentID:     paymentID,
+			Scope:         scope,
+			Offer:         offer,
+			PaidAt:        fact.ObservedAt.UTC(),
+			Start:         inv.PeriodStart.UTC(),
+			End:           inv.PeriodEnd.UTC(),
+			DiscountCents: discountCents,
+			DiscountCode:  discountCode,
 		}
 		var b s.Book
 		if err := b.ApplySettlement(settle); err != nil {
 			return subFactState{}, err
+		}
+		if fact.Start.Space != "" && fact.Start.Space != entitleSpace {
+			b[0].PayingSpaceID = fact.Start.Space
+		} else if sub.PayingSpaceID != "" {
+			b[0].PayingSpaceID = sub.PayingSpaceID
 		}
 		if sub.RenewalChannel != nil {
 			ch := s.RenewalReference(*sub.RenewalChannel)
@@ -871,7 +1174,7 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 		return st, nil
 	}
 	if stopped && sub.LatestInvoiceID != "" {
-		pKey := purchaseKey(fact.Start.Space, sub.LatestInvoiceID)
+		pKey := purchaseKey(entitleSpace, sub.LatestInvoiceID)
 		var row dbo4qnastage.PurchaseDbo
 		err := tx.Get(ctx, record.NewRecordWithData(pKey, &row))
 		if err != nil && !record.IsNotFound(err) {
@@ -881,7 +1184,101 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 			st.stopPurchaseKey = pKey
 		}
 	}
+	if (fact.Kind == stripesubs.KindEnded || fact.Subscription.Status == "canceled" || fact.Subscription.Status == "incomplete_expired") &&
+		(sub.FoundingDiscountBP > 0 || (sub.Gate != nil && sub.Gate.FoundingDiscountBP > 0)) {
+		rk, fm, err := loadDiscountKeyReleaseTx(ctx, tx, entitleSpace, sub.SubscriberUserID, entitleSpace+"/"+sub.StartRef)
+		if err != nil {
+			return subFactState{}, err
+		}
+		st.releaseKey, st.releaseFounding = rk, fm
+	}
 	return st, nil
+}
+
+// DiscountedSubWithdrawer implements founding4qnastage.DiscountedSubWithdrawer
+// to withdraw unconsumed Founding-discounted RenewalGate approvals upon terminal
+// membership revocation (B.4-11), keeping all reads in Load and writes in Apply.
+type DiscountedSubWithdrawer struct{}
+
+var _ founding4qnastage.DiscountedSubWithdrawer = DiscountedSubWithdrawer{}
+
+type subGateWithdrawUpdate struct {
+	key  *record.Key
+	gate *dbo4qnastage.SubscriptionGateDbo
+}
+
+// LoadDiscountedApprovalsTx collects unconsumed Founding-discounted RenewalGate
+// approvals on subscriptions owned by spaceID (and any cross-space subscriptions
+// recorded on ActiveDiscountedPeriodKeys) during the read transaction phase.
+func (DiscountedSubWithdrawer) LoadDiscountedApprovalsTx(ctx context.Context, tx dal.ReadTransaction, spaceID string) (any, error) {
+	if coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+		return nil, nil
+	}
+	ref := dal.NewCollectionRef("purchases", "", dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)))
+	q := dal.From(ref).NewQuery().SelectIntoRecord(func() record.Record {
+		return record.NewRecordWithIncompleteKey("purchases", reflect.String, new(dbo4qnastage.SubscriptionDbo))
+	})
+	rows, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q, tx)
+	if err != nil {
+		return nil, err
+	}
+	var updates []subGateWithdrawUpdate
+	seen := map[string]bool{}
+	addUpdate := func(subSpace, subDocID string, sub *dbo4qnastage.SubscriptionDbo) {
+		if sub != nil && sub.Gate != nil && sub.Gate.Approved && !sub.Gate.Consumed && sub.Gate.FoundingDiscountBP > 0 {
+			seenKey := subSpace + "/" + subDocID
+			if seen[seenKey] {
+				return
+			}
+			seen[seenKey] = true
+			nextGate := *sub.Gate
+			nextGate.Approved = false
+			nextGate.RevisionSeq++
+			updates = append(updates, subGateWithdrawUpdate{
+				key:  purchaseKey(subSpace, subDocID),
+				gate: &nextGate,
+			})
+		}
+	}
+	for _, r := range rows {
+		id := fmt.Sprint(r.Key().ID)
+		if !strings.HasPrefix(id, "sub_") {
+			continue
+		}
+		addUpdate(spaceID, id, r.Data().(*dbo4qnastage.SubscriptionDbo))
+	}
+	var sp dbo4qnastage.SpaceDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)), &sp)); err != nil && !record.IsNotFound(err) {
+		return nil, err
+	}
+	if sp.Founding != nil {
+		for _, pk := range sp.Founding.ActiveDiscountedPeriodKeys {
+			otherSpace, subRef, ok := strings.Cut(pk, "/")
+			if !ok || otherSpace == "" || subRef == "" || otherSpace == spaceID || coretypes.ValidateSpaceID(coretypes.SpaceID(otherSpace)) != nil || !validSubRef(subRef) {
+				continue
+			}
+			var sub dbo4qnastage.SubscriptionDbo
+			if err := tx.Get(ctx, record.NewRecordWithData(subscriptionKey(otherSpace, subRef), &sub)); err != nil {
+				if record.IsNotFound(err) {
+					continue
+				}
+				return nil, err
+			}
+			addUpdate(otherSpace, SubscriptionDocID(subRef), &sub)
+		}
+	}
+	return updates, nil
+}
+
+// ApplyDiscountedApprovalsTx writes withdrawn RenewalGate approvals prepared by LoadDiscountedApprovalsTx.
+func (DiscountedSubWithdrawer) ApplyDiscountedApprovalsTx(ctx context.Context, tx dal.ReadwriteTransaction, state any) error {
+	updates, _ := state.([]subGateWithdrawUpdate)
+	for _, u := range updates {
+		if err := tx.Update(ctx, u.key, []update.Update{update.ByFieldName("gate", u.gate)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (p *Product) applySubFact(ctx context.Context, tx dal.ReadwriteTransaction, st subFactState, _ *capabilities.Draft, _ capabilities.Effects) error {
@@ -954,7 +1351,12 @@ func (p *Product) applySubFact(ctx context.Context, tx dal.ReadwriteTransaction,
 	}
 	if st.stopPurchaseKey != nil {
 		t := factStopTime(st.fact)
-		return tx.Update(ctx, st.stopPurchaseKey, []update.Update{update.ByFieldName("stoppedAt", &t)})
+		if err := tx.Update(ctx, st.stopPurchaseKey, []update.Update{update.ByFieldName("stoppedAt", &t)}); err != nil {
+			return err
+		}
+	}
+	if st.releaseKey != nil && st.releaseFounding != nil {
+		return tx.Update(ctx, st.releaseKey, []update.Update{update.ByFieldName("founding", st.releaseFounding)})
 	}
 	return nil
 }

@@ -1,8 +1,0 @@
-[
-  { "label": "Up to 999", "roomPersonMinutes": 300, "single": 19, "weeklyTotal": 36, "yearlyTotal": 96 },
-  { "label": "1,000+", "roomPersonMinutes": 600, "single": 24, "weeklyTotal": 56, "yearlyTotal": 144 },
-  { "label": "10,000+", "roomPersonMinutes": 900, "single": 29, "weeklyTotal": 76, "yearlyTotal": 192 },
-  { "label": "100,000+", "roomPersonMinutes": 1200, "single": 34, "weeklyTotal": 96, "yearlyTotal": 240 },
-  { "label": "1M+", "roomPersonMinutes": 1500, "single": 39, "weeklyTotal": 116, "yearlyTotal": 288 },
-  { "label": "10M+", "roomPersonMinutes": 1800, "single": 44, "weeklyTotal": 136, "yearlyTotal": 336 }
-]

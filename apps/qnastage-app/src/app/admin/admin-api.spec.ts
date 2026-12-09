@@ -25,6 +25,16 @@ describe('SneatAdminApi', () => {
     await api.freeShows();
     await api.createFreeShows({ email: 'a@b.c', units: 2, band: '1' });
     await api.revokeFreeShows('FREECODE22');
+    await api.foundingStatus?.('founding-v1');
+    await api.releaseFoundingAllocation?.({
+      campaignId: 'founding-v1',
+      tier: 'champion',
+      additionalPlaces: 10,
+    });
+    await api.setFoundingStatus?.({
+      campaignId: 'founding-v1',
+      status: 'active',
+    });
     expect(http.get.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
       'qnastage/admin/creators',
       'qnastage/admin/purchases',
@@ -34,7 +44,16 @@ describe('SneatAdminApi', () => {
       'qnastage/admin/lookup?email=a%2Bb%40example.com',
       'qnastage/admin/lookup?platform=youtube&channelID=UC+x',
       'qnastage/admin/free_shows',
+      'qnastage/admin/founding?campaignId=founding-v1',
     ]);
+    expect(http.post).toHaveBeenCalledWith(
+      'qnastage/admin/founding/release_allocation',
+      { campaignId: 'founding-v1', tier: 'champion', additionalPlaces: 10 },
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      'qnastage/admin/founding/set_status',
+      { campaignId: 'founding-v1', status: 'active' },
+    );
     expect(http.post).toHaveBeenCalledWith('qnastage/admin/create_free_shows', {
       email: 'a@b.c',
       units: 2,

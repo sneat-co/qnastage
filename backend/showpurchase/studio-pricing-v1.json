@@ -2,29 +2,31 @@
   "solo-v1": {
     "name": "Solo Creator",
     "singleCents": 1200,
+    "usdSingleCents": 1320,
     "controlSeats": 1,
     "guestSeats": 2,
     "liveMinutes": 90,
     "plans": {
-      "pack1": {"units": 1, "totalCents": 1200},
-      "pack5": {"units": 5, "totalCents": 5700},
-      "pack10": {"units": 10, "totalCents": 10800},
-      "weekly": {"units": 4, "totalCents": 4200, "interval": "week", "intervalCount": 4},
-      "monthly": {"units": 1, "totalCents": 1100, "interval": "month", "intervalCount": 1}
+      "pack1": {"units": 1, "totalCents": 1200, "usdTotalCents": 1320},
+      "pack5": {"units": 5, "totalCents": 5700, "usdTotalCents": 6270},
+      "pack10": {"units": 10, "totalCents": 10800, "usdTotalCents": 11880},
+      "weekly": {"units": 4, "totalCents": 4200, "usdTotalCents": 4620, "interval": "week", "intervalCount": 4},
+      "monthly": {"units": 1, "totalCents": 1100, "usdTotalCents": 1210, "interval": "month", "intervalCount": 1}
     }
   },
   "studio-v1": {
     "name": "Studio",
     "singleCents": 1900,
+    "usdSingleCents": 2090,
     "controlSeats": 3,
     "participantSeats": 6,
     "liveMinutes": 120,
     "plans": {
-      "pack1": {"units": 1, "totalCents": 1900},
-      "pack5": {"units": 5, "totalCents": 9025},
-      "pack10": {"units": 10, "totalCents": 17100},
-      "weekly": {"units": 4, "totalCents": 6600, "interval": "week", "intervalCount": 4},
-      "monthly": {"units": 1, "totalCents": 1750, "interval": "month", "intervalCount": 1}
+      "pack1": {"units": 1, "totalCents": 1900, "usdTotalCents": 2090},
+      "pack5": {"units": 5, "totalCents": 9025, "usdTotalCents": 9928},
+      "pack10": {"units": 10, "totalCents": 17100, "usdTotalCents": 18810},
+      "weekly": {"units": 4, "totalCents": 6600, "usdTotalCents": 7260, "interval": "week", "intervalCount": 4},
+      "monthly": {"units": 1, "totalCents": 1750, "usdTotalCents": 1925, "interval": "month", "intervalCount": 1}
     }
   }
 }

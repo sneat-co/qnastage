@@ -421,3 +421,90 @@ func TestANilDeskBindsNoDiscounts(t *testing.T) {
 	c.WithDiscounts(desk)
 	require.True(t, c.discounts == PackDiscounts(desk))
 }
+
+type foundingPackDeskFixture struct {
+	quote FirstDiscount
+	err   error
+	calls int
+}
+
+func (f *foundingPackDeskFixture) QuoteFoundingPackDiscount(_ context.Context, _ Scope, offer Offer) (FirstDiscount, error) {
+	f.calls++
+	if f.err != nil {
+		return FirstDiscount{}, f.err
+	}
+	if f.quote.ListCents != 0 && f.quote.ListCents != offer.PaidCents {
+		return FirstDiscount{}, nil
+	}
+	return f.quote, nil
+}
+
+func TestFoundingPackDiscountNonStackingAndConfirmRevalidation(t *testing.T) {
+	ctx := t.Context()
+	c, a, scope, loc := audienceEnv(t)
+	now := a.evidence.MeasuredAt
+	c.now = func() time.Time { return now }
+	rail := &packRailFixture{createdAt: now}
+	soloPack5Price := p.HostedPrice{
+		ID: "price_solo_pack5", LookupKey: "qnastage_solo_pack5_v1", ProductID: "prod_solo",
+		ProductMarker: "qnastage", TaxCode: "txcd_fixture", AmountMinor: 5700,
+	}
+	catalog, err := NewPackCatalog(map[string]p.HostedPrice{soloPack5Price.LookupKey: soloPack5Price})
+	require.NoError(t, err)
+	orders, err := NewPackOrders(rail, catalog, c.now)
+	require.NoError(t, err)
+	c.orders, c.payments = orders, orders
+
+	require.Contains(t, c.OpenPlans(), "solo-pack5")
+
+	// Founding 50% off solo-pack5 (single-show base 6000 -> 3000 => 2700 discount off 5700).
+	fDesk := &foundingPackDeskFixture{
+		quote: FirstDiscount{
+			Kind: p.HostedFoundingDiscount, CodeID: DiscountCodeFounding,
+			ListCents: 5700, DiscountCents: 2700, PaidCents: 3000,
+		},
+	}
+	c.WithFoundingPackDiscounts(fDesk)
+
+	// Standalone Quote applies Founding discount even with no promo code / no Invitus desk.
+	q, err := c.Quote(ctx, scope, loc, "solo-pack5", "req-fnd-1")
+	require.NoError(t, err)
+	require.Equal(t, 5700, q.AmountMinor)
+	require.Equal(t, &fDesk.quote, q.Discount)
+
+	checkoutURL, err := c.Confirm(ctx, scope, loc, "solo-pack5", q.Revision, "req-fnd-1", consented)
+	require.NoError(t, err)
+	require.NotEmpty(t, checkoutURL)
+	require.Equal(t, p.HostedFoundingDiscount, rail.row.Discount.Kind)
+	require.Equal(t, DiscountCodeFounding, rail.row.Discount.CodeID)
+	require.Equal(t, int64(2700), rail.row.Discount.AmountOffMinor)
+	require.Equal(t, int64(5700), rail.row.Discount.ListMinor)
+
+	// AC-15 non-stacking: 1000 promo discount < 2700 Founding discount => Founding wins.
+	promoDesk := &packDesk{quote: code1000(5700)}
+	c.WithDiscounts(promoDesk)
+	qBestFounding, err := c.QuoteDiscounted(ctx, scope, loc, "solo-pack5", "req-fnd-2", []string{"ABCDEFGH"})
+	require.NoError(t, err)
+	require.Equal(t, &fDesk.quote, qBestFounding.Discount)
+
+	// AC-15 non-stacking: 1000 promo discount > 900 Backer Founding discount => Promo wins.
+	fDesk.quote = FirstDiscount{
+		Kind: p.HostedFoundingDiscount, CodeID: DiscountCodeFounding,
+		ListCents: 5700, DiscountCents: 900, PaidCents: 4800,
+	}
+	qBestPromo, err := c.QuoteDiscounted(ctx, scope, loc, "solo-pack5", "req-fnd-3", []string{"ABCDEFGH"})
+	require.NoError(t, err)
+	require.Equal(t, &promoDesk.quote, qBestPromo.Discount)
+
+	// Confirm rejects quote if Founding discount is revoked between Quote and Confirm.
+	fDesk.quote = FirstDiscount{
+		Kind: p.HostedFoundingDiscount, CodeID: DiscountCodeFounding,
+		ListCents: 5700, DiscountCents: 2700, PaidCents: 3000,
+	}
+	qRevoke, err := c.Quote(ctx, scope, loc, "solo-pack5", "req-fnd-4")
+	require.NoError(t, err)
+	require.NotNil(t, qRevoke.Discount)
+	fDesk.quote = FirstDiscount{} // simulated voluntary refund terminating membership
+	_, err = c.Confirm(ctx, scope, loc, "solo-pack5", qRevoke.Revision, "req-fnd-4", consented)
+	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
+}

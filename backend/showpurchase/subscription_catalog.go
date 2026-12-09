@@ -31,19 +31,20 @@ func SubscriptionNotice(offer Offer) (string, error) {
 }
 
 func subscriptionNotice(offer Offer) string {
-	euros, cents := offer.PaidCents/100, offer.PaidCents%100
+	cur := offer.EffectiveCurrency()
+	major, minor := offer.PaidCents/100, offer.PaidCents%100
 	weekly := offer.Plan == "weekly"
 	if offer.OfferVersion != "" {
 		term, _ := offer.versionedTerm()
 		if term.Interval == "month" {
-			return fmt.Sprintf("I authorize EUR %d.%02d every month for 1 AskStage show.", euros, cents)
+			return fmt.Sprintf("I authorize %s %d.%02d every month for 1 AskStage show.", cur, major, minor)
 		}
 		weekly = term.Interval == "week"
 	}
 	if weekly {
-		return fmt.Sprintf("I authorize EUR %d.%02d every 4 weeks for 4 AskStage shows.", euros, cents)
+		return fmt.Sprintf("I authorize %s %d.%02d every 4 weeks for 4 AskStage shows.", cur, major, minor)
 	}
-	return fmt.Sprintf("I authorize EUR %d.%02d every year for 12 AskStage shows.", euros, cents)
+	return fmt.Sprintf("I authorize %s %d.%02d every year for 12 AskStage shows.", cur, major, minor)
 }
 
 func subscriptionOfferV1(plan, tier string) (Offer, error) {
@@ -66,8 +67,18 @@ func subscriptionOfferV1(plan, tier string) (Offer, error) {
 
 func registeredSubscriptionOffer(price p.HostedPrice) (Offer, error) {
 	parts := strings.Split(price.LookupKey, "_")
-	if len(parts) != 4 || parts[0] != "qnastage" || parts[3] != "v1" || price.ProductMarker != "qnastage" ||
-		!packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) {
+	if price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) {
+		return Offer{}, ErrInvalid
+	}
+	if len(parts) == 5 && parts[0] == "qnastage" && parts[3] == "v1" && parts[4] == "usd" &&
+		(parts[2] == "monthly" || parts[2] == "weekly") && price.CurrencyCode() == "USD" {
+		offer, term, err := versionedOfferInCurrency(parts[1]+"-v1", parts[2], "USD")
+		if err != nil || price.Interval != term.Interval || price.Count != term.IntervalCount || int64(offer.PaidCents) != price.AmountMinor {
+			return Offer{}, ErrInvalid
+		}
+		return offer, nil
+	}
+	if len(parts) != 4 || parts[0] != "qnastage" || parts[3] != "v1" || price.CurrencyCode() != packCurrency {
 		return Offer{}, ErrInvalid
 	}
 	plan := parts[1]
@@ -124,11 +135,6 @@ func NewSubscriptionCatalog(active map[string]p.HostedPrice, retired ...p.Hosted
 		offer, err := register(price)
 		if err != nil {
 			return nil, err
-		}
-		// These offers can be read through the original registry while
-		// buyer-facing entitlement limits are being finalized.
-		if offer.OfferVersion != "" {
-			return nil, ErrCheckoutPlanUnavailable
 		}
 		c.active[offer] = price
 	}

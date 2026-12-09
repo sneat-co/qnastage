@@ -39,6 +39,7 @@ type fakeSubStripe struct {
 	invoices        map[string]stripeplumbing.SubscriptionInvoice
 	hostedInvoices  map[string]stripeplumbing.HostedInvoice
 	priceDetails    map[string]stripeplumbing.PriceDetails
+	setupReqs       []stripeplumbing.SetupCheckoutRequest
 	createdReqs     []stripeplumbing.NewSubscription
 	extensions      []stripeplumbing.Extension
 	updates         []stripeplumbing.SubscriptionUpdate
@@ -73,11 +74,24 @@ func (f *fakeSubStripe) EnsurePayerCustomer(_ context.Context, _, space string) 
 	return "cus_" + space, nil
 }
 
+func (f *fakeSubStripe) EnsureProductPayerCustomer(_ context.Context, _, product, space string) (string, error) {
+	return "cus_" + product + "_" + space, nil
+}
+
+func (f *fakeSubStripe) GetCustomerTaxStatus(_ context.Context, _ string) (string, error) {
+	return "supported", nil
+}
+
+func (f *fakeSubStripe) DeleteInvoiceItem(_ context.Context, _ string) error {
+	return nil
+}
+
 func (f *fakeSubStripe) CreateSetupCheckout(_ context.Context, req stripeplumbing.SetupCheckoutRequest) (stripeplumbing.SetupCheckout, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seq++
 	id := fmt.Sprintf("cs_setup_%d", f.seq)
+	f.setupReqs = append(f.setupReqs, req)
 	md := map[string]string{
 		stripemeta.KeyProduct: req.Owner.Product,
 		stripemeta.KeyScope:   req.Owner.Scope,
@@ -1025,12 +1039,19 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 	require.NoError(t, err)
 	rCat := newSubRig(t, cat, "")
 	_, _, _, err = rCat.product.resolveSubPrice(s.Offer{Plan: "solo", OfferVersion: s.OfferSoloV1}, stripeplumbing.SubscriptionPrice{})
-	require.ErrorIs(t, err, s.ErrCheckoutPlanUnavailable)
+	require.ErrorIs(t, err, s.ErrInvalid)
+	studioMonthly, err := s.VersionedOffer(s.OfferStudioV1, "monthly")
+	require.NoError(t, err)
+	pr, iv, cnt, err := rCat.product.resolveSubPrice(studioMonthly, stripeplumbing.SubscriptionPrice{Currency: "EUR", ProductID: "prod_studio", UnitAmount: 1750, Interval: "month", IntervalCount: 1})
+	require.NoError(t, err)
+	require.Equal(t, "month", iv)
+	require.Equal(t, 1, cnt)
+	require.Equal(t, "prod_studio", pr.ProductID)
 	_, _, _, err = rCat.product.resolveSubPrice(pack5, stripeplumbing.SubscriptionPrice{})
 	require.ErrorIs(t, err, s.ErrInvalid)
 	_, _, _, err = rCat.product.resolveSubPrice(weeklyT0, stripeplumbing.SubscriptionPrice{Price: "price_wrong"})
 	require.ErrorIs(t, err, s.ErrConflict)
-	pr, iv, cnt, err := rCat.product.resolveSubPrice(weeklyT0, stripeplumbing.SubscriptionPrice{Price: "price_wk0"})
+	pr, iv, cnt, err = rCat.product.resolveSubPrice(weeklyT0, stripeplumbing.SubscriptionPrice{Price: "price_wk0"})
 	require.NoError(t, err)
 	require.Equal(t, "price_wk0", pr.Price)
 	require.Equal(t, "week", iv)

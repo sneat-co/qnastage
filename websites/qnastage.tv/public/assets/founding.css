@@ -1,0 +1,309 @@
+/* Styles dedicated to /founding-membership/ within #main.studio-showcase */
+#main.studio-showcase .founding-hero {
+  background: radial-gradient(ellipse at top right, var(--lavender), transparent 70%), linear-gradient(135deg, var(--apricot), var(--paper) 82%);
+  padding-block: clamp(2.1rem, 5.5cqw, 3.8rem);
+}
+#main.studio-showcase .founding-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr);
+  gap: clamp(1.2rem, 3.5cqw, 2.5rem);
+  align-items: center;
+}
+#main.studio-showcase .founding-hero-lead {
+  font-size: clamp(1.08rem, 1.8cqw, 1.28rem);
+  font-weight: 680;
+  color: var(--plum);
+  margin-top: .85rem;
+}
+#main.studio-showcase .founding-hero-sub {
+  color: var(--soft-ink);
+  margin-top: .6rem;
+  max-width: 58ch;
+}
+#main.studio-showcase .founding-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-top: 1.25rem;
+}
+#main.studio-showcase .milestone-card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  padding: clamp(1rem, 2.5cqw, 1.5rem);
+  display: grid;
+  gap: .75rem;
+}
+#main.studio-showcase .milestone-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .4rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+#main.studio-showcase .milestone-numbers strong {
+  font-size: clamp(1.5rem, 3cqw, 2.1rem);
+  color: var(--plum);
+  letter-spacing: -.04em;
+}
+#main.studio-showcase .milestone-track {
+  height: .75rem;
+  border-radius: 999px;
+  background: var(--lavender);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+}
+#main.studio-showcase .milestone-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--orchid), var(--plum));
+  transition: width .35s ease;
+}
+#main.studio-showcase .milestone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem 1rem;
+  font-size: .84rem;
+  color: var(--soft-ink);
+}
+#main.studio-showcase .founding-section {
+  padding-block: clamp(1.8rem, 4.5cqw, 3rem);
+  border-top: 1px solid var(--rule);
+}
+#main.studio-showcase .founding-section-head {
+  max-width: 64ch;
+  margin-bottom: 1.2rem;
+}
+#main.studio-showcase .founding-section-head p {
+  color: var(--soft-ink);
+  margin-top: .45rem;
+}
+#main.studio-showcase .founding-tiers-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+#main.studio-showcase .founding-tier-card {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: clamp(1rem, 2.5cqw, 1.45rem);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--surface);
+}
+#main.studio-showcase .founding-tier-card.is-champion {
+  background: linear-gradient(160deg, var(--lavender), var(--surface) 75%);
+  border: 2px solid var(--orchid);
+  box-shadow: 0 12px 26px color-mix(in srgb, var(--plum) 12%, transparent);
+}
+#main.studio-showcase .founding-tier-badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 740;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  background: var(--lavender);
+  color: var(--orchid);
+}
+#main.studio-showcase .founding-tier-card.is-champion .founding-tier-badge {
+  background: var(--plum);
+  color: var(--on-plum);
+}
+#main.studio-showcase .founding-tier-price {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+  font-variant-numeric: tabular-nums;
+}
+#main.studio-showcase .founding-tier-price strong {
+  font-size: clamp(2rem, 4cqw, 2.75rem);
+  color: var(--plum);
+  letter-spacing: -.05em;
+  line-height: 1;
+}
+#main.studio-showcase .founding-tier-discount {
+  font-size: 1.05rem;
+  font-weight: 740;
+  color: var(--orchid);
+}
+#main.studio-showcase .founding-tier-list {
+  margin: 0;
+  padding: .7rem 0 0 1.05rem;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  gap: .38rem;
+  font-size: .88rem;
+  flex: 1;
+}
+#main.studio-showcase .founding-tier-scarcity {
+  font-size: .83rem;
+  font-weight: 660;
+  color: var(--plum);
+  background: var(--apricot);
+  padding: .45rem .65rem;
+  border-radius: 8px;
+}
+#main.studio-showcase .founding-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+#main.studio-showcase .founding-step {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+}
+#main.studio-showcase .founding-step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--plum);
+  color: var(--on-plum);
+  font-weight: 740;
+  font-size: .88rem;
+  margin-bottom: .55rem;
+}
+#main.studio-showcase .founding-step p {
+  color: var(--soft-ink);
+  margin-top: .35rem;
+}
+#main.studio-showcase .calc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+#main.studio-showcase .calc-panel,
+#main.studio-showcase .calc-results {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  padding: clamp(1rem, 2.4cqw, 1.4rem);
+}
+#main.studio-showcase .calc-control-group {
+  display: grid;
+  gap: .4rem;
+  margin-bottom: 1rem;
+}
+#main.studio-showcase .calc-control-group label,
+#main.studio-showcase .calc-control-label {
+  font-weight: 700;
+  font-size: .9rem;
+}
+#main.studio-showcase .calc-horizon-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+#main.studio-showcase .calc-horizon-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--orchid);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#main.studio-showcase .calc-dl {
+  margin: 0;
+  display: grid;
+  gap: .55rem;
+}
+#main.studio-showcase .calc-dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .6rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+#main.studio-showcase .calc-dl dt {
+  color: var(--soft-ink);
+  font-size: .88rem;
+}
+#main.studio-showcase .calc-dl dd {
+  margin: 0;
+  font-weight: 720;
+  text-align: right;
+}
+#main.studio-showcase .calc-highlight dd {
+  color: var(--orchid);
+  font-size: 1.2rem;
+}
+#main.studio-showcase .guarantee-box {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+#main.studio-showcase .guarantee-item {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+}
+#main.studio-showcase .guarantee-item.is-warning {
+  background: var(--apricot);
+  border-color: color-mix(in srgb, var(--orchid) 45%, var(--rule));
+}
+#main.studio-showcase .guarantee-item p {
+  color: var(--soft-ink);
+  margin-top: .38rem;
+  font-size: .9rem;
+}
+#main.studio-showcase .growth-loop-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  list-style: none;
+  padding: 0;
+  margin-top: .95rem;
+}
+#main.studio-showcase .growth-loop-list li {
+  background: var(--lavender);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: .42rem .85rem;
+  font-size: .86rem;
+  font-weight: 660;
+}
+#main.studio-showcase .directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: .8rem;
+  margin-top: .9rem;
+}
+#main.studio-showcase .directory-empty {
+  background: var(--surface);
+  border: 1px dashed var(--rule);
+  border-radius: 14px;
+  padding: 1.1rem;
+  color: var(--soft-ink);
+  margin-top: .9rem;
+}
+#main.studio-showcase .directory-card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: .85rem 1rem;
+}
+#main.studio-showcase .directory-card strong {
+  display: block;
+}
+@container (max-width: 900px) {
+  #main.studio-showcase .founding-hero-grid,
+  #main.studio-showcase .founding-tiers-grid,
+  #main.studio-showcase .founding-steps-grid,
+  #main.studio-showcase .calc-grid,
+  #main.studio-showcase .guarantee-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

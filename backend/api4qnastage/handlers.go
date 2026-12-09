@@ -182,6 +182,7 @@ func (a *API) routes() *http.ServeMux {
 	a.streamBannerRoute(post)
 	post(PathSetStreamLayout, a.setStreamLayout)
 	a.discountRoutes(get, post)
+	a.foundingRoutes(mux, public, get, post)
 	a.adminRoutes(mux)
 	a.claimRoutes(post)
 	// Any other path: the JSON not-found, the same for every origin.

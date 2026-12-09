@@ -185,6 +185,67 @@ export interface PrivatePackOffer {
 
 export type LookupQuery = { email: string } | ChannelRef;
 
+export interface AdminFoundingTier {
+  id: string;
+  name: string;
+  contributionCentsEur: number;
+  contributionCentsUsd: number;
+  discountBp: number;
+  allocated: number;
+  sold: number;
+  reserved: number;
+  remaining: number;
+  soldOut: boolean;
+}
+
+export interface AdminFoundingSummary {
+  campaignId: string;
+  offerVersion: string;
+  status: 'draft' | 'active' | 'paused' | 'closed' | string;
+  milestoneEurCents: number;
+  netProgressEurCents: number;
+  milestoneReached: boolean;
+  milestoneAchievedAt?: string;
+  tiers: AdminFoundingTier[];
+}
+
+export interface ReleaseFoundingAllocationRequest {
+  campaignId: string;
+  tier: 'backer' | 'believer' | 'champion';
+  additionalPlaces: number;
+}
+
+export interface ReleaseFoundingAllocationResponse {
+  campaignId: string;
+  tier: string;
+  allocated: number;
+  sold: number;
+  reserved: number;
+}
+
+export interface SetFoundingStatusRequest {
+  campaignId: string;
+  status: 'draft' | 'active' | 'paused' | 'closed';
+}
+
+export interface FoundingOOBProposeRequest {
+  entitleSpaceId: string;
+  proposalId: string;
+  paymentIntentId: string;
+  amountMinor: number;
+  currency: 'EUR' | 'USD';
+  reason: string;
+  reference: string;
+  refusedRequestId?: string;
+}
+
+export interface FoundingOOBApproveRequest {
+  entitleSpaceId: string;
+  paymentIntentId: string;
+  proposalId: string;
+  requestId: string;
+}
+
 export interface AdminApi {
   creators(): Promise<Creator[]>;
   purchases(): Promise<PurchaseRow[]>;
@@ -199,6 +260,17 @@ export interface AdminApi {
   assignPrivatePackOffer(
     req: AssignPrivatePackOffer,
   ): Promise<PrivatePackOffer>;
+  foundingStatus?(campaignId?: string): Promise<AdminFoundingSummary>;
+  releaseFoundingAllocation?(
+    req: ReleaseFoundingAllocationRequest,
+  ): Promise<ReleaseFoundingAllocationResponse>;
+  setFoundingStatus?(
+    req: SetFoundingStatusRequest,
+  ): Promise<{ campaignId: string; status: string }>;
+  proposeFoundingOOBRefund?(req: FoundingOOBProposeRequest): Promise<unknown>;
+  approveFoundingOOBRefund?(
+    req: FoundingOOBApproveRequest,
+  ): Promise<{ actionId: string; outcome: string }>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -241,6 +313,33 @@ export class SneatAdminApi implements AdminApi {
       this.api.post<unknown>('qnastage/admin/revoke_free_shows', { id }),
     );
   };
+  foundingStatus = (campaignId = 'founding-v1') =>
+    this.get<AdminFoundingSummary>('founding', { campaignId });
+  releaseFoundingAllocation = (req: ReleaseFoundingAllocationRequest) =>
+    firstValueFrom(
+      this.api.post<ReleaseFoundingAllocationResponse>(
+        'qnastage/admin/founding/release_allocation',
+        req,
+      ),
+    );
+  setFoundingStatus = (req: SetFoundingStatusRequest) =>
+    firstValueFrom(
+      this.api.post<{ campaignId: string; status: string }>(
+        'qnastage/admin/founding/set_status',
+        req,
+      ),
+    );
+  proposeFoundingOOBRefund = (req: FoundingOOBProposeRequest) =>
+    firstValueFrom(
+      this.api.post<unknown>('qnastage/admin/founding/oob_propose', req),
+    );
+  approveFoundingOOBRefund = (req: FoundingOOBApproveRequest) =>
+    firstValueFrom(
+      this.api.post<{ actionId: string; outcome: string }>(
+        'qnastage/admin/founding/oob_approve',
+        req,
+      ),
+    );
 }
 
 export const QNASTAGE_ADMIN_API = new InjectionToken<AdminApi>(

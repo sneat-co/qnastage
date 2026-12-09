@@ -1,6 +1,8 @@
 (() => {
   const root = document.querySelector('#main.studio-showcase');
   const catalogue = JSON.parse(document.getElementById('qna-studio-offer-data').textContent);
+  const foundingEl = document.getElementById('qna-founding-offer-data');
+  const foundingOffer = foundingEl ? JSON.parse(foundingEl.textContent) : null;
   const all = (selector) => [...root.querySelectorAll(selector)];
   const el = (id) => root.querySelector('#qna-' + id);
   const t = (key) => window.QNASTAGE_T?.[key] || key;
@@ -21,6 +23,18 @@
   const showCount = (units) => units === 1 ? t('1 show') : t('{count} shows').replace('{count}', units);
   const label = (version) => version === 'solo-v1' ? t('Solo Creator') : t('Studio');
 
+  function applyBasisPointsDiscount(baseCents, bp) {
+    const discount = Math.floor((baseCents * bp + 5000) / 10000);
+    return discount >= baseCents ? 0 : baseCents - discount;
+  }
+
+  function resolveFoundingCents(singleCents, planKey, planObj, discountBp) {
+    if (!discountBp) return planObj.totalCents;
+    const isPack = planKey === 'pack1' || planKey === 'pack5' || planKey === 'pack10';
+    const base = isPack && singleCents > 0 ? singleCents * planObj.units : planObj.totalCents;
+    return Math.min(planObj.totalCents, applyBasisPointsDiscount(base, discountBp));
+  }
+
   function updatePlans() {
     const subscription = selection.buy === 'subscription';
     const plan = subscription ? selection.cadence : 'pack' + selection.qty;
@@ -34,6 +48,11 @@
       card.querySelector('.amount span').textContent = period(plan);
       card.querySelector('.unit').textContent = showCount(units) + ' · ' +
         t('{price} per show').replace('{price}', euros(totalCents / units));
+      const checkout = card.querySelector('[data-checkout]');
+      if (checkout) {
+        const lang = locale && locale !== 'en' ? '&lang=' + encodeURIComponent(locale) : '';
+        checkout.setAttribute('href', '/checkout?offer=' + encodeURIComponent(version) + '&plan=' + encodeURIComponent(plan) + lang);
+      }
       const summary = label(version) + ' · ' + price.textContent + ' ' + period(plan);
       if (reviewed === version) el('order-total').textContent = summary + ' · ' + showCount(units) + ' · ' + t('VAT included');
       return summary;
@@ -91,6 +110,44 @@
       });
     }
   }
+
+  function updateFoundingCompare(version) {
+    if (!foundingOffer) return;
+    const offer = catalogue[version];
+    if (!offer) return;
+    const tiersById = Object.fromEntries(foundingOffer.tiers.map((tier) => [tier.id, tier]));
+    for (const row of all('[data-founding-row]')) {
+      const planKey = row.dataset.foundingRow;
+      const planObj = offer.plans[planKey];
+      if (!planObj) continue;
+      for (const col of ['regular', 'backer', 'believer', 'champion']) {
+        const cell = row.querySelector('[data-col="' + col + '"]');
+        if (!cell) continue;
+        const bp = col === 'regular' ? 0 : (tiersById[col]?.discountBp || 0);
+        const finalCents = resolveFoundingCents(offer.singleCents, planKey, planObj, bp);
+        if (planObj.units > 1) {
+          const perShow = t('{price} per show').replace('{price}', euros(finalCents / planObj.units));
+          cell.innerHTML = euros(finalCents) + ' <small>' + perShow + '</small>';
+        } else {
+          cell.textContent = euros(finalCents);
+        }
+      }
+    }
+  }
+
+  const foundingSwitcher = el('founding-plan');
+  if (foundingSwitcher) {
+    const buttons = [...foundingSwitcher.querySelectorAll('[data-founding-choice]')];
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        buttons.forEach((peer) => peer.setAttribute('aria-pressed', String(peer === button)));
+        updateFoundingCompare(button.dataset.foundingChoice);
+      });
+    }
+    const active = foundingSwitcher.querySelector('[aria-pressed="true"]');
+    updateFoundingCompare(active ? active.dataset.foundingChoice : 'solo-v1');
+  }
+
   updatePlans();
   updateComparison();
 })();

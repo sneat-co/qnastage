@@ -1,6 +1,8 @@
 @let heading = observeOnly() ? 'original-checkout-name' : 'plan-name';
 <section [attr.aria-labelledby]="heading">
-  <h2 [id]="heading">{{ names[scope().plan] }}</h2>
+  <h2 [id]="heading">@if (scope().offerVersion; as ov) {
+    {{ ov === 'studio-v1' ? 'Studio' : 'Solo Creator' }} · 
+  }{{ names[scope().plan] }}</h2>
   @if (observeOnly()) {
     <p>Enter the same channel you used at checkout in this browser tab.</p>
   } @else if (!showDrafts()) {

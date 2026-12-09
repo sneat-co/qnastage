@@ -13,6 +13,7 @@ import { UserCountryComponent } from '@sneat/components';
 import { QNASTAGE_APP_HOME } from '@sneat/extension-qnastage';
 
 import { PartnerLinkComponent } from './partner-link.component';
+import { FoundingMembershipCardComponent } from '../founding/founding-membership-card.component';
 
 // /my profile page for template. Reuses the shared, published profile pieces:
 // the user's linked auth accounts (sneat-user-auth-accounts) and country
@@ -29,6 +30,7 @@ import { PartnerLinkComponent } from './partner-link.component';
     UserAuthAccountsComponent,
     UserCountryComponent,
     PartnerLinkComponent,
+    FoundingMembershipCardComponent,
     RouterLink,
   ],
   template: `
@@ -46,6 +48,7 @@ import { PartnerLinkComponent } from './partner-link.component';
       @if (referralView()) {
         <a routerLink="/my">My profile</a>
       } @else {
+        <qnastage-founding-membership-card />
         <sneat-user-country [doNotHide]="true" />
         <sneat-user-auth-accounts />
       }

@@ -49,8 +49,9 @@ func TestOriginalMonthlyOffersRequireExactTrustedRegistration(t *testing.T) {
 		require.Contains(t, notice, "every month for 1 AskStage show.")
 		require.False(t, offer.CoversTier("0"))
 		require.ErrorIs(t, catalog.CheckPlan(tc.plan), ErrCheckoutPlanUnavailable)
-		_, err = NewSubscriptionCatalog(map[string]p.HostedPrice{tc.price.LookupKey: tc.price})
-		require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
+		activeCat, err := NewSubscriptionCatalog(map[string]p.HostedPrice{tc.price.LookupKey: tc.price})
+		require.NoError(t, err)
+		require.NoError(t, activeCat.CheckPlan(tc.plan))
 	}
 	require.False(t, (Offer{Plan: "monthly", OfferVersion: "unknown-v1"}).Recurring())
 	for _, change := range []func(*p.HostedPrice){
