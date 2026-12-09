@@ -289,51 +289,59 @@ func loadDiscountKeyAddTx(ctx context.Context, tx dal.ReadTransaction, entitleSp
 	return dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)), &fm, nil
 }
 
+func readSpaceFoundingForReleaseTx(ctx context.Context, tx dal.ReadTransaction, spaceID, periodKey string) (*dbo4qnastage.FoundingMembershipDbo, bool, error) {
+	if coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+		return nil, false, nil
+	}
+	var sp dbo4qnastage.SpaceDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)), &sp)); err != nil {
+		if record.IsNotFound(err) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	if sp.Founding == nil {
+		return nil, false, nil
+	}
+	next, removed := removePeriodKey(sp.Founding.ActiveDiscountedPeriodKeys, periodKey)
+	if !removed {
+		return nil, false, nil
+	}
+	fm := *sp.Founding
+	fm.ActiveDiscountedPeriodKeys = next
+	return &fm, true, nil
+}
+
 func loadDiscountKeyReleaseTx(ctx context.Context, tx dal.ReadTransaction, entitleSpace, subscriberUID, periodKey string) (*record.Key, *dbo4qnastage.FoundingMembershipDbo, error) {
 	if periodKey == "" {
 		return nil, nil, nil
 	}
-	trySpace := func(spaceID string) (*record.Key, *dbo4qnastage.FoundingMembershipDbo, bool, error) {
-		if coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
-			return nil, nil, false, nil
-		}
-		spKey := dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID))
-		var sp dbo4qnastage.SpaceDbo
-		if err := tx.Get(ctx, record.NewRecordWithData(spKey, &sp)); err != nil {
-			if record.IsNotFound(err) {
-				return nil, nil, false, nil
-			}
-			return nil, nil, false, err
-		}
-		if sp.Founding == nil {
-			return nil, nil, false, nil
-		}
-		next, removed := removePeriodKey(sp.Founding.ActiveDiscountedPeriodKeys, periodKey)
-		if !removed {
-			return nil, nil, false, nil
-		}
-		fm := *sp.Founding
-		fm.ActiveDiscountedPeriodKeys = next
-		return spKey, &fm, true, nil
-	}
-	if k, fm, ok, err := trySpace(entitleSpace); err != nil || ok {
-		return k, fm, err
-	}
-	if subscriberUID == "" {
-		return nil, nil, nil
-	}
-	var u dbo4qnastage.UserExtDbo
-	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewUserExtKey(subscriberUID), &u)); err != nil {
-		if record.IsNotFound(err) {
-			return nil, nil, nil
-		}
+	spaceID := entitleSpace
+	fm, ok, err := readSpaceFoundingForReleaseTx(ctx, tx, spaceID, periodKey)
+	if err != nil {
 		return nil, nil, err
 	}
-	if u.FoundingSpaceID != "" && u.FoundingSpaceID != entitleSpace {
-		k, fm, _, err := trySpace(u.FoundingSpaceID)
-		return k, fm, err
+	if !ok {
+		if subscriberUID == "" {
+			return nil, nil, nil
+		}
+		var u dbo4qnastage.UserExtDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewUserExtKey(subscriberUID), &u)); err != nil {
+			if record.IsNotFound(err) {
+				return nil, nil, nil
+			}
+			return nil, nil, err
+		}
+		if u.FoundingSpaceID == "" || u.FoundingSpaceID == entitleSpace {
+			return nil, nil, nil
+		}
+		spaceID = u.FoundingSpaceID
+		fm, ok, err = readSpaceFoundingForReleaseTx(ctx, tx, spaceID, periodKey)
+		if err != nil || !ok {
+			return nil, nil, err
+		}
 	}
-	return nil, nil, nil
+	return dal4qnastage.NewSpaceRecordKey(coretypes.SpaceID(spaceID)), fm, nil
 }
 
 func subCurrency(cur string) string {

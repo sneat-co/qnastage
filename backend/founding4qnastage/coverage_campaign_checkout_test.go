@@ -2,9 +2,7 @@ package founding4qnastage
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"io"
 	"testing"
 	"time"
 
@@ -223,7 +221,6 @@ func TestTypesAndPricingFullCoverage(t *testing.T) {
 	_, err = GenerateID("fo")
 	require.Error(t, err)
 	randReader = origReader
-	var _ io.Reader = rand.Reader
 
 	db := newTestDB()
 	fdb := &fmFaultDB{DB: db}

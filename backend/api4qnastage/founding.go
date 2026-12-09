@@ -312,7 +312,7 @@ func (a *API) foundingRoutes(
 		if err := founding4qnastage.SetCampaignStatus(ctx, db, body.CampaignID, body.Status, c.UserID, a.now()); err != nil {
 			return nil, err
 		}
-		return adminSetStatusAnswer{CampaignID: body.CampaignID, Status: body.Status}, nil
+		return adminSetStatusAnswer(body), nil
 	}))
 	mux.HandleFunc(RoutePrefix+PathAdminFoundingOOBPropose, a.adminFounding(http.MethodPost, func(ctx context.Context, w http.ResponseWriter, r *http.Request, c f.Caller) (any, error) {
 		var body adminOOBProposeBody
