@@ -1,0 +1,38 @@
+{
+  "campaignId": "founding-v1",
+  "offerVersion": "founding-v1",
+  "currency": "EUR",
+  "milestoneEurCents": 10000000,
+  "tiers": [
+    {
+      "id": "backer",
+      "name": "AskStage Backer",
+      "contributionCents": 25000,
+      "creditsCents": 25000,
+      "contributionCentsUsd": 27500,
+      "creditsCentsUsd": 27500,
+      "discountBp": 2000,
+      "initialAllocation": 200
+    },
+    {
+      "id": "believer",
+      "name": "AskStage Believer",
+      "contributionCents": 50000,
+      "creditsCents": 50000,
+      "contributionCentsUsd": 55000,
+      "creditsCentsUsd": 55000,
+      "discountBp": 3000,
+      "initialAllocation": 100
+    },
+    {
+      "id": "champion",
+      "name": "AskStage Champion",
+      "contributionCents": 100000,
+      "creditsCents": 100000,
+      "contributionCentsUsd": 110000,
+      "creditsCentsUsd": 110000,
+      "discountBp": 5000,
+      "initialAllocation": 50
+    }
+  ]
+}

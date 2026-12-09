@@ -44,6 +44,7 @@ var paymentusCapabilities = map[string]bool{
 
 var paymentusConsumers = map[string]bool{
 	"purchase4qnastage": true,
+	"founding4qnastage": true,
 	"showpurchase":      true,
 	"facade4qnastage":   true,
 	"api4qnastage":      true,
@@ -66,16 +67,17 @@ func allowed(file, dependency string) bool {
 	}
 	// G7 stripesubs exposes stripeplumbing types directly in its public hook
 	// signatures (Approval.Approved() -> stripeplumbing.SubscriptionPrice,
-	// SaveCard/UpdateCard -> stripeplumbing.SetupCheckout). Allow stripeplumbing
-	// in purchase4qnastage only, keeping stripeplumbing/internal forbidden.
-	if dependency == paymentus+"stripeplumbing" && dir == "purchase4qnastage" {
+	// SaveCard/UpdateCard -> stripeplumbing.SetupCheckout), and Founding Checkout
+	// calls stripeplumbing.CheckoutSession types directly. Allow stripeplumbing
+	// in purchase4qnastage and founding4qnastage only, keeping stripeplumbing/internal forbidden.
+	if dependency == paymentus+"stripeplumbing" && (dir == "purchase4qnastage" || dir == "founding4qnastage") {
 		return true
 	}
 	// Paymentus's hosted TEST contract takes a provider client and test owner
 	// metadata. Only payment/purchase/API tests compose that client with their
-	// offline HTTP transport; Go does not compile them into application packages.
+	// offline HTTP transport or cross-product wallettopup rig; Go does not compile them into application packages.
 	if strings.HasSuffix(file, "_test.go") && paymentusConsumers[dir] {
-		return dependency == paymentus+"stripeplumbing" || dependency == paymentus+"stripemeta/stripemetatest"
+		return dependency == paymentus+"stripeplumbing" || dependency == paymentus+"stripemeta/stripemetatest" || dependency == paymentus+"wallettopup"
 	}
 	return false
 }
@@ -148,6 +150,12 @@ func TestCapabilityBoundary(t *testing.T) {
 		{"api4qnastage/hosted.go", paymentus + "stripemeta/stripemetatest", false},
 		{"purchase4qnastage/product.go", paymentus + "stripeplumbing", true},
 		{"purchase4qnastage/product.go", paymentus + "stripeplumbing/internal", false},
+		{"purchase4qnastage/product.go", paymentus + "wallettopup", false},
+		{"purchase4qnastage/founding_integration_test.go", paymentus + "wallettopup", true},
+		{"founding4qnastage/checkout.go", paymentus + "capabilities", true},
+		{"founding4qnastage/checkout.go", paymentus + "stripeplumbing", true},
+		{"founding4qnastage/checkout.go", paymentus + "stripeplumbing/internal", false},
+		{"founding4qnastage/checkout.go", paymentus + "wallettopup", false},
 		{"purchase4qnastage/product.go", paymentus + "stripemeta/stripemetatest", false},
 		{"internal/helper.go", paymentus + "stripeplumbing", false},
 		{"internal/helper_test.go", paymentus + "stripeplumbing", false},

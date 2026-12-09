@@ -103,6 +103,8 @@ type SpaceDbo struct {
 	// 2026-11-19), so the go-live picker lists them without a cross-collection
 	// query. The videostreaming link/unlink transaction maintains it.
 	Channels []SpaceChannel `json:"channels,omitempty" firestore:"channels,omitempty"`
+	// Founding holds this Space's Founding Membership entitlement when present.
+	Founding *FoundingMembershipDbo `json:"founding,omitempty" firestore:"founding,omitempty"`
 }
 
 // MaxSpaceChannels bounds SpaceDbo.Channels.

@@ -29,12 +29,16 @@ import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
+import { FoundingMembershipCardComponent } from '../founding/founding-membership-card.component';
+import { FoundingCheckoutPanelComponent } from '../founding/founding-checkout-panel.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { QNASTAGE_PLANNER, OrganiserSpace } from '@sneat/extension-qnastage';
 import { SingleShowCheckoutReturnComponent } from '@sneat/extension-qnastage';
 import {
   checkoutTiers,
   checkoutSelection,
+  foundingCheckoutSelection,
+  studioCheckoutSelection,
 } from '../checkout/checkout-selection';
 import {
   planNames,
@@ -54,6 +58,8 @@ import {
     SingleShowPickerComponent,
     VerifiedPlanCheckoutComponent,
     CardWithdrawalComponent,
+    FoundingMembershipCardComponent,
+    FoundingCheckoutPanelComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
@@ -191,6 +197,12 @@ export class PurchasesPageComponent implements OnDestroy {
       : [];
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
+  protected readonly foundingSelection = computed(() =>
+    foundingCheckoutSelection(this.params()),
+  );
+  protected readonly studioSelection = computed(() =>
+    studioCheckoutSelection(this.params()),
+  );
   protected readonly packOffer = computed(() => {
     const ids = this.params().getAll('packOffer');
     const plan = this.offer()?.plan;
@@ -214,6 +226,8 @@ export class PurchasesPageComponent implements OnDestroy {
   );
   protected readonly firstPurchase = computed(() => {
     const offer = this.offer();
+    const founding = this.foundingSelection();
+    const studio = this.studioSelection();
     const uid = this.uid();
     if (
       !this.active() ||
@@ -224,13 +238,23 @@ export class PurchasesPageComponent implements OnDestroy {
       this.memberSpaces() !== 0 ||
       this.billing() ||
       this.params().has('space') ||
-      this.invalidPackOffer() ||
-      !offer ||
-      !this.openPlans.isOpen(offer.plan) ||
-      offer.plan === 'single'
+      this.invalidPackOffer()
     )
       return undefined;
-    return JSON.stringify([uid, offer.plan, offer.tier]);
+    if (offer && this.openPlans.isOpen(offer.plan) && offer.plan !== 'single') {
+      return JSON.stringify([uid, offer.plan, offer.tier]);
+    }
+    if (founding) {
+      return JSON.stringify([uid, 'founding', founding.tierId, founding.currency]);
+    }
+    if (
+      studio &&
+      studio.plan !== 'single' &&
+      this.openPlans.isOpen(studio.plan)
+    ) {
+      return JSON.stringify([uid, studio.offerVersion, studio.plan, studio.currency]);
+    }
+    return undefined;
   });
   private readonly setup = signal<
     { purchase: string; failed: boolean } | undefined
@@ -265,27 +289,41 @@ export class PurchasesPageComponent implements OnDestroy {
     const scope = this.scope();
     const offer = this.offer();
     const packOffer = this.packOffer();
+    const studio = this.studioSelection();
+    if (!scope || scope.billing || this.invalidPackOffer()) return [];
+    if (offer && this.openPlans.isOpen(offer.plan) && offer.plan !== 'single') {
+      return [
+        {
+          spaceID: scope.spaceID,
+          userID: scope.userID,
+          plan: offer.plan,
+          packOffer,
+          current: () =>
+            scope === this.scope() &&
+            offer === this.offer() &&
+            packOffer === this.packOffer(),
+        },
+      ];
+    }
     if (
-      !scope ||
-      scope.billing ||
-      this.invalidPackOffer() ||
-      !offer ||
-      !this.openPlans.isOpen(offer.plan) ||
-      offer.plan === 'single'
-    )
-      return [];
-    return [
-      {
-        spaceID: scope.spaceID,
-        userID: scope.userID,
-        plan: offer.plan,
-        packOffer,
-        current: () =>
-          scope === this.scope() &&
-          offer === this.offer() &&
-          packOffer === this.packOffer(),
-      },
-    ];
+      !this.foundingSelection() &&
+      studio &&
+      studio.plan !== 'single' &&
+      this.openPlans.isOpen(studio.plan)
+    ) {
+      return [
+        {
+          spaceID: scope.spaceID,
+          userID: scope.userID,
+          plan: studio.plan,
+          offerVersion: studio.offerVersion,
+          packOffer: undefined,
+          current: () =>
+            scope === this.scope() && studio === this.studioSelection(),
+        },
+      ];
+    }
+    return [];
   });
   protected readonly names = planNames;
   private readonly listing = signal<

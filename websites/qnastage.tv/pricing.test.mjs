@@ -1,4 +1,4 @@
-// Exercise the same generated rows a signed-out visitor receives.
+// Verify generated multi-locale marketing pages match canonical Show & Founding commercial configs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -7,53 +7,106 @@ import { test } from 'node:test';
 const root = new URL('./', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
-test('localized homepages preview show plans and detailed pricing rows match their checkout bracket', () => {
+const locales = ['en', 'de', 'es', 'fr', 'pt-br', 'ru'];
+const stalePattern = /Six sizes|person-minutes|checkout\?tier=|price-comparison|12 shows a year|billed once a year/i;
+
+test('canonical JSON offers match expected Studio and Founding Membership launch parameters', () => {
+  const studio = JSON.parse(read('../../backend/showpurchase/studio-pricing-v1.json'));
+  assert.equal(studio['solo-v1'].singleCents, 1200);
+  assert.equal(studio['solo-v1'].plans.pack5.totalCents, 5700);
+  assert.equal(studio['solo-v1'].plans.pack10.totalCents, 10800);
+  assert.equal(studio['solo-v1'].plans.monthly.totalCents, 1100);
+  assert.equal(studio['solo-v1'].plans.weekly.totalCents, 4200);
+
+  assert.equal(studio['studio-v1'].singleCents, 1900);
+  assert.equal(studio['studio-v1'].plans.pack5.totalCents, 9025);
+  assert.equal(studio['studio-v1'].plans.pack10.totalCents, 17100);
+  assert.equal(studio['studio-v1'].plans.monthly.totalCents, 1750);
+  assert.equal(studio['studio-v1'].plans.weekly.totalCents, 6600);
+
+  const founding = JSON.parse(read('../../backend/showpurchase/founding-membership-v1.json'));
+  assert.equal(founding.offerVersion, 'founding-v1');
+  assert.equal(founding.currency, 'EUR');
+  assert.equal(founding.milestoneEurCents, 10000000);
+  assert.deepEqual(
+    founding.tiers.map((t) => [t.id, t.contributionCents, t.creditsCents, t.discountBp, t.initialAllocation]),
+    [
+      ['backer', 25000, 25000, 2000, 200],
+      ['believer', 50000, 50000, 3000, 100],
+      ['champion', 100000, 100000, 5000, 50],
+    ],
+  );
+});
+
+test('all 6 locales render clean Solo/Studio pricing, Founding comparison, and /founding-membership/', () => {
   execFileSync(process.execPath, ['build.mjs'], { cwd: root });
-  const allowances = [300, 600, 900, 1200, 1500, 1800];
-  for (const lang of ['en', 'de', 'es', 'fr', 'pt-br', 'ru']) {
+
+  const llms = read('dist/llms.txt');
+  assert.doesNotMatch(llms, stalePattern);
+  assert.match(llms, /https:\/\/askstage\.tv\/founding-membership\//);
+
+  for (const lang of locales) {
     const prefix = lang === 'en' ? '' : lang + '/';
-    const units = lang === 'en' ? '{minutes} person-minutes' : JSON.parse(read('i18n/' + lang + '/common.json'))['{minutes} person-minutes'];
-    const number = new Intl.NumberFormat(lang, { useGrouping: 'always' });
+
+    // Homepage preview
     const homeHtml = read('dist/' + prefix + 'index.html');
     const homePricing = homeHtml.match(/<section class="pricing pricing-home[^>]*>([\s\S]*?)<\/section>/)?.[1];
     assert.ok(homePricing, lang + ' homepage pricing');
     assert.match(homePricing, /<li>Solo Creator <span>/);
     assert.match(homePricing, /<li>Studio <span>/);
-    assert.ok(homePricing.includes('href="/' + prefix + 'pricing/#qna-pay-title"'));
-    assert.doesNotMatch(homePricing, /price-comparison|checkout\?tier=|person-minutes/);
-    // Pricing page: full comparison table linking each tier to /checkout?tier=N&plan=pack5
-    const pricingHtml = read('dist/' + prefix + 'pricing/index.html');
-    const fullTable = pricingHtml.match(/<table class="price-comparison"[^>]*>([\s\S]*?)<\/table>/)?.[1];
-    assert.ok(fullTable, lang + ' pricing/ full table');
-    const fullRows = [...fullTable.matchAll(/<tr><th scope="row">([\s\S]*?)<\/tr>/g)];
-    assert.equal(fullRows.length, allowances.length);
-    fullRows.forEach((row, i) => {
-      assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
-      assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '&amp;plan=pack5'));
-    });
-  }
-});
+    assert.ok(homePricing.includes('href="/' + prefix + 'pricing/#qna-pay-title"'), lang + ' home pricing link');
+    assert.ok(homePricing.includes('href="/' + prefix + 'founding-membership/"'), lang + ' home founding link');
+    assert.doesNotMatch(homePricing, stalePattern);
 
-// prices.json must agree with the app's audience brackets (the server-verified
-// tier decides the charge; this keeps the public table honest). The weekly and
-// yearly totals use the app's per-show plan prices from
-// apps/qnastage-app/src/app/checkout/checkout-selection.ts: weekly = single - 10
-// for 4 shows, monthly = explicit per-tier amount for 12 shows.
-test('prices.json matches the app audience brackets and plan prices', async () => {
-  const { paidShowAudienceBrackets } = await import(
-    '../../libs/extensions/qnastage/runtime/src/lib/planning/paid-show-audience-brackets.ts'
-  );
-  const bands = JSON.parse(read('prices.json'));
-  assert.deepEqual(
-    bands,
-    paidShowAudienceBrackets.map(
-      ({ label, single, monthly, roomPersonMinutes }) => ({
-        label,
-        roomPersonMinutes,
-        single,
-        weeklyTotal: (single - 10) * 4,
-        yearlyTotal: monthly * 12,
-      }),
-    ),
-  );
+    // Pricing page: Solo Creator, Studio, Founding comparison table, zero legacy audience-tier rows
+    const pricingHtml = read('dist/' + prefix + 'pricing/index.html');
+    assert.doesNotMatch(pricingHtml, stalePattern, lang + ' pricing stale content');
+    assert.match(pricingHtml, /<script id="qna-studio-offer-data" type="application\/json">/);
+    assert.match(pricingHtml, /<script id="qna-founding-offer-data" type="application\/json">/);
+    assert.match(pricingHtml, /data-checkout="solo-v1" href="\/checkout\?offer=solo-v1/);
+    assert.match(pricingHtml, /data-checkout="studio-v1" href="\/checkout\?offer=studio-v1/);
+    const compareTable = pricingHtml.match(/<table class="founding-compare-table"[\s\S]*?<\/table>/)?.[0];
+    assert.ok(compareTable, lang + ' founding comparison table');
+    for (const rowKey of ['pack1', 'pack5', 'pack10', 'monthly', 'weekly']) {
+      assert.match(compareTable, new RegExp(`data-founding-row="${rowKey}"`), lang + ' row ' + rowKey);
+    }
+
+    // Dedicated Founding Membership page
+    const foundingHtml = read('dist/' + prefix + 'founding-membership/index.html');
+    assert.doesNotMatch(foundingHtml, stalePattern, lang + ' founding stale content');
+    assert.match(foundingHtml, /id="qna-founding-page"/);
+    assert.match(foundingHtml, /id="qna-milestone-fill"/);
+    assert.match(foundingHtml, /id="qna-calc-months"/);
+    assert.match(foundingHtml, /id="qna-directory-empty"/);
+    assert.match(foundingHtml, /id="guarantee"/);
+    for (const tier of ['backer', 'believer', 'champion']) {
+      assert.match(foundingHtml, new RegExp(`data-founding-card="${tier}"`));
+      assert.match(foundingHtml, new RegExp(`/checkout\\?founding=${tier}`));
+    }
+    const faqSection = foundingHtml.match(/id="faq"[\s\S]*?<div class="faq">([\s\S]*?)<\/div>/)?.[1] || '';
+    const faqCount = (faqSection.match(/<details>/g) || []).length;
+    assert.equal(faqCount, 24, lang + ' founding FAQ count');
+    assert.doesNotMatch(
+      foundingHtml,
+      /direct roadmap input|hosting power|FIFO|not transferable or assignable|upgrade path or higher-tier allocation opens later/i,
+      lang + ' founding prohibited/outdated claims',
+    );
+    assert.match(foundingHtml, /aria-valuemax="100"/, lang + ' progressbar aria-valuemax');
+
+    // Other cleaned marketing & policy pages
+    for (const rel of [
+      'how-it-works/index.html',
+      'compare/live-qa-question-tools/index.html',
+      'guides/ama-for-large-audience/index.html',
+      'guides/how-to-run-live-qa/index.html',
+      'payment-and-refund-policy/index.html',
+    ]) {
+      const pageHtml = read('dist/' + prefix + rel);
+      assert.doesNotMatch(pageHtml, stalePattern, `${lang}/${rel} stale content`);
+    }
+  }
+
+  const foundingJs = read('dist/assets/founding-membership.js');
+  assert.match(foundingJs, /setAttribute\(['"]aria-valuenow['"]/);
+  assert.match(foundingJs, /removeAttribute\(['"]href['"]\)/);
 });

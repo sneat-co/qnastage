@@ -75,3 +75,21 @@ func TestShowChargeNeedsNewCharge(t *testing.T) {
 		}
 	}
 }
+
+func TestFoundingMembershipDboPaymentIntents(t *testing.T) {
+	var nilFM *FoundingMembershipDbo
+	if nilFM.HasPaymentIntent("pi_1") || nilFM.AllPaymentIntents() != nil {
+		t.Fatal("nil FoundingMembershipDbo should have no PIs")
+	}
+	fm := &FoundingMembershipDbo{
+		InitialPaymentIntentID:  "pi_init",
+		UpgradePaymentIntentIDs: []string{"pi_up1", "pi_up2"},
+	}
+	if fm.HasPaymentIntent("") || !fm.HasPaymentIntent("pi_init") || !fm.HasPaymentIntent("pi_up2") || fm.HasPaymentIntent("pi_other") {
+		t.Fatalf("HasPaymentIntent failed on %+v", fm)
+	}
+	all := fm.AllPaymentIntents()
+	if len(all) != 3 || all[0] != "pi_init" || all[1] != "pi_up1" || all[2] != "pi_up2" {
+		t.Fatalf("AllPaymentIntents = %v", all)
+	}
+}

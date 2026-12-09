@@ -107,6 +107,24 @@ func TestLiveLimitsAndExtensions(t *testing.T) {
 	}
 }
 
+func TestVersionedPlanLimitsAndE3PreLiveCap(t *testing.T) {
+	solo := LimitsForOffer("solo-v1", false)
+	if solo.IncludedLimit != 90*time.Minute || solo.RoomOpensBefore != 10*time.Minute || solo.NotLiveCloseAfter != 5*time.Minute || solo.MaxExtensions != 5 {
+		t.Fatalf("unexpected solo-v1 limits: %+v", solo)
+	}
+	studio := LimitsForOffer("studio-v1", false)
+	if studio.IncludedLimit != 120*time.Minute || studio.RoomOpensBefore != 10*time.Minute || studio.NotLiveCloseAfter != 5*time.Minute || studio.MaxExtensions != 4 {
+		t.Fatalf("unexpected studio-v1 limits: %+v", studio)
+	}
+	if LimitsForOffer("solo-v1", true) != DemoLimits {
+		t.Fatal("demo must override offerVersion")
+	}
+	c := ShowClock{Planned: planned, OfferVersion: "solo-v1"}
+	if c.CanGoLive(planned.Add(-11*time.Minute)) || !c.CanGoLive(planned.Add(-10*time.Minute)) || !c.CanGoLive(planned.Add(4*time.Minute)) || c.CanGoLive(planned.Add(5*time.Minute)) {
+		t.Fatal("solo-v1 15m pre-live window enforcement failed")
+	}
+}
+
 func TestCanExtendOnlyDuringLiveGrant(t *testing.T) {
 	c := ShowClock{Planned: planned, LiveAt: planned}
 	for now, want := range map[time.Time]bool{

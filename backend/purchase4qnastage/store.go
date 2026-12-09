@@ -122,6 +122,26 @@ func purchaseRows(ctx context.Context, tx dal.ReadTransaction, spaceID, field st
 	query := dal.NewQueryBuilder(dal.From(dal4qnastage.NewPurchasesRef(coretypes.SpaceID(spaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(newPurchaseRecord)
 	return dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
 }
+
+// HasPendingShows reports whether spaceID has any unclosed show purchase with
+// reserved shows pending delivery (implements founding4qnastage.ActiveShowChecker).
+func (store *Store) HasPendingShows(ctx context.Context, tx dal.ReadTransaction, spaceID string) (bool, error) {
+	if coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+		return false, s.ErrInvalid
+	}
+	query := dal.NewQueryBuilder(dal.From(dal4qnastage.NewPurchasesRef(coretypes.SpaceID(spaceID)))).SelectIntoRecord(newPurchaseRecord)
+	recs, err := dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range recs {
+		row := r.Data().(*dbo4qnastage.PurchaseDbo)
+		if !row.Closed && row.Reserved > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
 func readList(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, field, value string) (s.Book, error) {
 	if !validScope(scope) {
 		return nil, s.ErrInvalid
@@ -224,6 +244,9 @@ func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		}
 		var redeemPrivatePack func() error
 		firstDiscountCode := p.DiscountCode
+		if p.DiscountCode == s.DiscountCodeFounding {
+			firstDiscountCode = ""
+		}
 		if order.PrivatePackOffer {
 			firstDiscountCode = ""
 			if redeemPrivatePack, err = preparePrivatePackRedemption(ctx, tx, order, paid); err != nil {

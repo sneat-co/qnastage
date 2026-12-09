@@ -85,6 +85,7 @@ export class VerifiedPlanCheckoutComponent {
     spaceID: string;
     userID: string;
     plan: PurchasePlan;
+    offerVersion?: string;
     packOffer?: string;
     current: () => boolean;
   }>();

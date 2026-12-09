@@ -47,6 +47,18 @@ const (
 	// DemosCollection holds one claim per demo taken live, under
 	// ext/qnastage (L36, owner-approved 2026-11-19).
 	DemosCollection = "demos"
+	// FoundingConfigCollection holds Founding Membership campaign configuration
+	// and async progress under ext/qnastage.
+	FoundingConfigCollection = "foundingConfig"
+	// FoundingTiersCollection holds per-tier Founding Membership allocation
+	// counters ({campaignID}_{tier}) under ext/qnastage.
+	FoundingTiersCollection = "foundingTiers"
+	// FoundingDirectoryCollection holds public opt-in Founding Membership
+	// directory entries under ext/qnastage.
+	FoundingDirectoryCollection = "foundingDirectory"
+	// FoundingOrdersCollection holds Space-bounded Founding Membership checkout
+	// reservations and orders under spaces/{space}/ext/qnastage.
+	FoundingOrdersCollection = "foundingOrders"
 	// ShowSlugKind is the slug namespace kind of show codes (Sheet D).
 	ShowSlugKind = "show"
 )

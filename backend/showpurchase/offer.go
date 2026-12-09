@@ -24,6 +24,16 @@ type Offer struct {
 	Plan, Tier                    string
 	Units, PaidCents, SingleCents int
 	OfferVersion                  string `json:"offerVersion,omitempty"`
+	Currency                      string `json:"currency,omitempty"`
+}
+
+// EffectiveCurrency returns the offer's ISO currency code, defaulting to EUR
+// for historical offers where Currency is unset.
+func (o Offer) EffectiveCurrency() string {
+	if o.Currency == "" {
+		return "EUR"
+	}
+	return o.Currency
 }
 
 const (
@@ -87,7 +97,7 @@ func (o Offer) SubscriptionUnitCentsV1() (int, error) {
 		if err != nil || term.Interval == "" {
 			return 0, ErrConflict
 		}
-		return term.TotalCents / term.Units, nil
+		return o.PaidCents / term.Units, nil
 	}
 	single, err := singleShowCentsV1(o.Tier)
 	if err != nil || o.SingleCents != single {

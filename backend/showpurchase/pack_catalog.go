@@ -72,13 +72,29 @@ const packCurrency = "EUR"
 var errPackCurrency = fmt.Errorf("%w: a pack price is not in %s; QnAStage packs are sold in %s only", ErrInvalid, packCurrency, packCurrency)
 
 func registeredPackOffer(price p.HostedPrice) (Offer, error) {
+	if !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.ProductMarker != "qnastage" || price.Interval != "" || price.Count != 0 {
+		if price.CurrencyCode() != packCurrency {
+			return Offer{}, errPackCurrency
+		}
+		return Offer{}, ErrInvalid
+	}
+	parts := strings.Split(price.LookupKey, "_")
+	if len(parts) == 5 && parts[0] == "qnastage" && parts[3] == "v1" && parts[4] == "usd" {
+		if price.CurrencyCode() != "USD" {
+			return Offer{}, ErrInvalid
+		}
+		offer, term, err := versionedOfferInCurrency(parts[1]+"-v1", parts[2], "USD")
+		if err != nil || term.Interval != "" || int64(offer.PaidCents) != price.AmountMinor {
+			return Offer{}, ErrInvalid
+		}
+		return offer, nil
+	}
 	// The message names no configured value: startup logs it, and an
 	// unvalidated field could hold anything an operator pasted.
 	if price.CurrencyCode() != packCurrency {
 		return Offer{}, errPackCurrency
 	}
-	parts := strings.Split(price.LookupKey, "_")
-	if len(parts) != 4 || parts[0] != "qnastage" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
+	if len(parts) != 4 || parts[0] != "qnastage" {
 		return Offer{}, ErrInvalid
 	}
 	if parts[3] == "v1" {
@@ -121,9 +137,6 @@ func NewPackCatalog(active map[string]p.HostedPrice, retired ...p.HostedPrice) (
 		offer, err := register(price)
 		if err != nil {
 			return nil, err
-		}
-		if offer.OfferVersion != "" {
-			return nil, ErrCheckoutPlanUnavailable
 		}
 		c.active[offer] = price
 	}

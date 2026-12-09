@@ -24,9 +24,20 @@ import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import {
   checkoutSelection,
   checkoutTiers,
+  FOUNDING_TIERS,
+  foundingCheckoutSelection,
+  HOSTING_OFFERS,
   isCheckoutPlan,
+  isFoundingTierID,
+  isHostingOfferVersion,
+  normalizeCurrency,
+  studioCheckoutSelection,
   type CheckoutPlan,
+  type FoundingCurrency,
+  type FoundingTierID,
+  type HostingOfferVersion,
 } from './checkout-selection';
+import { formatMinor } from '../founding/founding-api';
 import { landingPageHref, landingRootHref } from '../landing-root-href';
 
 // Entry is the selected audience row on the public pricing site. The Back
@@ -65,9 +76,239 @@ import { landingPageHref, landingRootHref } from '../landing-root-href';
       <main class="checkout">
         <a [href]="pricingHref()">Back to pricing</a>
         <h1>
-          {{ $selection() ? 'Review your plan' : 'Choose your audience size' }}
+          {{
+            $founding()
+              ? 'Become an AskStage Founding Member'
+              : $studioOffer()
+                ? 'Review your AskStage hosting plan'
+                : $selection()
+                  ? 'Review your plan'
+                  : 'Choose your audience size'
+          }}
         </h1>
-        @if ($selection(); as selection) {
+        @if ($founding(); as founding) {
+          <section data-test="founding-checkout">
+            <p class="audience-intro">
+              Every euro you contribute is yours to spend. The savings are yours
+              for life. Unused purchased credits remain refundable and never
+              expire.
+            </p>
+            <div class="audience-size">
+              @for (cur of currencies; track cur) {
+                <button
+                  type="button"
+                  [attr.data-test]="'founding-currency-' + cur"
+                  [attr.aria-pressed]="founding.currency === cur"
+                  (click)="selectCurrency(cur)"
+                >
+                  {{ cur }}
+                </button>
+              }
+            </div>
+            <ion-card>
+              <ion-list class="plan-list" lines="full">
+                <ion-radio-group
+                  [value]="founding.tierId"
+                  (ionChange)="selectFoundingTier($event)"
+                >
+                  <ion-item-divider class="plan-card-header" color="light">
+                    <ion-label><h2>Founding Membership tiers</h2></ion-label>
+                  </ion-item-divider>
+                  @for (t of foundingTiers; track t.id; let last = $last) {
+                    <ion-item
+                      class="plan-row"
+                      [class.plan-row--selected]="founding.tierId === t.id"
+                      [lines]="last ? 'none' : 'full'"
+                    >
+                      <ion-radio
+                        [value]="t.id"
+                        labelPlacement="end"
+                        justify="space-between"
+                      >
+                        <span class="plan-option">
+                          <span>
+                            {{ t.name }}
+                            <small class="plan-sub"
+                              >{{ t.discountBp / 100 }}% lifetime hosting
+                              discount · {{ t.initialAllocation }} initial
+                              places</small
+                            >
+                          </span>
+                          <span class="per-show">{{
+                            formatMinor(
+                              t.contributionMinor[founding.currency],
+                              founding.currency
+                            )
+                          }}</span>
+                        </span>
+                      </ion-radio>
+                    </ion-item>
+                  }
+                </ion-radio-group>
+              </ion-list>
+            </ion-card>
+
+            <ion-card class="checkout-summary-card">
+              <section class="checkout-summary" aria-live="polite">
+                <h2>{{ founding.tier.name }}</h2>
+                <p class="total" data-test="founding-total">
+                  <strong>{{
+                    formatMinor(founding.contributionMinor, founding.currency)
+                  }}</strong>
+                  <span>Prepaid AskStage credits included: {{
+                    formatMinor(founding.creditsMinor, founding.currency)
+                  }}</span>
+                  <span>Regular-price hosting equivalent: {{
+                    formatMinor(founding.effectivePowerMinor, founding.currency)
+                  }}</span>
+                </p>
+              </section>
+              @if (founding.combined; as combined) {
+                <p data-test="founding-combined-summary">
+                  Step 1: Complete your {{ founding.tier.name }} contribution
+                  (100% issued as credits). Step 2: Return to activate
+                  {{ combined.offer.label }} ({{ combined.plan }}) at
+                  <strong>{{
+                    formatMinor(combined.memberMinor, founding.currency)
+                  }}</strong>
+                  with your {{ founding.tier.discountBp / 100 }}% lifetime
+                  discount (regular
+                  {{ formatMinor(combined.regularMinor, founding.currency) }}),
+                  leaving
+                  {{
+                    formatMinor(
+                      combined.creditsRemainingMinor,
+                      founding.currency
+                    )
+                  }}
+                  in credits after your first discounted charge.
+                </p>
+              }
+              <div class="checkout-cta-row">
+                <a
+                  class="checkout-cta"
+                  data-test="founding-checkout-cta"
+                  routerLink="/purchases"
+                  [queryParams]="{
+                    founding: founding.tierId,
+                    currency: founding.currency,
+                    offer: founding.combined?.offer?.version ?? null,
+                    plan: founding.combined?.plan ?? null,
+                    space: $query().get('space'),
+                  }"
+                  >Continue with {{ founding.tier.name }} —
+                  {{
+                    formatMinor(founding.contributionMinor, founding.currency)
+                  }}</a
+                >
+              </div>
+            </ion-card>
+          </section>
+        } @else if ($studioOffer(); as studio) {
+          <section data-test="studio-checkout">
+            <p class="audience-intro">
+              {{ studio.offer.label }}: up to {{ studio.offer.maxOnScreen }}
+              on-screen participants ({{ studio.offer.maxGuests }} guests).
+            </p>
+            <div class="audience-size">
+              @for (o of hostingOffers; track o.version) {
+                <button
+                  type="button"
+                  [attr.data-test]="'studio-offer-' + o.version"
+                  [attr.aria-pressed]="studio.offerVersion === o.version"
+                  (click)="selectStudioOffer(o.version)"
+                >
+                  {{ o.label }}
+                </button>
+              }
+              @for (cur of currencies; track cur) {
+                <button
+                  type="button"
+                  [attr.data-test]="'studio-currency-' + cur"
+                  [attr.aria-pressed]="studio.currency === cur"
+                  (click)="selectCurrency(cur)"
+                >
+                  {{ cur }}
+                </button>
+              }
+            </div>
+
+            <ion-card class="checkout-summary-card">
+              <section class="checkout-summary" aria-live="polite">
+                <h2>{{ studio.offer.label }} ({{ studio.plan }})</h2>
+                <p class="total" data-test="studio-total">
+                  <strong>{{
+                    formatMinor(studio.regularMinor, studio.currency)
+                  }}</strong>
+                  <span>Standard price ({{ studio.currency }})</span>
+                </p>
+              </section>
+              <div data-test="founding-upsell">
+                <p>
+                  Save for life with AskStage Founding Membership (100% of your
+                  upfront contribution becomes spendable credits):
+                </p>
+                <ul>
+                  @for (row of studio.withTier; track row.tier.id) {
+                    <li>
+                      {{ row.tier.name }} ({{ row.tier.discountBp / 100 }}%
+                      off): pay
+                      {{
+                        formatMinor(
+                          row.tier.contributionMinor[studio.currency],
+                          studio.currency
+                        )
+                      }}
+                      upfront for
+                      {{
+                        formatMinor(
+                          row.tier.contributionMinor[studio.currency],
+                          studio.currency
+                        )
+                      }}
+                      in credits — this plan costs
+                      <strong>{{
+                        formatMinor(row.memberMinor, studio.currency)
+                      }}</strong>
+                      (saves {{ formatMinor(row.savedMinor, studio.currency) }})
+                      <a
+                        routerLink="/checkout"
+                        [queryParams]="{
+                          founding: row.tier.id,
+                          offer: studio.offerVersion,
+                          plan: studio.plan,
+                          currency: studio.currency,
+                          space: $query().get('space'),
+                        }"
+                        >Select {{ row.tier.name }}</a
+                      >
+                    </li>
+                  }
+                </ul>
+                <p class="founding-guarantee-note">
+                  Your unused credits are refundable at any time. Any voluntary
+                  refund of Founding credits permanently ends your Founding
+                  Membership and lifetime discount.
+                </p>
+              </div>
+              <div class="checkout-cta-row">
+                <a
+                  class="checkout-cta"
+                  data-test="studio-checkout-cta"
+                  routerLink="/purchases"
+                  [queryParams]="{
+                    offer: studio.offerVersion,
+                    plan: studio.plan,
+                    currency: studio.currency,
+                    space: $query().get('space'),
+                  }"
+                  >Continue to checkout —
+                  {{ formatMinor(studio.regularMinor, studio.currency) }}</a
+                >
+              </div>
+            </ion-card>
+          </section>
+        } @else if ($selection(); as selection) {
           @if (!canContinue()) {
             <p role="status">Paid checkout has not opened for this plan.</p>
           }
@@ -548,6 +789,16 @@ export class CheckoutPageComponent {
   protected readonly $selection = computed(() =>
     checkoutSelection(this.$query()),
   );
+  protected readonly $founding = computed(() =>
+    foundingCheckoutSelection(this.$query()),
+  );
+  protected readonly $studioOffer = computed(() =>
+    studioCheckoutSelection(this.$query()),
+  );
+  protected readonly foundingTiers = FOUNDING_TIERS;
+  protected readonly hostingOffers = HOSTING_OFFERS;
+  protected readonly currencies: readonly FoundingCurrency[] = ['EUR', 'USD'];
+  protected readonly formatMinor = formatMinor;
   protected readonly landingHref = computed(() =>
     landingRootHref({ queryLang: this.$query().get('lang') }),
   );
@@ -583,7 +834,12 @@ export class CheckoutPageComponent {
   protected readonly hasInvalidSelection = computed(
     () =>
       !this.$selection() &&
-      (this.$query().has('tier') || this.$query().has('plan')),
+      !this.$founding() &&
+      !this.$studioOffer() &&
+      (this.$query().has('tier') ||
+        this.$query().has('plan') ||
+        this.$query().has('founding') ||
+        this.$query().has('offer')),
   );
   protected readonly tiers = checkoutTiers;
 
@@ -611,6 +867,37 @@ export class CheckoutPageComponent {
       tier,
       selection?.plan ?? (this.openPlans.isOpen('pack1') ? 'pack1' : 'single'),
     );
+  }
+
+  protected selectFoundingTier(event: Event): void {
+    const tier: unknown = (event as CustomEvent<{ value: unknown }>).detail
+      ?.value;
+    if (!isFoundingTierID(tier)) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { founding: tier },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  protected selectStudioOffer(offer: HostingOfferVersion): void {
+    if (!isHostingOfferVersion(offer)) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { offer },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  protected selectCurrency(currency: FoundingCurrency): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { currency: normalizeCurrency(currency) },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   private updateSelection(tier: string, plan: CheckoutPlan): void {

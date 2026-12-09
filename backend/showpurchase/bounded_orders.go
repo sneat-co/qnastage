@@ -40,7 +40,7 @@ func NewBoundedOrders(rail BoundedOrderRail, keys *QuoteKeys, mode, account stri
 
 func (b *BoundedOrders) packRail(plan string) (PackOrderRail, bool) {
 	rail, ok := b.rail.(PackOrderRail)
-	return rail, ok && isPack(plan)
+	return rail, ok && isCheckoutPack(plan)
 }
 
 func (b *BoundedOrders) CheckCheckoutPlan(plan string) error {

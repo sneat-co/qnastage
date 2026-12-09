@@ -12,7 +12,7 @@ import {
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { qnastageRouterRoutes } from '../app-router';
-import { checkoutSelection } from './checkout-selection';
+import { checkoutSelection, resolveMemberHostingPrice } from './checkout-selection';
 
 describe('AskStage checkout offer amounts', () => {
   const expected = [
@@ -314,5 +314,55 @@ describe('public AskStage checkout route', () => {
     );
     expect(page?.querySelector('.total')).toBeNull();
     expect(page?.querySelectorAll('ion-radio')).toHaveLength(6);
+  });
+
+  it('renders Founding Membership checkout for ?founding=backer and USD currency', async () => {
+    const harness = await RouterTestingHarness.create(
+      '/checkout?founding=backer&currency=USD',
+    );
+    const page = harness.routeNativeElement;
+    expect(
+      page?.querySelector('[data-test="founding-total"]')?.textContent,
+    ).toContain('$275');
+    expect(
+      page?.querySelector('[data-test="founding-total"]')?.textContent,
+    ).toContain('$343.75');
+  });
+
+  it('renders combined Founding + Solo Creator monthly checkout with remaining credits', async () => {
+    const harness = await RouterTestingHarness.create(
+      '/checkout?founding=champion&offer=solo-v1&plan=monthly',
+    );
+    const page = harness.routeNativeElement;
+    expect(
+      page?.querySelector('[data-test="founding-total"]')?.textContent,
+    ).toContain('€1000');
+    const combinedText =
+      page?.querySelector('[data-test="founding-combined-summary"]')?.textContent ??
+      '';
+    expect(combinedText).toContain('Step 1:');
+    expect(combinedText).toContain('Step 2:');
+    expect(combinedText).toContain('€5.50');
+    expect(combinedText).toContain('€994.50');
+  });
+
+  it('renders Studio pack checkout with non-stacking Founding upsell preview', async () => {
+    const harness = await RouterTestingHarness.create(
+      '/checkout?offer=studio-v1&plan=pack5',
+    );
+    const page = harness.routeNativeElement;
+    expect(
+      page?.querySelector('[data-test="studio-total"]')?.textContent,
+    ).toContain('€90.25');
+    const upsellText =
+      page?.querySelector('[data-test="founding-upsell"]')?.textContent ?? '';
+    expect(upsellText).toContain('€47.50');
+    expect(upsellText).toContain('€250');
+    expect(upsellText).toContain('€1000');
+    expect(upsellText).toContain('refundable at any time');
+    expect(upsellText).toContain('permanently ends your Founding Membership');
+    expect(
+      resolveMemberHostingPrice('solo-v1', 'pack5', 'EUR', 2000),
+    ).toEqual({ regularMinor: 5700, memberMinor: 4800, savedMinor: 900 });
   });
 });

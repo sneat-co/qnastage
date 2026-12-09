@@ -6,8 +6,10 @@ import (
 	"slices"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	"github.com/sneat-co/qnastage/backend/showpurchase"
 )
 
 // Viewers (qnastage-video-without-stream, L35) and the demo caps
@@ -35,10 +37,17 @@ const (
 	DemoMaxVideoQuestions = 2
 	// DemoMaxGuests is the most call-in turns a demo airs in total.
 	DemoMaxGuests = 2
+
+	// Named E3 capacity constants for solo-v1 and studio-v1 paid shows.
+	// StudioMaxDailyParticipants counts all seats (live, backstage, and control).
+	SoloMaxDailyParticipants   = 3
+	StudioMaxDailyParticipants = 6
+	VersionedPlanMaxViewers    = 0
 )
 
 var (
 	ErrViewerLimit            = errors.New("qnastage: a show can have up to 20 viewers")
+	ErrVersionedViewerLimit   = errors.New("qnastage: in-room view-only viewers require an add-on on Solo and Studio plans")
 	ErrDemoViewerLimit        = errors.New("qnastage: a demo can have up to 2 viewers")
 	ErrDemoCohostLimit        = errors.New("qnastage: a demo has at most one co-host or moderator")
 	ErrDemoVideoQuestionLimit = errors.New("qnastage: a demo plays at most 2 video questions")
@@ -58,6 +67,45 @@ type DemoCaps struct {
 	GuestsLeft         int `json:"guestsLeft"`
 }
 
+// MaxViewersForOffer returns the in-room view-only viewer limit for offerVersion.
+func MaxViewersForOffer(offerVersion string, demo bool) int {
+	if demo {
+		return DemoMaxViewers
+	}
+	if offerVersion == showpurchase.OfferSoloV1 || offerVersion == showpurchase.OfferStudioV1 {
+		return VersionedPlanMaxViewers
+	}
+	return MaxViewers
+}
+
+// MaxDailyParticipantsForOffer returns the total Daily.co room connection cap
+// (including control seats, live, and backstage) for offerVersion.
+func MaxDailyParticipantsForOffer(offerVersion string, demo bool) int {
+	if demo {
+		return DemoMaxRoomConnections
+	}
+	switch offerVersion {
+	case showpurchase.OfferSoloV1:
+		return SoloMaxDailyParticipants
+	case showpurchase.OfferStudioV1:
+		return StudioMaxDailyParticipants
+	default:
+		return 0
+	}
+}
+
+func showOfferVersion(ctx context.Context, tx dal.ReadSession, show dal4qnastage.ShowRef, s *dbo4qnastage.ShowDbo) string {
+	if tx == nil || s == nil || s.PurchaseID == "" {
+		return ""
+	}
+	p := new(dbo4qnastage.PurchaseDbo)
+	rec := record.NewRecordWithData(dal4qnastage.NewPurchaseKey(show.SpaceID, s.PurchaseID), p)
+	if err := tx.GetMulti(ctx, []record.Record{rec}); err != nil || !rec.Exists() {
+		return ""
+	}
+	return p.OfferVersion
+}
+
 // checkStaffCaps runs before the grant's plan, inside its transaction.
 func (f *Facade) checkStaffCaps(ctx context.Context, tx dal.ReadSession, show dal4qnastage.ShowRef, s *dbo4qnastage.ShowDbo, r StaffGrantRequest) error {
 	var roles []string
@@ -71,6 +119,8 @@ func (f *Facade) checkStaffCaps(ctx context.Context, tx dal.ReadSession, show da
 		roles, limit, refusal = []string{ParticipantRoleViewer}, MaxViewers, ErrViewerLimit
 		if s.IsDemo() {
 			limit, refusal = DemoMaxViewers, ErrDemoViewerLimit
+		} else if ov := showOfferVersion(ctx, tx, show, s); ov == showpurchase.OfferSoloV1 || ov == showpurchase.OfferStudioV1 {
+			return staffGrantRefusal{ErrVersionedViewerLimit}
 		}
 	case s.IsDemo() && (r.Role == ParticipantRoleHost || r.Role == ParticipantRoleModerator):
 		roles, limit, refusal = []string{ParticipantRoleHost, ParticipantRoleModerator}, DemoMaxStaff, ErrDemoCohostLimit

@@ -151,19 +151,49 @@ func (c *AudienceCheckout) QuoteDiscounted(ctx context.Context, scope Scope, loc
 	return c.quote(ctx, scope, locator, plan, request, codes, "")
 }
 
+// FoundingPackDiscounts resolves server-side Founding Membership percentage
+// discounts for standard one-off packs.
+type FoundingPackDiscounts interface {
+	QuoteFoundingPackDiscount(ctx context.Context, scope Scope, offer Offer) (FirstDiscount, error)
+}
+
+// WithFoundingPackDiscounts attaches Founding Membership pack discount quoting
+// and confirmation checks onto this AudienceCheckout.
+func (c *AudienceCheckout) WithFoundingPackDiscounts(d FoundingPackDiscounts) *AudienceCheckout {
+	c.foundingDiscounts = d
+	return c
+}
+
 // packDiscount decides o's discount, nil when none is asked or possible.
 func (c *AudienceCheckout) packDiscount(ctx context.Context, o AudienceOrder, codes []string) (*FirstDiscount, error) {
-	if _, ok := c.discountIDs(); !ok || len(codes) == 0 {
+	if o.Offer.Recurring() { // a subscription takes no pack discount: say why if a code was asked
+		if _, ok := c.discountIDs(); ok && len(codes) > 0 {
+			return &FirstDiscount{ListCents: o.Offer.PaidCents, PaidCents: o.Offer.PaidCents, Reason: DiscountReasonNotAllowed}, nil
+		}
 		return nil, nil
 	}
-	if o.Offer.Recurring() { // a subscription takes no discount: say why
-		return &FirstDiscount{ListCents: o.Offer.PaidCents, PaidCents: o.Offer.PaidCents, Reason: DiscountReasonNotAllowed}, nil
+	var firstDisc *FirstDiscount
+	if _, ok := c.discountIDs(); ok && len(codes) > 0 {
+		d, err := c.discounts.QuotePackDiscount(ctx, PackDiscountRequest{Scope: o.Scope, Channel: ChannelIdentity{Platform: o.Audience.Platform, ID: o.Audience.ChannelID}, Codes: codes, Offer: o.Offer})
+		if err != nil {
+			return nil, err
+		}
+		firstDisc = &d
 	}
-	d, err := c.discounts.QuotePackDiscount(ctx, PackDiscountRequest{Scope: o.Scope, Channel: ChannelIdentity{Platform: o.Audience.Platform, ID: o.Audience.ChannelID}, Codes: codes, Offer: o.Offer})
-	if err != nil {
-		return nil, err
+	var foundingDisc *FirstDiscount
+	if c.foundingDiscounts != nil && o.Offer.DiscountEligible() {
+		d, err := c.foundingDiscounts.QuoteFoundingPackDiscount(ctx, o.Scope, o.Offer)
+		if err != nil {
+			return nil, err
+		}
+		if d.Applies() {
+			foundingDisc = &d
+		}
 	}
-	return &d, nil
+	if foundingDisc != nil && (firstDisc == nil || !firstDisc.Applies() || foundingDisc.DiscountCents >= firstDisc.DiscountCents) {
+		return foundingDisc, nil
+	}
+	return firstDisc, nil
 }
 
 // DiscountReasonNotAllowed is FirstDiscount.Reason for a purchase that takes
@@ -176,6 +206,21 @@ const DiscountReasonNotAllowed = "not_allowed"
 // PackDiscountHold - HostedSessionLife of the reservation (want.AdmitBefore).
 func (c *AudienceCheckout) reservePackDiscount(ctx context.Context, want *AudienceOrder, key string, d *FirstDiscount) error {
 	if d == nil || !d.Applies() {
+		return nil
+	}
+	if d.Kind == p.HostedFoundingDiscount {
+		if c.foundingDiscounts == nil || want.Offer.Recurring() || !want.Offer.DiscountEligible() {
+			return ErrPurchaseQuoteChanged
+		}
+		fresh, err := c.foundingDiscounts.QuoteFoundingPackDiscount(ctx, want.Scope, want.Offer)
+		if err != nil {
+			return err
+		}
+		if !fresh.Applies() || fresh != *d {
+			return ErrPurchaseQuoteChanged
+		}
+		want.Discount = d
+		want.DiscountCents, want.DiscountCode = d.DiscountCents, d.CodeID
 		return nil
 	}
 	ids, ok := c.discountIDs()
@@ -222,7 +267,7 @@ func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, e
 		}
 		return url, err
 	}
-	if order.DiscountCents > 0 {
+	if order.DiscountCents > 0 && order.DiscountCode != DiscountCodeFounding {
 		if c.discounts == nil {
 			return "", ErrPurchaseQuoteChanged
 		}
@@ -251,8 +296,11 @@ var ErrNotAdmitted = errors.New("showpurchase: refused before admission")
 // a live session. After a timeout or any other error the claim stays held
 // and its hold expires by itself.
 func (c *AudienceCheckout) releaseUnadmitted(ctx context.Context, scope Scope, key string, want AudienceOrder, admitErr error) {
+	if want.Discount == nil || want.Discount.Kind == p.HostedFoundingDiscount || !errors.Is(admitErr, ErrNotAdmitted) {
+		return
+	}
 	ids, ok := c.discountIDs()
-	if !ok || want.Discount == nil || !errors.Is(admitErr, ErrNotAdmitted) {
+	if !ok {
 		return
 	}
 	if _, found, err := c.orders.OriginalAudienceOrder(context.WithoutCancel(ctx), scope, key); err != nil || found {
@@ -264,16 +312,23 @@ func (c *AudienceCheckout) releaseUnadmitted(ctx context.Context, scope Scope, k
 // releasePackDiscount releases a discounted order's claim, best effort and
 // past the caller's cancellation.
 func (c *AudienceCheckout) releasePackDiscount(ctx context.Context, order Order, proof ReleaseProof) {
-	if order.DiscountCents > 0 && c.discounts != nil {
+	if order.DiscountCents > 0 && order.DiscountCode != DiscountCodeFounding && c.discounts != nil {
 		_ = c.discounts.ReleasePackDiscount(context.WithoutCancel(ctx), order, proof)
 	}
 }
 
-// validDiscount checks a settlement's frozen discount: none, or a positive
-// amount below the paid price of a one-off pack with its code.
+// DiscountCodeFounding marks a recurring or pack settlement whose price was
+// reduced by a Founding Membership lifetime discount.
+const DiscountCodeFounding = "founding"
+
+// validDiscount checks a settlement's frozen discount: none, a Founding
+// membership discount, or a first-purchase pack discount with its code.
 func (s Settlement) validDiscount() bool {
 	if s.DiscountCents == 0 && s.DiscountCode == "" {
 		return true
+	}
+	if s.DiscountCode == DiscountCodeFounding {
+		return s.DiscountCents > 0 && s.DiscountCents < s.Offer.PaidCents && s.Offer.DiscountEligible()
 	}
 	return s.DiscountCents > 0 && s.DiscountCents < s.Offer.PaidCents && s.DiscountCode != "" && !s.Offer.Recurring()
 }

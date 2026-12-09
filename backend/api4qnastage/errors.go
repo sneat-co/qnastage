@@ -8,6 +8,7 @@ import (
 
 	"github.com/sneat-co/qnastage/backend/admin4qnastage"
 	"github.com/sneat-co/qnastage/backend/facade4qnastage"
+	"github.com/sneat-co/qnastage/backend/founding4qnastage"
 	"github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -103,7 +104,23 @@ var errorTable = []struct {
 	{[]error{facade4qnastage.ErrDiscountsUnavailable}, apiError{http.StatusServiceUnavailable, "discounts_unavailable", "Discounts are not available right now.", 0, ""}},
 	{[]error{facade4qnastage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},
-	{[]error{facade4qnastage.ErrBadRequest, errBadBody, showpurchase.ErrInvalid, admin4qnastage.ErrBadRequest}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
+	{[]error{facade4qnastage.ErrBadRequest, errBadBody, showpurchase.ErrInvalid, admin4qnastage.ErrBadRequest, founding4qnastage.ErrInvalid}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
+	{[]error{founding4qnastage.ErrCurrencyMismatch}, apiError{http.StatusBadRequest, "currency_mismatch", "Selected currency does not match your billing country.", 0, ""}},
+	{[]error{founding4qnastage.ErrConsentRequired}, apiError{http.StatusBadRequest, "founding_consent_required", "Confirm permanent membership termination before refunding Founding credits.", 0, ""}},
+	{[]error{founding4qnastage.ErrUnauthorized}, apiError{http.StatusForbidden, "forbidden", "You are not authorized for this Founding Membership operation.", 0, ""}},
+	{[]error{founding4qnastage.ErrFourEyesViolation}, apiError{http.StatusForbidden, "four_eyes_violation", "Out-of-band refund approval requires a second operator.", 0, ""}},
+	{[]error{founding4qnastage.ErrNotFound}, apiError{http.StatusNotFound, "founding_not_found", "Founding Membership record not found.", 0, ""}},
+	{[]error{founding4qnastage.ErrTierSoldOut}, apiError{http.StatusConflict, "founding_tier_sold_out", "This Founding Membership tier is currently full.", 0, ""}},
+	{[]error{founding4qnastage.ErrCampaignNotActive}, apiError{http.StatusConflict, "founding_campaign_inactive", "This Founding Membership campaign is not active.", 0, ""}},
+	{[]error{founding4qnastage.ErrAlreadyMember}, apiError{http.StatusConflict, "founding_already_member", "Your account already holds a Founding Membership.", 0, ""}},
+	{[]error{founding4qnastage.ErrRejoinBlocked}, apiError{http.StatusConflict, "founding_rejoin_blocked", "Founding Membership cannot be rejoined after a voluntary refund or lost dispute.", 0, ""}},
+	{[]error{founding4qnastage.ErrUpgradeInvalid}, apiError{http.StatusConflict, "founding_upgrade_invalid", "This Founding Membership upgrade is not eligible.", 0, ""}},
+	{[]error{founding4qnastage.ErrTransferBlocked}, apiError{http.StatusConflict, "founding_transfer_blocked", "Membership transfer is blocked while orders or refunds are pending or if destination already holds a membership.", 0, ""}},
+	{[]error{founding4qnastage.ErrPendingShowBlocksRefund}, apiError{http.StatusConflict, "founding_pending_show", "Finish or cancel scheduled paid shows before requesting a credit refund.", 0, ""}},
+	{[]error{founding4qnastage.ErrConcurrentPeriodCap}, apiError{http.StatusConflict, "founding_period_cap", "Maximum concurrent discounted subscriptions reached.", 0, ""}},
+	{[]error{founding4qnastage.ErrLiveUSDDisabled}, apiError{http.StatusConflict, "founding_live_usd_disabled", "Live USD Founding checkout is not enabled yet.", 0, ""}},
+	{[]error{founding4qnastage.ErrConflict}, apiError{http.StatusConflict, "founding_conflict", "Founding Membership state conflict.", 0, ""}},
+	{[]error{founding4qnastage.ErrVelocityLimit}, apiError{http.StatusTooManyRequests, "too_many_holds", "Too many open checkout reservations; finish or wait before starting another.", 60, ""}},
 	{[]error{errBodyTooLarge}, apiError{http.StatusRequestEntityTooLarge, "body_too_large", "The request is too large.", 0, ""}},
 	{[]error{facade4qnastage.ErrTooFast}, apiError{http.StatusTooManyRequests, "too_fast", "One action a second; try again.", 1, ""}},
 	{[]error{facade4qnastage.ErrTryAgain, facade4qnastage.ErrNoFreeCode, context.Canceled, context.DeadlineExceeded}, apiError{http.StatusServiceUnavailable, "try_again", "Busy; try again in a few seconds.", 2, ""}},

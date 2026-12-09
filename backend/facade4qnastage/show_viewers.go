@@ -62,10 +62,8 @@ func (f *Facade) ShowViewersByCode(ctx context.Context, caller Caller, code stri
 		if err != nil {
 			return err
 		}
-		answer = &ShowViewersAnswer{Viewers: make([]ShowViewer, 0, len(holders)), Limit: MaxViewers}
-		if s.IsDemo() {
-			answer.Limit = DemoMaxViewers
-		}
+		limit := MaxViewersForOffer(showOfferVersion(ctx, tx, show, s), s.IsDemo())
+		answer = &ShowViewersAnswer{Viewers: make([]ShowViewer, 0, len(holders)), Limit: limit}
 		for _, h := range holders {
 			answer.Viewers = append(answer.Viewers, ShowViewer(h))
 		}

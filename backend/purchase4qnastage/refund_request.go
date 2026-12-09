@@ -17,6 +17,7 @@ import (
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
+	"github.com/sneat-co/qnastage/backend/founding4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -26,6 +27,7 @@ const (
 	MaxAutoRefundsPerMonth    = 2
 	RefundKindUndeliveredShow = "undelivered_show"
 	RefundKindPack            = "pack_refund"
+	RefundKindLateSoldOut     = "late_sold_out"
 )
 
 // G3 refund request refusals wrap exactlyonce.ErrRefused so RunAction answers
@@ -141,6 +143,9 @@ func writeAutoRefundQuota(ctx context.Context, tx dal.ReadwriteTransaction, q au
 func (p *Product) refundRequestHook() capabilities.Hook[moneymodule.RequestIn, moneymodule.Quoted[refundRequestState]] {
 	return capabilities.HookFuncs(
 		func(ctx context.Context, tx dal.ReadTransaction, in moneymodule.RequestIn) (moneymodule.Quoted[refundRequestState], error) {
+			if in.Action.Refs["kind"] == RefundKindLateSoldOut || in.Action.Refs["reason"] == founding4qnastage.ReasonLateSoldOut {
+				return p.loadLateSoldOutRefund(ctx, tx, in)
+			}
 			if in.Payment.Currency != "EUR" {
 				return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: unsupported currency %q", ErrInvalidRefundTarget, in.Payment.Currency)
 			}
@@ -276,6 +281,9 @@ func (p *Product) loadPackRefund(ctx context.Context, tx dal.ReadTransaction, in
 			payingSpace = scope.SpaceID
 		}
 	}
+	if p.cfg.GrantSource == nil {
+		return moneymodule.Quoted[refundRequestState]{}, s.ErrInvalid
+	}
 	hd := paymentreversal.Header{Product: ProductID, SpaceID: payingSpace, Live: in.Payment.Live}
 	paidLegs, err := p.cfg.GrantSource.PaidLegs(ctx, tx, hd, in.Payment)
 	if err != nil {
@@ -296,5 +304,29 @@ func (p *Product) loadPackRefund(ctx context.Context, tx dal.ReadTransaction, in
 	return moneymodule.Quoted[refundRequestState]{
 		Quote: moneymodule.Quote{Minor: refundable, Reason: "pack_refund"},
 		State: refundRequestState{writeQuota: true, quota: quota},
+	}, nil
+}
+
+func (p *Product) loadLateSoldOutRefund(ctx context.Context, tx dal.ReadTransaction, in moneymodule.RequestIn) (moneymodule.Quoted[refundRequestState], error) {
+	entitleSpace := founding4qnastage.EntitlementSpaceFromMetadata(in.Payment.Metadata, in.Action.Refs["space"])
+	orderID := in.Action.Refs["order"]
+	if orderID == "" {
+		orderID = in.Payment.Metadata["founding_order"]
+	}
+	if coretypes.ValidateSpaceID(coretypes.SpaceID(entitleSpace)) != nil || orderID == "" || in.Payment.Captured <= 0 {
+		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: invalid late-sold-out refund refs", ErrInvalidRefundTarget)
+	}
+	var ord dbo4qnastage.FoundingOrderDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewFoundingOrderKey(coretypes.SpaceID(entitleSpace), orderID), &ord)); err != nil {
+		if record.IsNotFound(err) {
+			return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: founding order not found", ErrInvalidRefundTarget)
+		}
+		return moneymodule.Quoted[refundRequestState]{}, err
+	}
+	if ord.Status != founding4qnastage.OrderLateSoldOut || ord.PaymentIntentID != in.Payment.ID {
+		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: order is not late-sold-out", ErrInvalidRefundTarget)
+	}
+	return moneymodule.Quoted[refundRequestState]{
+		Quote: moneymodule.Quote{Minor: in.Payment.Captured, Reason: founding4qnastage.ReasonLateSoldOut},
 	}, nil
 }

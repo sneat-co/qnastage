@@ -195,7 +195,7 @@
       <p role="status">Loading teams…</p>
     } @else if (!spaces()?.length) {
       <p>You need an organizer team to purchase or manage shows.</p>
-      @if (single()) {
+      @if (single() || studioSelection()?.plan === 'single') {
         <a routerLink="/studio">Plan your first video show</a>
       } @else if (firstPurchase()) {
         @if (teamSetup()?.failed) {
@@ -241,6 +241,41 @@
           }
         }
       } @else if (space()) {
+        @if (foundingSelection(); as f) {
+          <qnastage-founding-checkout-panel
+            [spaceId]="space()!"
+            [tierId]="f.tierId"
+            [currency]="f.currency"
+            [offerVersion]="f.combined?.offer?.version"
+            [plan]="f.combined?.plan"
+          />
+        } @else if (studioSelection(); as st) {
+          <ion-card data-test="studio-selection-card">
+            <ion-item-divider>
+              <ion-label>{{ st.offer.label }} · {{ st.plan === 'single' ? 'Single show' : names[st.plan] }}</ion-label>
+            </ion-item-divider>
+            <ion-card-content>
+              <p>
+                {{ st.regularMinor / 100 | currency: st.currency }}
+                · Up to {{ st.offer.maxOnScreen }} on screen ({{
+                  st.offer.maxGuests
+                }}
+                guests)
+              </p>
+              <a
+                routerLink="/checkout"
+                [queryParams]="{
+                  offer: st.offerVersion,
+                  plan: st.plan,
+                  currency: st.currency,
+                }"
+              >
+                Bundle with Founding Membership to save up to 50%
+              </a>
+            </ion-card-content>
+          </ion-card>
+        }
+        <qnastage-founding-membership-card [spaceId]="space()" />
         @if (error()) {
           <p role="alert">{{ error() }}</p>
         }
@@ -506,7 +541,7 @@
           }
           <a
             routerLink="/checkout"
-            [queryParams]="{ tier: '0', space: space() }"
+            [queryParams]="{ offer: 'solo-v1', plan: 'monthly', space: space() }"
             >Choose a show plan</a
           >
         } @else if (!error()) {

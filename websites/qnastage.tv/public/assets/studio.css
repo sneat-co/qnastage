@@ -490,3 +490,15 @@
 #main.studio-showcase .earn-next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 1rem; padding-block: 1.25rem 1.45rem; border-top: 1px solid var(--rule); }
 #main.studio-showcase .earn-next > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 #main.studio-showcase svg.lucide { display: inline-block; flex-shrink: 0; }
+#main.studio-showcase .plan-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+#main.studio-showcase .plan-actions .action { margin-top: 0; }
+#main.studio-showcase .founding-pricing-section { display: grid; gap: 1.4rem; padding-top: .5rem; }
+#main.studio-showcase .founding-callout h2 { font-size: clamp(1.3rem,2.6vw,1.75rem); margin-block: .28rem .4rem; }
+#main.studio-showcase .founding-compare-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 14px; padding: clamp(.85rem,2.4vw,1.35rem); background: var(--surface); }
+#main.studio-showcase .founding-compare-table { width: 100%; border-collapse: collapse; margin-top: .65rem; font-variant-numeric: tabular-nums; }
+#main.studio-showcase .founding-compare-table :is(th,td) { padding: .62rem .55rem; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
+#main.studio-showcase .founding-compare-table th:first-child { text-align: left; }
+#main.studio-showcase .founding-compare-table thead th { font-size: .88rem; }
+#main.studio-showcase .founding-compare-table :is(th,td) small { display: block; font-weight: 450; color: var(--soft-ink); font-size: .78rem; }
+#main.studio-showcase .founding-compare-table td[data-col="champion"], #main.studio-showcase .founding-compare-table thead th:last-child { background: color-mix(in srgb,var(--lavender) 55%,transparent); font-weight: 700; }
+#main.studio-showcase .founding-compare-note { margin-top: .7rem; }

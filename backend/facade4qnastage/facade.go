@@ -22,10 +22,12 @@ import (
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/exactlyonce"
 	"github.com/sneat-co/qnastage/backend/admin4qnastage"
 	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	"github.com/sneat-co/qnastage/backend/founding4qnastage"
 	"github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -174,6 +176,10 @@ type Options struct {
 	PurchaseRenewals           showpurchase.RenewalReviews
 	PurchaseAdmission          showpurchase.AdmissionPolicy
 	RedemptionAudience         *RedemptionAudience
+	Founding                   *founding4qnastage.Service
+	FoundingRunner             interface{ RunAction(context.Context, exactlyonce.Action) (exactlyonce.Result, error) }
+	FoundingLive               bool
+	FoundingExpireSecret       string
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
 	BroadcastInvitationRemoval BroadcastInvitationRemoval

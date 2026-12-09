@@ -57,6 +57,15 @@ func newEmuSubStripe(now func() time.Time) *emuSubStripe {
 func (f *emuSubStripe) EnsurePayerCustomer(_ context.Context, _, space string) (string, error) {
 	return "cus_" + space, nil
 }
+func (f *emuSubStripe) EnsureProductPayerCustomer(_ context.Context, _, product, space string) (string, error) {
+	return "cus_" + product + "_" + space, nil
+}
+func (f *emuSubStripe) GetCustomerTaxStatus(_ context.Context, _ string) (string, error) {
+	return "supported", nil
+}
+func (f *emuSubStripe) DeleteInvoiceItem(_ context.Context, _ string) error {
+	return nil
+}
 func (f *emuSubStripe) CreateSetupCheckout(_ context.Context, req stripeplumbing.SetupCheckoutRequest) (stripeplumbing.SetupCheckout, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

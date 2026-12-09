@@ -13,6 +13,7 @@ type PurchaseDbo struct {
 	PaymentID        string                    `json:"paymentID" firestore:"paymentID"`
 	Plan             string                    `json:"plan" firestore:"plan"`
 	OfferVersion     string                    `json:"offerVersion,omitempty" firestore:"offerVersion,omitempty"`
+	Currency         string                    `json:"currency,omitempty" firestore:"currency,omitempty"`
 	Tier             string                    `json:"tier" firestore:"tier"`
 	Units            int                       `json:"units" firestore:"units"`
 	PaidCents        int                       `json:"paidCents" firestore:"paidCents"`
@@ -76,6 +77,9 @@ type PurchaseNextRenewal struct {
 type SubscriptionDbo struct {
 	StartRef           string                    `json:"startRef" firestore:"startRef"`
 	SubscriberUserID   string                    `json:"subscriberUserID" firestore:"subscriberUserID"`
+	PayingSpaceID      string                    `json:"payingSpaceID,omitempty" firestore:"payingSpaceID,omitempty"`
+	Currency           string                    `json:"currency,omitempty" firestore:"currency,omitempty"`
+	FoundingDiscountBP int                       `json:"foundingDiscountBp,omitempty" firestore:"foundingDiscountBp,omitempty"`
 	Live               bool                      `json:"live,omitempty" firestore:"live,omitempty"`
 	Plan               string                    `json:"plan" firestore:"plan"`
 	OfferVersion       string                    `json:"offerVersion,omitempty" firestore:"offerVersion,omitempty"`
@@ -130,9 +134,11 @@ type SubscriptionGateDbo struct {
 	SingleCents       int        `json:"singleCents,omitempty" firestore:"singleCents,omitempty"`
 	PriceID           string     `json:"priceID,omitempty" firestore:"priceID,omitempty"`
 	StripeProductID   string     `json:"stripeProductID,omitempty" firestore:"stripeProductID,omitempty"`
-	Interval          string     `json:"interval,omitempty" firestore:"interval,omitempty"`
-	IntervalCount     int        `json:"intervalCount,omitempty" firestore:"intervalCount,omitempty"`
-	ApprovedBy        string     `json:"approvedBy,omitempty" firestore:"approvedBy,omitempty"`
+	Interval           string     `json:"interval,omitempty" firestore:"interval,omitempty"`
+	IntervalCount      int        `json:"intervalCount,omitempty" firestore:"intervalCount,omitempty"`
+	Currency           string     `json:"currency,omitempty" firestore:"currency,omitempty"`
+	FoundingDiscountBP int        `json:"foundingDiscountBp,omitempty" firestore:"foundingDiscountBp,omitempty"`
+	ApprovedBy         string     `json:"approvedBy,omitempty" firestore:"approvedBy,omitempty"`
 	ApprovedAt        *time.Time `json:"approvedAt,omitempty" firestore:"approvedAt,omitempty"`
 	LastRefusalCode   string     `json:"lastRefusalCode,omitempty" firestore:"lastRefusalCode,omitempty"`
 	LastRefusalPeriod *time.Time `json:"lastRefusalPeriod,omitempty" firestore:"lastRefusalPeriod,omitempty"`

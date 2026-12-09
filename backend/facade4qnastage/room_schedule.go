@@ -69,8 +69,15 @@ func ReadRoomSchedule(ctx context.Context, tx dal.ReadSession, show dal4qnastage
 		return zero, ErrInvalidRoomSchedule
 	}
 	planned := entry.Planned.UTC()
-	lim := clock.LimitsFor(s.IsDemo())
-	out := RoomSchedule{MaxConnections: demoRoomCap(s), OpensAt: planned.Add(-lim.RoomOpensBefore), StartsAt: planned, EndsAt: planned.Add(lim.NotLiveCloseAfter), ContactIDs: slices.Clone(entry.ContactIDs), Cancelled: entry.Canceled || s.State == dbo4qnastage.ShowStateCancelled || s.State == dbo4qnastage.ShowStateEnded}
+	offerVersion := showOfferVersion(ctx, tx, show, s)
+	lim := clock.LimitsForOffer(offerVersion, s.IsDemo())
+	maxConn := demoRoomCap(s)
+	if !s.IsDemo() {
+		if cap := MaxDailyParticipantsForOffer(offerVersion, false); cap > 0 {
+			maxConn = cap
+		}
+	}
+	out := RoomSchedule{MaxConnections: maxConn, OpensAt: planned.Add(-lim.RoomOpensBefore), StartsAt: planned, EndsAt: planned.Add(lim.NotLiveCloseAfter), ContactIDs: slices.Clone(entry.ContactIDs), Cancelled: entry.Canceled || s.State == dbo4qnastage.ShowStateCancelled || s.State == dbo4qnastage.ShowStateEnded}
 	if s.LiveAt != nil {
 		if s.State == dbo4qnastage.ShowStateScheduled || s.LiveAt.IsZero() || s.LiveAt.Nanosecond() != 0 || s.LiveAt.Before(out.OpensAt) || s.Extensions < 0 || s.Extensions > lim.MaxExtensions || s.GrantedMinutes != int((lim.IncludedLimit+time.Duration(s.Extensions)*lim.ExtensionStep)/time.Minute) {
 			return zero, ErrInvalidRoomSchedule

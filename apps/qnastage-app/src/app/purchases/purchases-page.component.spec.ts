@@ -27,6 +27,7 @@ import {
   type RenewalQuote,
   type ShowPurchase,
 } from './purchase-api';
+import { QNASTAGE_FOUNDING_API } from '../founding/founding-api';
 import { PurchasesPageComponent } from './purchases-page.component';
 
 const bought: ShowPurchase = {
@@ -159,6 +160,18 @@ describe('organizer purchase management', () => {
         },
         { provide: PurchaseApi, useValue: api },
         {
+          provide: QNASTAGE_FOUNDING_API,
+          useValue: {
+            status: vi.fn(async () => ({})),
+            directory: vi.fn(async () => ({ members: [] })),
+            me: vi.fn(async () => ({ balanceMinor: 0 })),
+            checkout: vi.fn(async () => ({})),
+            transfer: vi.fn(async () => ({ transferred: true })),
+            directoryOptIn: vi.fn(async () => ({ optIn: true })),
+            refund: vi.fn(async () => ({ actionId: 'a1', outcome: 'applied' })),
+          },
+        },
+        {
           provide: QNASTAGE_PLANNING_API,
           useValue: {
             planningShows,
@@ -271,6 +284,32 @@ describe('organizer purchase management', () => {
       const h = await RouterTestingHarness.create('/purchases' + suffix);
       await settle(h);
       expect(h.routeNativeElement?.textContent).not.toContain(
+        'Set up my organizer team',
+      );
+      expect(ensure).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    '/purchases?founding=backer',
+    '/purchases?offer=studio-v1&plan=pack5',
+  ])(
+    'enables organizer team setup for zero-space arrivals on %s',
+    async (url) => {
+      const ensure = vi.fn().mockRejectedValue(new Error('halt'));
+      TestBed.overrideProvider(OrganiserSpace, { useValue: { ensure } });
+      TestBed.overrideProvider(QNASTAGE_PLANNER, {
+        useValue: {
+          userID: user,
+          signedIn: of(true),
+          account: of('ready'),
+          spaces: of([]),
+          memberSpaces: of(0),
+        },
+      });
+      const h = await RouterTestingHarness.create(url);
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).toContain(
         'Set up my organizer team',
       );
       expect(ensure).not.toHaveBeenCalled();
