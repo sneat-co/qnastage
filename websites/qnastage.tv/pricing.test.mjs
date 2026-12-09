@@ -58,22 +58,37 @@ test('all 6 locales render clean Solo/Studio pricing, Founding comparison, and /
     assert.ok(homePricing.includes('href="/' + prefix + 'founding-membership/"'), lang + ' home founding link');
     assert.doesNotMatch(homePricing, stalePattern);
 
-    // Pricing page: Solo Creator, Studio, Founding comparison table, zero legacy audience-tier rows
+    // Pricing page: Solo Creator, Studio, 2 titled tables per card (no tabs), Founding comparison inside Founding card, .wrap width alignment
     const pricingHtml = read('dist/' + prefix + 'pricing/index.html');
     assert.doesNotMatch(pricingHtml, stalePattern, lang + ' pricing stale content');
+    assert.doesNotMatch(pricingHtml, /equity dilution/i, lang + ' pricing equity dilution');
+    assert.ok(!pricingHtml.includes('data-buy='), lang + ' pricing plan cards must not use tabs');
+    assert.ok(!pricingHtml.includes('class="page-pad'), lang + ' pricing page uses .wrap matching header/footer');
     assert.match(pricingHtml, /<script id="qna-studio-offer-data" type="application\/json">/);
     assert.match(pricingHtml, /<script id="qna-founding-offer-data" type="application\/json">/);
-    assert.match(pricingHtml, /data-checkout="solo-v1" href="\/checkout\?offer=solo-v1/);
-    assert.match(pricingHtml, /data-checkout="studio-v1" href="\/checkout\?offer=studio-v1/);
-    const compareTable = pricingHtml.match(/<table class="founding-compare-table"[\s\S]*?<\/table>/)?.[0];
-    assert.ok(compareTable, lang + ' founding comparison table');
+    for (const offerId of ['solo-v1', 'studio-v1']) {
+      for (const planKey of ['pack1', 'pack5', 'pack10', 'monthly', 'weekly']) {
+        assert.ok(
+          pricingHtml.includes(`data-checkout="${offerId}" data-plan="${planKey}"`),
+          `${lang} missing ${offerId} ${planKey} action`,
+        );
+      }
+    }
+    const foundingCard = pricingHtml.match(/<div class="founding-card">[\s\S]*?<table class="founding-compare-table"[\s\S]*?<\/table>[\s\S]*?<\/div><\/div><div class="includes-block">/)?.[0];
+    assert.ok(foundingCard, lang + ' founding comparison table must be inside founding-card');
     for (const rowKey of ['pack1', 'pack5', 'pack10', 'monthly', 'weekly']) {
-      assert.match(compareTable, new RegExp(`data-founding-row="${rowKey}"`), lang + ' row ' + rowKey);
+      assert.match(foundingCard, new RegExp(`data-founding-row="${rowKey}"`), lang + ' row ' + rowKey);
     }
 
     // Dedicated Founding Membership page
     const foundingHtml = read('dist/' + prefix + 'founding-membership/index.html');
     assert.doesNotMatch(foundingHtml, stalePattern, lang + ' founding stale content');
+    assert.doesNotMatch(
+      foundingHtml,
+      /equity dilution|Anteilsverwässerung|dilución de capital|dilution du capital|diluição societária|размытия доли/i,
+      lang + ' founding equity dilution removed',
+    );
+    assert.ok(!foundingHtml.includes('class="page-pad'), lang + ' founding page uses .wrap matching header/footer');
     assert.match(foundingHtml, /id="qna-founding-page"/);
     assert.match(foundingHtml, /id="qna-milestone-fill"/);
     assert.match(foundingHtml, /id="qna-calc-months"/);
