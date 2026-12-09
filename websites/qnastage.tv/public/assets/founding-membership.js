@@ -1,3 +1,11 @@
+import {
+  FOUNDING_TIERS_ORDER,
+  computeFoundingSavings,
+  computeFoundingTableRows,
+  createPriceFormatters,
+  renderFoundingCellHtml,
+} from './pricing-formulas.js';
+
 (() => {
   const root = document.getElementById('qna-founding-page');
   if (!root) return;
@@ -10,29 +18,12 @@
   const foundingOffer = JSON.parse(foundingEl.textContent);
   const tiersById = Object.fromEntries(foundingOffer.tiers.map((t) => [t.id, t]));
   const locale = document.documentElement.lang || 'en';
-  const money = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: 'EUR',
-    trailingZeroDisplay: 'stripIfInteger',
-  });
-  const euros = (cents) => money.format(Math.round(cents) / 100);
+  const { euros } = createPriceFormatters(locale);
   const t = (key) => window.QNASTAGE_T?.[key] || key;
 
   function emitGaEvent(name, params) {
     if (typeof window.gtag !== 'function') return;
     window.gtag('event', name, params);
-  }
-
-  function applyBasisPointsDiscount(baseCents, bp) {
-    const discount = Math.floor((baseCents * bp + 5000) / 10000);
-    return discount >= baseCents ? 0 : baseCents - discount;
-  }
-
-  function resolveFoundingCents(singleCents, planKey, planObj, discountBp) {
-    if (!discountBp) return planObj.totalCents;
-    const isPack = planKey === 'pack1' || planKey === 'pack5' || planKey === 'pack10';
-    const base = isPack && singleCents > 0 ? singleCents * planObj.units : planObj.totalCents;
-    return Math.min(planObj.totalCents, applyBasisPointsDiscount(base, discountBp));
   }
 
   // Honest milestone progress & tier scarcity hydration from backend API when available.
@@ -116,23 +107,20 @@
   function updateFoundingCompare(version) {
     const offer = studioOffers[version];
     if (!offer) return;
-    for (const row of root.querySelectorAll('[data-founding-row]')) {
-      const planKey = row.dataset.foundingRow;
-      const planObj = offer.plans[planKey];
-      if (!planObj) continue;
-      for (const col of ['regular', 'backer', 'believer', 'champion']) {
-        const cell = row.querySelector('[data-col="' + col + '"]');
-        if (!cell) continue;
-        const bp = col === 'regular' ? 0 : (tiersById[col]?.discountBp || 0);
-        const finalCents = resolveFoundingCents(offer.singleCents, planKey, planObj, bp);
-        if (planObj.units > 1) {
-          const perShow = t('{price} per show').replace('{price}', euros(finalCents / planObj.units));
-          cell.innerHTML = euros(finalCents) + ' <small>' + perShow + '</small>';
-        } else {
-          cell.textContent = euros(finalCents);
-        }
+    const rowEls = [...root.querySelectorAll('[data-founding-row]')];
+    const computed = computeFoundingTableRows(
+      offer,
+      foundingOffer,
+      rowEls.map((r) => r.dataset.foundingRow),
+    );
+    rowEls.forEach((rowEl, idx) => {
+      const row = computed[idx];
+      for (const col of FOUNDING_TIERS_ORDER) {
+        const cellEl = rowEl.querySelector('[data-col="' + col + '"]');
+        if (!cellEl) continue;
+        cellEl.innerHTML = renderFoundingCellHtml(row.cells[col], row.units, { euros, t });
       }
-    }
+    });
   }
   if (compareSwitcher) {
     const btns = [...compareSwitcher.querySelectorAll('[data-compare-plan]')];
@@ -158,37 +146,22 @@
   function updateCalculator() {
     const offer = studioOffers[calcState.offer];
     const tier = tiersById[calcState.tier];
-    if (!offer || !tier) return;
-    const planObj = offer.plans[calcState.cadence];
-    if (!planObj) return;
-
-    const regularCents = planObj.totalCents;
-    const discountedCents = resolveFoundingCents(offer.singleCents, calcState.cadence, planObj, tier.discountBp);
-    const savedPerPeriodCents = Math.max(0, regularCents - discountedCents);
-
-    const periodsPerYear = calcState.cadence === 'weekly' ? 13 : 12;
-    const horizonPeriods = calcState.cadence === 'weekly'
-      ? Math.round((calcState.months * 13) / 12)
-      : calcState.months;
-
-    const annualSavingsCents = savedPerPeriodCents * periodsPerYear;
-    const horizonSavingsCents = savedPerPeriodCents * horizonPeriods;
-    const effectivePowerCents = Math.round((tier.creditsCents * 10000) / (10000 - tier.discountBp));
-    const coveredPeriods = discountedCents > 0 ? Math.floor(tier.creditsCents / discountedCents) : 0;
+    if (!offer || !tier || !offer.plans[calcState.cadence]) return;
+    const savings = computeFoundingSavings(offer, calcState.cadence, tier, calcState.months);
 
     const set = (id, value) => {
       const node = document.getElementById(id);
       if (node) node.textContent = value;
     };
 
-    set('qna-calc-regular', euros(regularCents));
-    set('qna-calc-discounted', euros(discountedCents));
-    set('qna-calc-period-save', euros(savedPerPeriodCents));
-    set('qna-calc-annual-save', euros(annualSavingsCents));
-    set('qna-calc-credits', euros(tier.creditsCents));
-    set('qna-calc-power', euros(effectivePowerCents));
-    set('qna-calc-covered', String(coveredPeriods));
-    set('qna-calc-horizon-save', euros(horizonSavingsCents));
+    set('qna-calc-regular', euros(savings.regularCents));
+    set('qna-calc-discounted', euros(savings.discountedCents));
+    set('qna-calc-period-save', euros(savings.savedPerPeriodCents));
+    set('qna-calc-annual-save', euros(savings.annualSavingsCents));
+    set('qna-calc-credits', euros(savings.creditsCents));
+    set('qna-calc-power', euros(savings.effectivePowerCents));
+    set('qna-calc-covered', String(savings.coveredPeriods));
+    set('qna-calc-horizon-save', euros(savings.horizonSavingsCents));
     if (horizonOut) horizonOut.textContent = String(calcState.months);
   }
 

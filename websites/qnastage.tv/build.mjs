@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pages as appPages } from '../../deploy/qnastage-app/worker.mjs';
 import { isAskDocument } from './worker/dispatch.mjs';
 import { LOCALES, SITE, jsKeys, keysOf, loadTable, pageFile, plain, translateHtml, translateLd } from './i18n.mjs';
+import { renderPlanTableRowsHtml, renderFoundingTableRowsHtml } from './public/assets/pricing-formulas.js';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
 const TODO = process.argv[2] === 'todo';
@@ -285,11 +286,25 @@ for (const f of walk('public')) {
       const js = Object.fromEntries(jsStrings.map((k) => [k, translateBuild(k)]));
       out = out.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script>window.QNASTAGE_T=${JSON.stringify(js).replace(/</g, '\\u003c')}</script>`);
       out = rewriteLinks(out, loc, f);
+      out = out
+        .replace(/<!--@pricing-rows ([\w-]+) (packs|subs)-->/g, (_, ver, group) =>
+          renderPlanTableRowsHtml(studioOffers[ver], ver, group, { locale: loc.lang, t: translateBuild, langQuery: loc.lang }),
+        )
+        .replace(/<!--@founding-table ([\w-]+)-->/g, (_, ver) =>
+          renderFoundingTableRowsHtml(studioOffers[ver], foundingOffers, { locale: loc.lang, t: translateBuild }),
+        );
       out = out.replace(/(href="https:\/\/committedme\.com\/)en(\/articles\/[^"]+" data-committedme-locale)/g,
         (_, prefix, article) => prefix + loc.path + article);
     } else {
       out = rewriteLinks(out, loc, f);
     }
+    out = out
+      .replace(/<!--@pricing-rows ([\w-]+) (packs|subs)-->/g, (_, ver, group) =>
+        renderPlanTableRowsHtml(studioOffers[ver], ver, group, { locale: loc.lang, langQuery: loc.lang }),
+      )
+      .replace(/<!--@founding-table ([\w-]+)-->/g, (_, ver) =>
+        renderFoundingTableRowsHtml(studioOffers[ver], foundingOffers, { locale: loc.lang }),
+      );
     if (f.endsWith('.html')) {
       out = out.replace('<!--@langmenu-->', () => langMenu(loc, url, loc.path ? t('Language') || 'Language' : 'Language'));
       out = seoHead(out, loc, url);
@@ -315,6 +330,13 @@ if (missing.length || problems.length) {
   throw new Error(`translations incomplete (run \`node build.mjs todo\`, then fill the empty values):\n${lines.join('\n')}\n${problems.map((p) => '  ' + p).join('\n')}`);
 }
 if (CHECK) { console.log(`${CHECK}: all translations present and well-formed`); process.exit(0); }
+
+// Cache-bust ES module import './pricing-formulas.js' inside copied dist/assets/*.js.
+const formulasHash = crypto.createHash('sha256').update(fs.readFileSync('public/assets/pricing-formulas.js')).digest('hex').slice(0, 10);
+for (const modName of ['studio-pricing.js', 'founding-membership.js']) {
+  const modDest = path.join('dist', 'assets', modName);
+  fs.writeFileSync(modDest, read(modDest).replaceAll('./pricing-formulas.js', `./pricing-formulas.js?v=${formulasHash}`));
+}
 
 // Every English page exists in every locale (the loop above writes them; this proves it).
 for (const f of htmlPages) for (const loc of LOCALES.filter((l) => l.path)) {

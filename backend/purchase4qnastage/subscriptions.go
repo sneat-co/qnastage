@@ -147,13 +147,7 @@ func (p *Product) resolveSubPrice(offer s.Offer, explicit stripeplumbing.Subscri
 		return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrInvalid
 	}
 	interval, count := "year", 1
-	if offer.OfferVersion != "" {
-		if offer.Plan == "solo-monthly" || offer.Plan == "studio-monthly" {
-			interval, count = "month", 1
-		} else {
-			interval, count = "week", 4
-		}
-	} else if offer.Plan == "weekly" {
+	if offer.Plan == "weekly" || offer.Plan == "solo-weekly" || offer.Plan == "studio-weekly" {
 		interval, count = "week", 4
 	}
 	cfg := p.cfg.Subscriptions

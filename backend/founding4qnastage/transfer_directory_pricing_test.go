@@ -201,8 +201,8 @@ func TestPricingFallthroughAndTransferSafetyBlocks(t *testing.T) {
 	err = svc.TransferToBusinessSpace(ctx, TransferRequest{ActorUID: "u1", FromSpaceID: "personal1", ToSpaceID: "biz1"})
 	require.ErrorIs(t, err, ErrTransferBlocked)
 
-	// QuoteFoundingPackDiscount: non-stacking against single-show base (Backer 20% off studio-pack5:
-	// regular €90.25 (9025), 5*1900 = 9500 -> 20% off = 7600, discount = 1425).
+	// QuoteFoundingPackDiscount: Backer 20% off standard studio-pack5:
+	// regular €90.25 (9025) -> 20% off = €72.20 (7220), discount = 1805.
 	studioPack5, err := s.VersionedOffer(s.OfferStudioV1, "pack5")
 	require.NoError(t, err)
 	packQuote, err := svc.QuoteFoundingPackDiscount(ctx, s.Scope{SpaceID: "personal1", PayerUserID: "u1"}, studioPack5)
@@ -210,8 +210,8 @@ func TestPricingFallthroughAndTransferSafetyBlocks(t *testing.T) {
 	require.Equal(t, "founding_member", packQuote.Kind)
 	require.Equal(t, s.DiscountCodeFounding, packQuote.CodeID)
 	require.Equal(t, 9025, packQuote.ListCents)
-	require.Equal(t, 1425, packQuote.DiscountCents)
-	require.Equal(t, 7600, packQuote.PaidCents)
+	require.Equal(t, 1805, packQuote.DiscountCents)
+	require.Equal(t, 7220, packQuote.PaidCents)
 
 	// Returns zero for non-member, recurring offer, or ineligible demo offer.
 	noneQuote, err := svc.QuoteFoundingPackDiscount(ctx, s.Scope{SpaceID: "personal1", PayerUserID: "outsider"}, studioPack5)

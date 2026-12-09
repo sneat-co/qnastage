@@ -140,21 +140,12 @@ func (s Settlement) validPurchasePeriod() bool {
 		if term.Interval == "week" {
 			return s.End.Equal(s.Start.AddDate(0, 0, 7*int(term.IntervalCount)))
 		}
-		end := anniversary(s.Start, 1)
-		if s.End.Equal(end) {
-			return true
-		}
-		// An invoice provider can restore a billing anchor after a shorter month.
-		return s.Start.AddDate(0, 0, 1).Day() == 1 && s.End.Day() > end.Day() &&
-			s.End.Equal(end.AddDate(0, 0, s.End.Day()-end.Day())) &&
-			s.End.Month() == end.Month()
-	}
-	if s.Offer.Plan == "weekly" {
+	} else if s.Offer.Plan == "weekly" {
 		return s.End.Equal(s.Start.AddDate(0, 0, 28))
 	}
 	end := anniversary(s.Start, 12)
 	leapDay := end.AddDate(0, 0, 1)
-	return s.End.Equal(end) || (s.Offer.Plan == "monthly" && s.Start.Month() == time.February &&
+	return s.End.Equal(end) || ((s.Offer.Plan == "monthly" || s.Offer.OfferVersion != "") && s.Start.Month() == time.February &&
 		s.Start.Day() == 28 && leapDay.Day() == 29 && s.End.Equal(leapDay))
 }
 
@@ -177,7 +168,7 @@ func (p Purchase) Summary(at time.Time) Summary {
 		unlocked = 1
 		for i := 1; i < p.Offer.Units; i++ {
 			next := p.Start.AddDate(0, 0, 7*i)
-			if p.Offer.Plan == "monthly" {
+			if p.Offer.Plan == "monthly" || p.Offer.Plan == "solo-monthly" || p.Offer.Plan == "studio-monthly" {
 				next = anniversary(p.Start, i)
 			}
 			if at.Before(next) {

@@ -131,10 +131,10 @@ type PriceQuote struct {
 }
 
 // ResolvePrice computes the single best eligible non-stacking price for offer.
-// For multi-show packs (pack5, pack10), the founding percentage discount is
-// applied off the single-show base (SingleCents * Units), never stacked on top
-// of the built-in 5%/10% pack discount, and returns the lower of regular vs
-// founding vs promo price.
+// The founding percentage discount applies on top of standard eligible plan
+// catalogue prices (including 5-packs, 10-packs, Monthly, and Weekly), never
+// stacks with promotional coupon discounts, and returns the lower of regular
+// vs promo vs founding price.
 func ResolvePrice(offer Offer, foundingDiscountBP int, promoDiscountBP int) (PriceQuote, error) {
 	if foundingDiscountBP < 0 || foundingDiscountBP > 10000 || promoDiscountBP < 0 || promoDiscountBP > 10000 {
 		return PriceQuote{}, ErrInvalid
@@ -160,11 +160,7 @@ func ResolvePrice(offer Offer, foundingDiscountBP int, promoDiscountBP int) (Pri
 
 	// Founding lifetime discount applies only to DiscountEligible hosting plans.
 	if foundingDiscountBP > 0 && offer.DiscountEligible() {
-		base := offer.PaidCents
-		if isVersionedPack(offer.Plan) && offer.SingleCents > 0 {
-			base = offer.SingleCents * offer.Units
-		}
-		foundingCents := applyBasisPointsDiscount(base, foundingDiscountBP)
+		foundingCents := applyBasisPointsDiscount(offer.PaidCents, foundingDiscountBP)
 		if foundingCents < q.FinalCents {
 			q.FinalCents = foundingCents
 			q.AppliedDiscountBP = foundingDiscountBP
@@ -173,14 +169,6 @@ func ResolvePrice(offer Offer, foundingDiscountBP int, promoDiscountBP int) (Pri
 	}
 
 	return q, nil
-}
-
-func isVersionedPack(plan string) bool {
-	_, suffix, ok := strings.Cut(plan, "-")
-	if !ok {
-		return isPack(plan)
-	}
-	return isPack(suffix)
 }
 
 // applyBasisPointsDiscount subtracts round-half-up basis points from baseCents.
