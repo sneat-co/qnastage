@@ -109,13 +109,7 @@ func ListDirectory(ctx context.Context, db dal.DB, limit int) ([]dbo4qnastage.Fo
 		if a.ActivatedAt.After(b.ActivatedAt) {
 			return 1
 		}
-		if a.MembershipID < b.MembershipID {
-			return -1
-		}
-		if a.MembershipID > b.MembershipID {
-			return 1
-		}
-		return 0
+		return strings.Compare(a.MembershipID, b.MembershipID)
 	})
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]

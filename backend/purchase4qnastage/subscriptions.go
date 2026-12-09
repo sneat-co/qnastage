@@ -120,10 +120,6 @@ func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig, otherSessions 
 	if cfg.Stripe == nil {
 		return nil, s.ErrInvalid
 	}
-	taxMode := cfg.TaxMode
-	if taxMode == nil {
-		taxMode = func(string) string { return stripesubs.TaxModeOff }
-	}
 	return stripesubs.New(stripesubs.Config[subReadyState, subFactState]{
 		Product:               ProductID,
 		Scope:                 p.cfg.Scope,
@@ -131,7 +127,7 @@ func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig, otherSessions 
 		Now:                   p.cfg.Now,
 		WalletFunding:         false, // AskStage has no trial: charged at once, granted on invoice.paid.
 		ProductScopedCustomer: cfg.ProductScopedCustomer,
-		TaxMode:               taxMode,
+		TaxMode:               cfg.TaxMode,
 		CardOptional:          false,
 		Ready:                 capabilities.HookFuncs(p.loadSubReady, p.applySubReady),
 		Terms:                 p.loadSubTerms,

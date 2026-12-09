@@ -507,4 +507,25 @@ func TestFoundingPackDiscountNonStackingAndConfirmRevalidation(t *testing.T) {
 	fDesk.quote = FirstDiscount{} // simulated voluntary refund terminating membership
 	_, err = c.Confirm(ctx, scope, loc, "solo-pack5", qRevoke.Revision, "req-fnd-4", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
+
+	// Founding quote error propagation, missing desk on Confirm, releaseUnadmitted without PackOrders, and Settlement.validDiscount.
+	soloPack5Offer, err := VersionedOffer(OfferSoloV1, "pack5")
+	require.NoError(t, err)
+	dFounding := &FirstDiscount{Kind: p.HostedFoundingDiscount, CodeID: DiscountCodeFounding, ListCents: 5700, DiscountCents: 2700, PaidCents: 3000}
+	fDesk.err = errDiscountDesk
+	_, err = c.Quote(ctx, scope, loc, "solo-pack5", "req-fnd-err")
+	require.ErrorIs(t, err, errDiscountDesk)
+	require.ErrorIs(t, c.reservePackDiscount(ctx, &AudienceOrder{Offer: soloPack5Offer}, "k", dFounding), errDiscountDesk)
+	fDesk.err = nil
+
+	c.foundingDiscounts = nil
+	require.ErrorIs(t, c.reservePackDiscount(ctx, &AudienceOrder{Offer: soloPack5Offer}, "k", dFounding), ErrPurchaseQuoteChanged)
+
+	c.orders = nil
+	c.discounts = nil
+	c.releaseUnadmitted(ctx, scope, "k", AudienceOrder{Discount: &FirstDiscount{Kind: "code"}}, ErrNotAdmitted)
+
+	soloMonthly, err := VersionedOffer(OfferSoloV1, "monthly")
+	require.NoError(t, err)
+	require.True(t, (Settlement{Offer: soloMonthly, DiscountCode: DiscountCodeFounding, DiscountCents: 200}).validDiscount())
 }

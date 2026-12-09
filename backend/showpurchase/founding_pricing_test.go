@@ -100,6 +100,8 @@ func TestResolvePriceCanonicalAndNonStacking(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	_, err = ResolvePrice(studioWeekly, 10001, 0)
 	require.ErrorIs(t, err, ErrInvalid)
+	_, err = ResolvePrice(Offer{}, 0, 0)
+	require.ErrorIs(t, err, ErrInvalid)
 }
 
 func TestUSDHostingCatalogAndBillingCountryLock(t *testing.T) {
@@ -218,4 +220,62 @@ func TestBootstrapLookupKeysAndAmountsMatchShowPurchaseCatalog(t *testing.T) {
 	subCat, err := NewSubscriptionCatalog(subs)
 	require.NoError(t, err)
 	require.NotNil(t, subCat)
+}
+
+func TestFoundingAndCatalogValidationEdgeCoverage(t *testing.T) {
+	// founding_pricing.go edge paths.
+	f := DefaultFoundingOffer()
+	_, _, _, _, ok := f.TierContribution("missing", "EUR")
+	require.False(t, ok)
+	fZeroUSD := DefaultFoundingOffer()
+	fZeroUSD.Tiers[0].ContributionCentsUSD = 0
+	_, _, _, _, ok = fZeroUSD.TierContribution("backer", "USD")
+	require.False(t, ok)
+	require.Panics(t, func() { loadFoundingOffer([]byte("bad-json")) })
+	require.Panics(t, func() { loadVersionedPricingUSD([]byte("bad-json")) })
+
+	soloMonthly, err := VersionedOffer(OfferSoloV1, "monthly")
+	require.NoError(t, err)
+	_, err = ResolvePrice(soloMonthly, 0, -1)
+	require.ErrorIs(t, err, ErrInvalid)
+	require.True(t, isVersionedPack("pack5"))
+	require.Equal(t, 0, applyBasisPointsDiscount(100, 10000))
+
+	// versionedOfferInCurrency errors: GBP currency and zero USD price guard.
+	_, err = VersionedOfferInCurrency(OfferSoloV1, "monthly", "GBP")
+	require.ErrorIs(t, err, ErrInvalid)
+	origUSD := versionedPricingUSD[OfferSoloV1]
+	modUSD := origUSD
+	modUSD.Plans = map[string]usdPriceTerm{"monthly": {USDTotalCents: 0}}
+	versionedPricingUSD[OfferSoloV1] = modUSD
+	_, err = VersionedOfferInCurrency(OfferSoloV1, "monthly", "USD")
+	versionedPricingUSD[OfferSoloV1] = origUSD
+	require.ErrorIs(t, err, ErrInvalid)
+
+	// pack_catalog.go and subscription_catalog.go validation errors.
+	_, err = NewPackCatalog(map[string]p.HostedPrice{
+		"bad_gbp": {ID: "bad", LookupKey: "bad_gbp", ProductID: "prod_x", ProductMarker: "other", Currency: "GBP", AmountMinor: 100},
+	})
+	require.ErrorIs(t, err, errPackCurrency)
+	_, err = NewPackCatalog(map[string]p.HostedPrice{
+		"qnastage_solo_pack5_v1_usd": {ID: "price_u1", LookupKey: "qnastage_solo_pack5_v1_usd", ProductID: "prod_u1", ProductMarker: "qnastage", Currency: "EUR", AmountMinor: 6270},
+	})
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = NewPackCatalog(map[string]p.HostedPrice{
+		"qnastage_solo_pack5_v1_usd": {ID: "price_u2", LookupKey: "qnastage_solo_pack5_v1_usd", ProductID: "prod_u2", ProductMarker: "qnastage", Currency: "USD", AmountMinor: 9999},
+	})
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = NewPackCatalog(map[string]p.HostedPrice{
+		"qnastage_solo_v1": {ID: "price_u3", LookupKey: "qnastage_solo_v1", ProductID: "prod_u3", ProductMarker: "qnastage", Currency: "EUR", AmountMinor: 1200},
+	})
+	require.ErrorIs(t, err, ErrInvalid)
+
+	_, err = NewSubscriptionCatalog(map[string]p.HostedPrice{
+		"qnastage_solo_monthly_v1": {ID: "price_s1", LookupKey: "qnastage_solo_monthly_v1", ProductID: "prod_s1", ProductMarker: "other", Interval: "month", Count: 1, AmountMinor: 1100},
+	})
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = NewSubscriptionCatalog(map[string]p.HostedPrice{
+		"qnastage_solo_monthly_v1_usd": {ID: "price_s2", LookupKey: "qnastage_solo_monthly_v1_usd", ProductID: "prod_s2", ProductMarker: "qnastage", Currency: "USD", Interval: "month", Count: 1, AmountMinor: 9999},
+	})
+	require.ErrorIs(t, err, ErrInvalid)
 }

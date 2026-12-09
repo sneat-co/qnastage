@@ -370,11 +370,7 @@ func (c *compositeOtherSessionsHook) LoadWithFetched(ctx context.Context, tx dal
 
 func (c *compositeOtherSessionsHook) Load(ctx context.Context, tx dal.ReadTransaction, msg capabilities.Message[capabilities.Event, stripeplumbing.SetupSession]) (any, error) {
 	if msg.Fetched.Metadata["founding_order"] != "" && c.founding != nil {
-		st, err := c.founding.Load(ctx, tx, msg)
-		if err != nil {
-			return nil, err
-		}
-		return taggedSessionValue{founding: true, inner: st}, nil
+		return c.founding.Load(ctx, tx, msg)
 	}
 	if c.pack != nil {
 		st, err := c.pack.Load(ctx, tx, msg)

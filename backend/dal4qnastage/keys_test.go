@@ -45,3 +45,26 @@ func TestPrivatePackOfferKey(t *testing.T) {
 		t.Fatalf("offer key = %q", got)
 	}
 }
+
+func TestFoundingKeysAndRefs(t *testing.T) {
+	dirRef := NewFoundingDirectoryRef()
+	ordersRef := NewFoundingOrdersRef("sp1")
+	for _, tc := range []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"userExt", NewUserExtKey("u1").String(), "users/u1/ext/qnastage"},
+		{"foundingConfig", NewFoundingConfigKey("founding-v1").String(), "ext/qnastage/foundingConfig/founding-v1"},
+		{"foundingTierID", FoundingTierKeyID("founding-v1", "champion"), "founding-v1_champion"},
+		{"foundingTier", NewFoundingTierKey("founding-v1", "champion").String(), "ext/qnastage/foundingTiers/founding-v1_champion"},
+		{"foundingDirectory", NewFoundingDirectoryKey("fm_123").String(), "ext/qnastage/foundingDirectory/fm_123"},
+		{"foundingDirectoryRef", dirRef.Parent().String() + "/" + dirRef.Name(), "ext/qnastage/foundingDirectory"},
+		{"foundingOrder", NewFoundingOrderKey("sp1", "fo_1").String(), "spaces/sp1/ext/qnastage/foundingOrders/fo_1"},
+		{"foundingOrdersRef", ordersRef.Parent().String() + "/" + ordersRef.Name(), "spaces/sp1/ext/qnastage/foundingOrders"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+}

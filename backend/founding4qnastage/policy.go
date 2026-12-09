@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -586,13 +587,7 @@ func (svc *Service) CashOutHook() capabilities.Hook[moneymodule.CashOutIn, money
 					if a.CreatedAt.Before(b.CreatedAt) {
 						return 1
 					}
-					if a.PaymentID < b.PaymentID {
-						return -1
-					}
-					if a.PaymentID > b.PaymentID {
-						return 1
-					}
-					return 0
+					return strings.Compare(a.PaymentID, b.PaymentID)
 				})
 			}
 			reasonFor := func(src moneymodule.CashOutSource) string {

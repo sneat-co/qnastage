@@ -47,4 +47,29 @@ func TestVersionedShowRejectsUnbilledInRoomViewers(t *testing.T) {
 		})
 	})
 	require.Equal(t, staffGrantRefusal{ErrVersionedViewerLimit}, err)
+
+	// showOfferVersion missing purchase returns "" cleanly.
+	missingShow := &dbo4qnastage.ShowDbo{PurchaseID: "pur_missing"}
+	require.Empty(t, showOfferVersion(ctx, db, show, missingShow))
+
+	// ReadRoomSchedule uses Studio/Solo cap when non-demo show carries PurchaseDbo.OfferVersion.
+	v := newVideoEnv(t)
+	err = v.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		sRec := record.NewRecordWithData(dal4qnastage.NewShowKey(v.show), &dbo4qnastage.ShowDbo{})
+		if err := tx.Get(ctx, sRec); err != nil {
+			return err
+		}
+		sd := sRec.Data().(*dbo4qnastage.ShowDbo)
+		sd.PurchaseID = "pur_solo_sched"
+		if err := tx.Set(ctx, sRec); err != nil {
+			return err
+		}
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewPurchaseKey(v.show.SpaceID, "pur_solo_sched"), &dbo4qnastage.PurchaseDbo{
+			OfferVersion: showpurchase.OfferSoloV1,
+		}))
+	})
+	require.NoError(t, err)
+	sched, err := ReadRoomSchedule(ctx, v.db, v.show, &roomCalendarFixture{entry: &RoomCalendarEntry{Planned: friStart}})
+	require.NoError(t, err)
+	require.Equal(t, SoloMaxDailyParticipants, sched.MaxConnections)
 }

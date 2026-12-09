@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"strings"
 	"time"
@@ -191,6 +192,8 @@ func HashPaymentFingerprint(secret []byte, raw string) string {
 
 const base62Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
+var randReader io.Reader = rand.Reader
+
 // GenerateID builds an identifier "{prefix}_{24 base62 chars}" matching DataTug
 // regexes (^fo_[0-9A-Za-z]{16,32}$ / ^fm_[0-9A-Za-z]{16,32}$) and exactlyonce
 // ref/action length rules.
@@ -201,7 +204,7 @@ func GenerateID(prefix string) (string, error) {
 	b.WriteByte('_')
 	maxN := big.NewInt(int64(len(base62Alphabet)))
 	for range 24 {
-		n, err := rand.Int(rand.Reader, maxN)
+		n, err := rand.Int(randReader, maxN)
 		if err != nil {
 			return "", err
 		}
