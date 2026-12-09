@@ -1,10 +1,10 @@
 {
- "How a live Q&A show works: from link to live — AskStage.TV": "Como funciona um Q&A ao vivo: do link até o ar — AskStage.TV",
+ "How a live stream Q&A works — AskStage.TV": "Como funciona um Q&A ao vivo — AskStage.TV",
  "Skip to content": "Pular para o conteúdo",
  "<a href=\"/how-it-works/\" aria-current=\"page\">How it works</a> <a href=\"/pricing/\">Pricing</a> <a href=\"/earn/\">Earn $</a>": "<a href=\"/how-it-works/\" aria-current=\"page\">Como funciona</a> <a href=\"/pricing/\">Preços</a> <a href=\"/earn/\">Ganhos</a>",
  "<span class=\"dot soft-glow\"></span>HOW IT WORKS": "<span class=\"dot soft-glow\"></span>COMO FUNCIONA",
  "From link to <em>live.</em>": "Do link à <em>live.</em>",
- "AskStage.TV adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; AskStage.TV is where they ask, vote and offer to call in.": "O AskStage.TV adiciona um programa de Q&A ao vivo à transmissão que você já faz. Seu público continua assistindo no seu YouTube ou Twitch; no AskStage.TV, ele pergunta, vota e pede para entrar ao vivo.",
+ "A live stream Q&A (question and answer) is a live Q&A show, also called an AMA (Ask Me Anything), where viewers ask questions and upvote (vote up) the ones they want answered. AskStage.TV adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; AskStage.TV is where they ask, vote and offer to call in.": "Um Q&A ao vivo (perguntas e respostas) é um programa de perguntas ao vivo, também chamado AMA (pergunte o que quiser), em que o público pergunta e vota a favor (um voto para a pergunta subir). O AskStage.TV adiciona um programa de Q&A ao vivo à transmissão que você já faz. Seu público continua assistindo no seu YouTube ou Twitch; no AskStage.TV, ele pergunta, vota e pede para entrar ao vivo.",
  "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Host your Q&A": "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Apresente seu Q&A",
  "ONE QUESTION, START TO FINISH": "UMA PERGUNTA, DO INÍCIO AO FIM",
  "From a raised hand<br><em>to on air.</em>": "Da mão levantada<br><em>ao ar.</em>",
@@ -100,7 +100,7 @@
  "See prices per show <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Ver preços por show <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Compare single shows with weekly and monthly plans.": "Compare shows avulsos com planos semanais e mensais.",
  "Know other creators? Refer them and earn a share →": "Conhece outros criadores? Indique e ganhe uma parte →",
- "Run a live Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Faça um Q&A ao vivo na sua live: compartilhe sua página, deixe o público perguntar e votar, aprove perguntas e traga participantes ao ar por convite.",
+ "Run a live stream Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Faça um Q&A ao vivo na sua live: compartilhe sua página, deixe o público fazer perguntas e votar, aprove-as e traga participantes ao ar por convite.",
  "A viewer on a sofa sends a glowing question card from her phone along a curved path to a creator at a desk with a lit microphone, who catches it as the viewer appears on a screen behind.": "Uma espectadora no sofá envia do celular um cartão de pergunta luminoso por um caminho curvo até um criador na mesa com um microfone aceso, que o recebe enquanto ela aparece em uma tela ao fundo.",
  "A show, step by step": "Um show, passo a passo",
  "On-stream mark: AskStage.TV, at yourchannel": "Marca na tela da live: AskStage.TV, em yourchannel",
@@ -117,6 +117,6 @@
  "What would you like to ask?": "O que você gostaria de perguntar?",
  "A host and one caller sharing a live microphone": "Um apresentador e um participante dividindo um microfone ao vivo",
  "Three callers seated off air beside the next question cards": "Três participantes sentados fora do ar ao lado dos próximos cartões de perguntas",
- "How a live Q&A show works: from link to live": "Como funciona um Q&A ao vivo: do link até o ar",
+ "How a live stream Q&A works": "Como funciona um Q&A ao vivo",
  "Home": "Início"
 }

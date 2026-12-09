@@ -1,10 +1,10 @@
 {
- "How a live Q&A show works: from link to live — AskStage.TV": "Как работает живое Q&A-шоу: от ссылки до эфира — AskStage.TV",
+ "How a live stream Q&A works — AskStage.TV": "Как работает Q&A в прямом эфире — AskStage.TV",
  "Skip to content": "Перейти к содержимому",
  "<a href=\"/how-it-works/\" aria-current=\"page\">How it works</a> <a href=\"/pricing/\">Pricing</a> <a href=\"/earn/\">Earn $</a>": "<a href=\"/how-it-works/\" aria-current=\"page\">Как это работает</a> <a href=\"/pricing/\">Цены</a> <a href=\"/earn/\">Доход</a>",
  "<span class=\"dot soft-glow\"></span>HOW IT WORKS": "<span class=\"dot soft-glow\"></span>КАК ЭТО РАБОТАЕТ",
  "From link to <em>live.</em>": "От ссылки — <em>до эфира.</em>",
- "AskStage.TV adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; AskStage.TV is where they ask, vote and offer to call in.": "AskStage.TV добавляет живое Q&A-шоу с выходами в эфир к вашему стриму. Зрители продолжают смотреть вас на YouTube или Twitch, а на AskStage.TV задают вопросы, голосуют и подают заявки в эфир.",
+ "A live stream Q&A (question and answer) is a live Q&A show, also called an AMA (Ask Me Anything), where viewers ask questions and upvote (vote up) the ones they want answered. AskStage.TV adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; AskStage.TV is where they ask, vote and offer to call in.": "Q&A в прямом эфире (вопросы и ответы) — это шоу с вопросами в прямом эфире, его также называют AMA (спросите меня о чём угодно): зрители задают вопросы и голосуют за них (голос за то, чтобы вопрос поднялся выше). AskStage.TV добавляет живое Q&A-шоу с выходами в эфир к вашему стриму. Зрители продолжают смотреть вас на YouTube или Twitch, а на AskStage.TV задают вопросы, голосуют и подают заявки в эфир.",
  "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Host your Q&A": "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Провести Q&A",
  "ONE QUESTION, START TO FINISH": "ОДИН ВОПРОС ОТ НАЧАЛА ДО КОНЦА",
  "From a raised hand<br><em>to on air.</em>": "От поднятой руки<br><em>до эфира.</em>",
@@ -100,7 +100,7 @@
  "See prices per show <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Цены за эфир <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Compare single shows with weekly and monthly plans.": "Сравните разовые эфиры с еженедельными и ежемесячными планами.",
  "Know other creators? Refer them and earn a share →": "Знаете других авторов? Порекомендуйте их и получайте долю →",
- "Run a live Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Проведите живое Q&A-шоу на своём стриме: поделитесь страницей, дайте зрителям задавать вопросы и голосовать, одобряйте вопросы и приглашайте участников в эфир.",
+ "Run a live stream Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Проведите Q&A в прямом эфире на своём стриме: поделитесь страницей, дайте зрителям задавать вопросы и голосовать, одобряйте их и зовите участников в эфир.",
  "A viewer on a sofa sends a glowing question card from her phone along a curved path to a creator at a desk with a lit microphone, who catches it as the viewer appears on a screen behind.": "Зрительница на диване отправляет со смартфона светящуюся карточку с вопросом по изогнутой траектории к автору за столом с включённым микрофоном; он ловит её, а зрительница появляется на экране позади.",
  "A show, step by step": "Эфир шаг за шагом",
  "On-stream mark: AskStage.TV, at yourchannel": "Значок на стриме: AskStage.TV, канал yourchannel",
@@ -117,6 +117,6 @@
  "What would you like to ask?": "О чём хотите спросить?",
  "A host and one caller sharing a live microphone": "Ведущий и зритель в эфире у одного микрофона",
  "Three callers seated off air beside the next question cards": "Три зрителя ждут вне эфира рядом с карточками следующих вопросов",
- "How a live Q&A show works: from link to live": "Как работает живое Q&A-шоу: от ссылки до эфира",
+ "How a live stream Q&A works": "Как работает Q&A в прямом эфире",
  "Home": "Главная"
 }
