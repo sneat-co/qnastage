@@ -7,10 +7,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 9870
+  count: 9880
   source: https://www.youtube.com/channel/UC72RwQycQRyPltyQBvLo6Fw
-  as_of: '2026-12-04'
-  note: channel_follower_count via yt-dlp
+  as_of: '2026-12-09'
+  note: subscriber count shown on the YouTube channel About page (read with curl); shown as 9.88K (was 9,870 on 2026-12-04)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=H3FZKa22N5E
@@ -28,13 +28,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Religion topic (charismatic Christian; describes himself as a prophet); review before shortlisting; nothing unsafe seen
 first_seen: '2026-12-04'
-last_checked: '2026-12-04'
+last_checked: '2026-12-09'
 ---
 
 # Felix Mubangizi (Ugandan teacher and preacher, live question-and-answer sessions)
 
 - **Handles:** youtube: channel UC72RwQycQRyPltyQBvLo6Fw (@Prophetfelixmubangizi)
-- **Audience:** YouTube 9,870 ([source](https://www.youtube.com/channel/UC72RwQycQRyPltyQBvLo6Fw), 2026-12-04)
+- **Audience:** YouTube 9,880 ([source](https://www.youtube.com/channel/UC72RwQycQRyPltyQBvLo6Fw), 2026-12-09)
 - **Band:** 1k-50k
 - **Time zone:** Africa/Kampala (YouTube channel country: Uganda) (Africa)
 - **Priority:** medium
