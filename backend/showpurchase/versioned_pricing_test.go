@@ -14,8 +14,8 @@ func TestVersionedStudioTermsMatchTheApprovedCatalogue(t *testing.T) {
 		single          int
 		totals          [5]int
 	}{
-		{OfferSoloV1, "solo", 1200, [5]int{1200, 5700, 10800, 4200, 1100}},
-		{OfferStudioV1, "studio", 1900, [5]int{1900, 9025, 17100, 6600, 1750}},
+		{OfferSoloV1, "solo", 1200, [5]int{1200, 5700, 10800, 4200, 13200}},
+		{OfferStudioV1, "studio", 1900, [5]int{1900, 9025, 17100, 6600, 21000}},
 	} {
 		for i, plan := range []struct {
 			name     string
@@ -24,7 +24,7 @@ func TestVersionedStudioTermsMatchTheApprovedCatalogue(t *testing.T) {
 			count    int64
 		}{
 			{"pack1", 1, "", 0}, {"pack5", 5, "", 0}, {"pack10", 10, "", 0},
-			{"weekly", 4, "week", 4}, {"monthly", 1, "month", 1},
+			{"weekly", 4, "week", 4}, {"monthly", 12, "year", 1},
 		} {
 			offer, term, err := versionedOffer(tc.version, plan.name)
 			require.NoError(t, err)

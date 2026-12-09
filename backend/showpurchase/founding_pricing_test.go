@@ -44,29 +44,36 @@ func TestResolvePriceCanonicalAndNonStacking(t *testing.T) {
 	require.NoError(t, err)
 	studioPack10, err := VersionedOffer(OfferStudioV1, "pack10")
 	require.NoError(t, err)
+	studioPack5, err := VersionedOffer(OfferStudioV1, "pack5")
+	require.NoError(t, err)
 	soloPack5, err := VersionedOffer(OfferSoloV1, "pack5")
 	require.NoError(t, err)
 
-	// AC-03 & Section 32: Solo Monthly (€11) and Studio Weekly (€66) across all tiers.
+	// AC-03 & Section 32: Solo Monthly (€132/year, €11/show), Studio Weekly (€66), and packs across tiers.
 	for _, tc := range []struct {
 		offer  Offer
 		bp     int
 		want   int
 		source DiscountSource
 	}{
-		{soloMonthly, 0, 1100, DiscountSourceNone},
-		{soloMonthly, 2000, 880, DiscountSourceFounding},
-		{soloMonthly, 3000, 770, DiscountSourceFounding},
-		{soloMonthly, 5000, 550, DiscountSourceFounding},
+		{soloMonthly, 0, 13200, DiscountSourceNone},
+		{soloMonthly, 2000, 10560, DiscountSourceFounding},
+		{soloMonthly, 3000, 9240, DiscountSourceFounding},
+		{soloMonthly, 5000, 6600, DiscountSourceFounding},
 		{studioWeekly, 0, 6600, DiscountSourceNone},
 		{studioWeekly, 2000, 5280, DiscountSourceFounding},
 		{studioWeekly, 3000, 4620, DiscountSourceFounding},
 		{studioWeekly, 5000, 3300, DiscountSourceFounding},
-		// AC-37: Pack non-stacking against single-show base (10 * €19 = €190 -> 50% off = €95.00, not €85.50).
-		{studioPack10, 5000, 9500, DiscountSourceFounding},
-		{soloPack5, 5000, 3000, DiscountSourceFounding},
-		// 5% founding discount does not beat 10% pack10 discount -> keeps regular €171.00.
-		{studioPack10, 500, 17100, DiscountSourceNone},
+		// Founding percentage applies on top of standard 5-pack (5% off) & 10-pack (10% off) prices.
+		{soloPack5, 2000, 4560, DiscountSourceFounding},
+		{soloPack5, 3000, 3990, DiscountSourceFounding},
+		{soloPack5, 5000, 2850, DiscountSourceFounding},
+		{studioPack5, 2000, 7220, DiscountSourceFounding},
+		{studioPack5, 3000, 6317, DiscountSourceFounding},
+		{studioPack5, 5000, 4512, DiscountSourceFounding},
+		{studioPack10, 2000, 13680, DiscountSourceFounding},
+		{studioPack10, 3000, 11970, DiscountSourceFounding},
+		{studioPack10, 5000, 8550, DiscountSourceFounding},
 	} {
 		q, err := ResolvePrice(tc.offer, tc.bp, 0)
 		require.NoError(t, err)
@@ -134,7 +141,7 @@ func TestUSDHostingCatalogAndBillingCountryLock(t *testing.T) {
 
 	soloMonthlyUSD, err := VersionedOfferInCurrency(OfferSoloV1, "monthly", "USD")
 	require.NoError(t, err)
-	require.Equal(t, 1210, soloMonthlyUSD.PaidCents)
+	require.Equal(t, 14520, soloMonthlyUSD.PaidCents)
 	require.Equal(t, "USD", soloMonthlyUSD.EffectiveCurrency())
 	require.True(t, soloMonthlyUSD.DiscountEligible())
 	require.True(t, soloMonthlyUSD.Recurring())
@@ -143,15 +150,15 @@ func TestUSDHostingCatalogAndBillingCountryLock(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 18810, studioPack10USD.PaidCents)
 	require.Equal(t, 2090, studioPack10USD.SingleCents)
-	// Non-stacking against USD single-show base: 10 * 2090 = 20900 -> 50% off = 10450.
+	// Applies on top of standard USD 10-pack price: $188.10 (18810) -> 50% off = $94.05 (9405).
 	q, err := ResolvePrice(studioPack10USD, 5000, 0)
 	require.NoError(t, err)
-	require.Equal(t, 10450, q.FinalCents)
+	require.Equal(t, 9405, q.FinalCents)
 	require.Equal(t, DiscountSourceFounding, q.AppliedDiscountSource)
 
 	notice, err := SubscriptionNotice(soloMonthlyUSD)
 	require.NoError(t, err)
-	require.Equal(t, "I authorize USD 12.10 every month for 1 AskStage show.", notice)
+	require.Equal(t, "I authorize USD 145.20 every year for 12 AskStage shows.", notice)
 }
 
 func TestBootstrapLookupKeysAndAmountsMatchShowPurchaseCatalog(t *testing.T) {
@@ -195,13 +202,13 @@ func TestBootstrapLookupKeysAndAmountsMatchShowPurchaseCatalog(t *testing.T) {
 		interval string
 		count    int64
 	}{
-		{"qnastage_solo_monthly_v1", "EUR", 1100, "month", 1},
+		{"qnastage_solo_monthly_v1", "EUR", 13200, "year", 1},
 		{"qnastage_solo_weekly_v1", "EUR", 4200, "week", 4},
-		{"qnastage_studio_monthly_v1", "EUR", 1750, "month", 1},
+		{"qnastage_studio_monthly_v1", "EUR", 21000, "year", 1},
 		{"qnastage_studio_weekly_v1", "EUR", 6600, "week", 4},
-		{"qnastage_solo_monthly_v1_usd", "USD", 1210, "month", 1},
+		{"qnastage_solo_monthly_v1_usd", "USD", 14520, "year", 1},
 		{"qnastage_solo_weekly_v1_usd", "USD", 4620, "week", 4},
-		{"qnastage_studio_monthly_v1_usd", "USD", 1925, "month", 1},
+		{"qnastage_studio_monthly_v1_usd", "USD", 23100, "year", 1},
 		{"qnastage_studio_weekly_v1_usd", "USD", 7260, "week", 4},
 	}
 	subs := make(map[string]p.HostedPrice, len(subSpecs))
@@ -238,7 +245,6 @@ func TestFoundingAndCatalogValidationEdgeCoverage(t *testing.T) {
 	require.NoError(t, err)
 	_, err = ResolvePrice(soloMonthly, 0, -1)
 	require.ErrorIs(t, err, ErrInvalid)
-	require.True(t, isVersionedPack("pack5"))
 	require.Equal(t, 0, applyBasisPointsDiscount(100, 10000))
 
 	// versionedOfferInCurrency errors: GBP currency and zero USD price guard.
@@ -271,11 +277,11 @@ func TestFoundingAndCatalogValidationEdgeCoverage(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 
 	_, err = NewSubscriptionCatalog(map[string]p.HostedPrice{
-		"qnastage_solo_monthly_v1": {ID: "price_s1", LookupKey: "qnastage_solo_monthly_v1", ProductID: "prod_s1", ProductMarker: "other", Interval: "month", Count: 1, AmountMinor: 1100},
+		"qnastage_solo_monthly_v1": {ID: "price_s1", LookupKey: "qnastage_solo_monthly_v1", ProductID: "prod_s1", ProductMarker: "other", Interval: "year", Count: 1, AmountMinor: 13200},
 	})
 	require.ErrorIs(t, err, ErrInvalid)
 	_, err = NewSubscriptionCatalog(map[string]p.HostedPrice{
-		"qnastage_solo_monthly_v1_usd": {ID: "price_s2", LookupKey: "qnastage_solo_monthly_v1_usd", ProductID: "prod_s2", ProductMarker: "qnastage", Currency: "USD", Interval: "month", Count: 1, AmountMinor: 9999},
+		"qnastage_solo_monthly_v1_usd": {ID: "price_s2", LookupKey: "qnastage_solo_monthly_v1_usd", ProductID: "prod_s2", ProductMarker: "qnastage", Currency: "USD", Interval: "year", Count: 1, AmountMinor: 9999},
 	})
 	require.ErrorIs(t, err, ErrInvalid)
 }

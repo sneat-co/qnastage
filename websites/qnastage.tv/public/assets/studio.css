@@ -517,3 +517,12 @@
 #main.studio-showcase .founding-compare-table :is(th,td) small { display: block; font-weight: 450; color: var(--soft-ink); font-size: .78rem; }
 #main.studio-showcase .founding-compare-table td[data-col="champion"], #main.studio-showcase .founding-compare-table thead th:last-child { background: color-mix(in srgb,var(--lavender) 55%,transparent); font-weight: 700; }
 #main.studio-showcase .founding-compare-note { margin-top: .7rem; }
+#main.studio-showcase .offers-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .85rem 1.25rem; margin-bottom: .35rem; }
+#main.studio-showcase .offers-head-copy { min-width: 0; }
+#main.studio-showcase .founding-banner-cta { display: inline-flex; align-items: center; gap: .75rem; padding: .6rem .95rem .6rem .7rem; border: 1px solid color-mix(in srgb,var(--orchid) 45%,var(--rule)); border-radius: 14px; background: var(--lavender); color: inherit; text-decoration: none; transition: border-color .18s var(--ease-out), transform .18s var(--ease-out), box-shadow .18s var(--ease-out); }
+#main.studio-showcase .founding-banner-cta:hover { border-color: var(--orchid); transform: translateY(-1px); box-shadow: 0 6px 18px color-mix(in srgb,var(--orchid) 14%,transparent); }
+#main.studio-showcase .founding-banner-art { flex: 0 0 auto; width: 3.1rem; height: 3.1rem; border-radius: 10px; }
+#main.studio-showcase .founding-banner-text { display: grid; gap: .12rem; line-height: 1.25; }
+#main.studio-showcase .founding-banner-text strong { font-size: .95rem; font-weight: 740; color: var(--plum); }
+#main.studio-showcase .founding-banner-text small { font-size: .8rem; color: var(--soft-ink); }
+#main.studio-showcase .founding-banner-cta .arrow { font-size: 1.05rem; color: var(--orchid); margin-inline-start: .15rem; }

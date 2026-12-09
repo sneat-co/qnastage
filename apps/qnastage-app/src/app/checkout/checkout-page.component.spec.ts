@@ -342,11 +342,11 @@ describe('public AskStage checkout route', () => {
       '';
     expect(combinedText).toContain('Step 1:');
     expect(combinedText).toContain('Step 2:');
-    expect(combinedText).toContain('€5.50');
-    expect(combinedText).toContain('€994.50');
+    expect(combinedText).toContain('€66');
+    expect(combinedText).toContain('€934');
   });
 
-  it('renders Studio pack checkout with non-stacking Founding upsell preview', async () => {
+  it('renders Studio pack checkout with Founding discount applied on pack price', async () => {
     const harness = await RouterTestingHarness.create(
       '/checkout?offer=studio-v1&plan=pack5',
     );
@@ -356,13 +356,18 @@ describe('public AskStage checkout route', () => {
     ).toContain('€90.25');
     const upsellText =
       page?.querySelector('[data-test="founding-upsell"]')?.textContent ?? '';
-    expect(upsellText).toContain('€47.50');
+    expect(upsellText).toContain('€72.20');
+    expect(upsellText).toContain('€63.17');
+    expect(upsellText).toContain('€45.12');
     expect(upsellText).toContain('€250');
     expect(upsellText).toContain('€1000');
     expect(upsellText).toContain('refundable at any time');
     expect(upsellText).toContain('permanently ends your Founding Membership');
     expect(
       resolveMemberHostingPrice('solo-v1', 'pack5', 'EUR', 2000),
-    ).toEqual({ regularMinor: 5700, memberMinor: 4800, savedMinor: 900 });
+    ).toEqual({ regularMinor: 5700, memberMinor: 4560, savedMinor: 1140 });
+    expect(
+      resolveMemberHostingPrice('studio-v1', 'pack5', 'EUR', 3000),
+    ).toEqual({ regularMinor: 9025, memberMinor: 6317, savedMinor: 2708 });
   });
 });

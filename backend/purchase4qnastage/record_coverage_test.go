@@ -88,9 +88,9 @@ func TestPurchaseRecordRetainsOptionalOfferVersion(t *testing.T) {
 	require.Equal(t, c.purchase.Offer, original.Offer)
 
 	row := c.purchase.Settlement
-	row.Offer = s.Offer{Plan: "studio-monthly", Units: 1, PaidCents: 1750, SingleCents: 1900, OfferVersion: s.OfferStudioV1}
+	row.Offer = s.Offer{Plan: "studio-monthly", Units: 12, PaidCents: 21000, SingleCents: 1900, OfferVersion: s.OfferStudioV1}
 	row.PaidAt = time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC)
-	row.Start, row.End = row.PaidAt, row.PaidAt.AddDate(0, 0, 30)
+	row.Start, row.End = row.PaidAt, row.PaidAt.AddDate(1, 0, 0)
 	var book s.Book
 	require.NoError(t, book.ApplySettlement(row))
 	stored := fromPurchase(book[0])

@@ -11,7 +11,7 @@
       "pack5": {"units": 5, "totalCents": 5700, "usdTotalCents": 6270},
       "pack10": {"units": 10, "totalCents": 10800, "usdTotalCents": 11880},
       "weekly": {"units": 4, "totalCents": 4200, "usdTotalCents": 4620, "interval": "week", "intervalCount": 4},
-      "monthly": {"units": 1, "totalCents": 1100, "usdTotalCents": 1210, "interval": "month", "intervalCount": 1}
+      "monthly": {"units": 12, "totalCents": 13200, "usdTotalCents": 14520, "interval": "year", "intervalCount": 1}
     }
   },
   "studio-v1": {
@@ -26,7 +26,7 @@
       "pack5": {"units": 5, "totalCents": 9025, "usdTotalCents": 9928},
       "pack10": {"units": 10, "totalCents": 17100, "usdTotalCents": 18810},
       "weekly": {"units": 4, "totalCents": 6600, "usdTotalCents": 7260, "interval": "week", "intervalCount": 4},
-      "monthly": {"units": 1, "totalCents": 1750, "usdTotalCents": 1925, "interval": "month", "intervalCount": 1}
+      "monthly": {"units": 12, "totalCents": 21000, "usdTotalCents": 23100, "interval": "year", "intervalCount": 1}
     }
   }
 }

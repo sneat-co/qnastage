@@ -66,7 +66,7 @@ export const HOSTING_PLAN_UNITS: Readonly<Record<HostingPlanKey, number>> = {
   pack5: 5,
   pack10: 10,
   weekly: 4,
-  monthly: 1,
+  monthly: 12,
 };
 
 export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
@@ -82,7 +82,7 @@ export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
         pack5: 5700,
         pack10: 10800,
         weekly: 4200,
-        monthly: 1100,
+        monthly: 13200,
       },
       USD: {
         single: 1320,
@@ -90,7 +90,7 @@ export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
         pack5: 6270,
         pack10: 11880,
         weekly: 4620,
-        monthly: 1210,
+        monthly: 14520,
       },
     },
   },
@@ -106,7 +106,7 @@ export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
         pack5: 9025,
         pack10: 17100,
         weekly: 6600,
-        monthly: 1750,
+        monthly: 21000,
       },
       USD: {
         single: 2090,
@@ -114,7 +114,7 @@ export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
         pack5: 9928,
         pack10: 18810,
         weekly: 7260,
-        monthly: 1925,
+        monthly: 23100,
       },
     },
   },
@@ -133,9 +133,10 @@ export function normalizeCurrency(v: unknown): FoundingCurrency {
 }
 
 /**
- * Resolves Founding Member price in minor cents matching Go's non-stacking rule:
- * for packs, the lifetime discount applies off single-show base * units and
- * never stacks on top of regular bundle discounts.
+ * Resolves Founding Member price in minor cents matching Go's ResolvePrice rule:
+ * applies the Founding discount on top of standard eligible plan catalogue
+ * prices (including 5-packs, 10-packs, Monthly yearly, and Weekly), using the
+ * same round-half-up integer basis-point arithmetic as Go.
  */
 export function resolveMemberHostingPrice(
   offerVersion: HostingOfferVersion,
@@ -151,12 +152,9 @@ export function resolveMemberHostingPrice(
   if (bp === 0) {
     return { regularMinor, memberMinor: regularMinor, savedMinor: 0 };
   }
-  const baseMinor =
-    plan === 'pack1' || plan === 'pack5' || plan === 'pack10'
-      ? table.single * HOSTING_PLAN_UNITS[plan]
-      : regularMinor;
-  const discounted = Math.round((baseMinor * (10000 - bp)) / 10000);
-  const memberMinor = Math.min(regularMinor, discounted);
+  const discountMinor = Math.floor((regularMinor * bp + 5000) / 10000);
+  const memberMinor =
+    discountMinor >= regularMinor ? 0 : regularMinor - discountMinor;
   return {
     regularMinor,
     memberMinor,

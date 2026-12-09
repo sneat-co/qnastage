@@ -36,9 +36,6 @@ func subscriptionNotice(offer Offer) string {
 	weekly := offer.Plan == "weekly"
 	if offer.OfferVersion != "" {
 		term, _ := offer.versionedTerm()
-		if term.Interval == "month" {
-			return fmt.Sprintf("I authorize %s %d.%02d every month for 1 AskStage show.", cur, major, minor)
-		}
 		weekly = term.Interval == "week"
 	}
 	if weekly {
