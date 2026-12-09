@@ -405,3 +405,72 @@ func (tx *hostBroadcastReadFaultTx) Get(ctx context.Context, r record.Record) er
 	}
 	return tx.ReadTransaction.Get(ctx, r)
 }
+
+func TestSelectedHostWithdrawsWithoutCalendar(t *testing.T) {
+	_, f, room, code := hostBroadcastEnv(t)
+	turn := &CallInRoomTurn{UserID: "caller", PromptID: "p1", EndsAt: time.Now().UTC().Add(time.Minute)}
+	prompt := &CallInRoomPrompt{UserID: "next", PromptID: "p2", QuestionID: "q2"}
+	room.turns.turn, room.turns.p.st.Prompt = turn, prompt
+	room.turns.onAir = []string{"caller"}
+	_, err := f.HostBroadcastEnterByCode(t.Context(), organiser, hostRequest(t, f, code))
+	require.NoError(t, err)
+	room.consent.snapshot = withdrawnFixture().snapshot
+	f.callInEntitlements = nil
+	answer, err := f.WithdrawBroadcastConsentByCode(t.Context(), organiser, code)
+	require.NoError(t, err)
+	require.Equal(t, "withdrawn", answer.Consent)
+	require.Equal(t, []string{"caller"}, room.turns.onAir)
+	require.Equal(t, turn, room.turns.turn)
+	require.Equal(t, prompt, room.turns.p.st.Prompt)
+	rev := room.turns.p.st.Rev
+	_, err = f.WithdrawBroadcastConsentByCode(t.Context(), organiser, code)
+	require.NoError(t, err)
+	require.Equal(t, rev, room.turns.p.st.Rev)
+}
+
+func TestWithdrawnHostRetriesStageFailure(t *testing.T) {
+	for _, failure := range []string{"prepare", "invalid plan", "apply"} {
+		t.Run(failure, func(t *testing.T) {
+			_, f, room, code := hostBroadcastEnv(t)
+			room.turns.onAir = []string{organiser.UserID}
+			room.consent.snapshot = withdrawnFixture().snapshot
+			switch failure {
+			case "prepare":
+				room.turns.prepareErr = errFault
+			case "invalid plan":
+				room.turns.bad = true
+			case "apply":
+				room.turns.applyErr = errFault
+			}
+			answer, err := f.WithdrawBroadcastConsentByCode(t.Context(), organiser, code)
+			require.NoError(t, err)
+			require.Equal(t, "withdrawn", answer.Consent)
+			require.Equal(t, "pending", answer.Cleanup.State)
+			require.Contains(t, room.turns.onAir, organiser.UserID)
+			room.turns.prepareErr, room.turns.applyErr, room.turns.bad = nil, nil, false
+			answer, err = f.WithdrawBroadcastConsentByCode(t.Context(), organiser, code)
+			require.NoError(t, err)
+			require.Equal(t, "not_needed", answer.Cleanup.State)
+			require.Empty(t, room.turns.onAir)
+		})
+	}
+}
+
+func TestWithdrawalSavesConsentWhileCalendarCleanupIsPending(t *testing.T) {
+	e, turn, roles, req := acceptedEnv(t)
+	e.f.broadcastWithdrawal = withdrawnFixture()
+	roles.prepareErr = errFault
+	answer, err := e.f.WithdrawBroadcastConsentByCode(t.Context(), viewer1, req.Code)
+	require.NoError(t, err)
+	require.Equal(t, "withdrawn", answer.Consent)
+	require.Equal(t, "pending", answer.Cleanup.State)
+	require.Contains(t, turn.onAir, viewer1.UserID)
+	stored, err := e.f.MyBroadcastConsentByCode(t.Context(), viewer1, req.Code)
+	require.NoError(t, err)
+	require.Equal(t, "withdrawn", stored.Consent)
+	roles.prepareErr = nil
+	answer, err = e.f.WithdrawBroadcastConsentByCode(t.Context(), viewer1, req.Code)
+	require.NoError(t, err)
+	require.Equal(t, "complete", answer.Cleanup.State)
+	require.NotContains(t, turn.onAir, viewer1.UserID)
+}
