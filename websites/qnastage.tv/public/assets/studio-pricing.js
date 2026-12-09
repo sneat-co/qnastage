@@ -10,18 +10,11 @@
   const money = new Intl.NumberFormat(locale, {style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger'});
   const percentage = new Intl.NumberFormat(locale, {maximumFractionDigits: 1, style: 'percent'});
   const euros = (cents) => money.format(Math.round(cents) / 100);
-  const selection = {buy: 'pack', qty: '1', cadence: 'weekly'};
-  let reviewed;
 
-  const period = (plan) => ({
-    pack1: t('one-time'),
-    pack5: t('one-time'),
-    pack10: t('one-time'),
+  const subInterval = (planKey) => ({
     weekly: t('every 4 weeks'),
     monthly: t('per month'),
-  })[plan];
-  const showCount = (units) => units === 1 ? t('1 show') : t('{count} shows').replace('{count}', units);
-  const label = (version) => version === 'solo-v1' ? t('Solo Creator') : t('Studio');
+  })[planKey];
 
   function applyBasisPointsDiscount(baseCents, bp) {
     const discount = Math.floor((baseCents * bp + 5000) / 10000);
@@ -35,55 +28,43 @@
     return Math.min(planObj.totalCents, applyBasisPointsDiscount(base, discountBp));
   }
 
-  function updatePlans() {
-    const subscription = selection.buy === 'subscription';
-    const plan = subscription ? selection.cadence : 'pack' + selection.qty;
-    all('[data-packs]').forEach((group) => { group.hidden = subscription; });
-    all('[data-cadences]').forEach((group) => { group.hidden = !subscription; });
-    const summaries = all('[data-offer]').map((card) => {
+  function hydratePlanTables() {
+    for (const card of all('[data-offer]')) {
       const version = card.dataset.offer;
-      const {units, totalCents} = catalogue[version].plans[plan];
-      const price = card.querySelector('.amount strong');
-      price.textContent = euros(totalCents);
-      card.querySelector('.amount span').textContent = period(plan);
-      card.querySelector('.unit').textContent = showCount(units) + ' · ' +
-        t('{price} per show').replace('{price}', euros(totalCents / units));
-      const checkout = card.querySelector('[data-checkout]');
-      if (checkout) {
-        const lang = locale && locale !== 'en' ? '&lang=' + encodeURIComponent(locale) : '';
-        checkout.setAttribute('href', '/checkout?offer=' + encodeURIComponent(version) + '&plan=' + encodeURIComponent(plan) + lang);
+      const offer = catalogue[version];
+      if (!offer) continue;
+      for (const row of card.querySelectorAll('[data-offer-row]')) {
+        const planKey = row.dataset.offerRow;
+        const planObj = offer.plans[planKey];
+        if (!planObj) continue;
+        const unitCell = row.querySelector('[data-cell="per-show"]');
+        const saveCell = row.querySelector('[data-cell="save"]');
+        const totalCell = row.querySelector('[data-cell="total"]');
+        if (unitCell) unitCell.textContent = euros(planObj.totalCents / planObj.units);
+        if (saveCell) {
+          const baseCents = offer.singleCents * planObj.units;
+          saveCell.textContent = baseCents > planObj.totalCents
+            ? percentage.format(1 - planObj.totalCents / baseCents)
+            : '';
+        }
+        if (totalCell) {
+          const intervalLabel = subInterval(planKey);
+          if (intervalLabel) {
+            totalCell.innerHTML = euros(planObj.totalCents) + ' <small>' + intervalLabel + '</small>';
+          } else {
+            totalCell.textContent = euros(planObj.totalCents);
+          }
+        }
+        const checkout = row.querySelector('[data-checkout]');
+        if (checkout && locale && locale !== 'en') {
+          checkout.setAttribute(
+            'href',
+            '/checkout?offer=' + encodeURIComponent(version) + '&plan=' + encodeURIComponent(planKey) + '&lang=' + encodeURIComponent(locale),
+          );
+        }
       }
-      const summary = label(version) + ' · ' + price.textContent + ' ' + period(plan);
-      if (reviewed === version) el('order-total').textContent = summary + ' · ' + showCount(units) + ' · ' + t('VAT included');
-      return summary;
-    });
-    el('offer-status').textContent = summaries.join('. ');
-  }
-
-  for (const button of all('[data-cadence]')) {
-    const offer = catalogue[button.closest('[data-offer]').dataset.offer];
-    const {units, totalCents} = offer.plans[button.dataset.cadence];
-    const savings = percentage.format(1 - totalCents / (units * offer.singleCents));
-    button.querySelector('[data-saving]').textContent = t('{percentage} off').replace('{percentage}', savings);
-  }
-
-  for (const field of ['buy', 'qty', 'cadence']) {
-    const controls = all('[data-' + field + ']');
-    for (const button of controls) {
-      button.addEventListener('click', () => {
-        selection[field] = button.dataset[field];
-        controls.forEach((peer) => peer.setAttribute('aria-pressed', String(peer.dataset[field] === selection[field])));
-        updatePlans();
-      });
     }
   }
-
-  all('[data-review]').forEach((button) => button.addEventListener('click', () => {
-    reviewed = button.dataset.review;
-    el('order').hidden = false;
-    updatePlans();
-    el('order').scrollIntoView({block: 'nearest'});
-  }));
 
   const current = (id) => el(id).querySelector('[aria-pressed="true"]').dataset.choice;
   function updateComparison() {
@@ -148,6 +129,6 @@
     updateFoundingCompare(active ? active.dataset.foundingChoice : 'solo-v1');
   }
 
-  updatePlans();
+  hydratePlanTables();
   updateComparison();
 })();
