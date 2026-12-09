@@ -252,14 +252,15 @@ func (f *Facade) notifyVideoInvalidated(ctx context.Context, show dal4qnastage.S
 }
 
 func (f *Facade) cleanupWithdrawnTurn(ctx context.Context, show dal4qnastage.ShowRef, caller Caller, code string, saved BroadcastConsentSnapshot) string {
-	if f.callInTurns == nil || f.callInEntitlements == nil {
+	if f.callInTurns == nil {
 		return "pending"
 	}
 	state := "pending"
 	var target *CallInTurnStage
 	var targetQuestion string
+	var deselected bool
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		state = "pending"
+		state, deselected = "pending", false
 		current, err := f.broadcastWithdrawal.ReadOwnConsent(ctx, tx, show, caller.UserID)
 		if err != nil {
 			return err
@@ -297,8 +298,16 @@ func (f *Facade) cleanupWithdrawnTurn(ctx context.Context, show dal4qnastage.Sho
 				if plan.CleanupPending {
 					state = "pending"
 				}
+			} else if slices.Contains(stage.OnAir, caller.UserID) {
+				if err := f.removeWithdrawnSelection(ctx, tx, show, stage, caller.UserID); err != nil {
+					return err
+				}
+				deselected = true
 			}
 			return nil
+		}
+		if f.callInEntitlements == nil {
+			return ErrCallInUnavailable
 		}
 		req := CallInPromptRequest{Code: code, PromptID: stage.Turn.PromptID, Rev: stage.Rev}
 		p, _, _, err := getPerson(ctx, tx, show, caller.UserID, time.Time{})
@@ -355,10 +364,27 @@ func (f *Facade) cleanupWithdrawnTurn(ctx context.Context, show dal4qnastage.Sho
 	if err != nil {
 		return "pending"
 	}
-	if state == "complete" || state == "pending" {
+	if deselected || state == "complete" || state == "pending" {
 		f.notifyVideoInvalidated(ctx, show)
 	}
 	return state
+}
+
+// A selected host or guest may have no temporary call-in role to clean up.
+// Remove only that person's selection, against the consent and stage revision
+// already read in this transaction.
+func (f *Facade) removeWithdrawnSelection(ctx context.Context, tx dal.ReadwriteTransaction, show dal4qnastage.ShowRef, stage CallInTurnStage, uid string) error {
+	next := cloneCallInTurnStage(stage)
+	next.OnAir = slices.DeleteFunc(next.OnAir, func(id string) bool { return id == uid })
+	w, err := f.callInTurns.Prepare(ctx, tx, show, stage.Rev, uid, next)
+	if err != nil {
+		return err
+	}
+	if w.Apply == nil || w.Stage.Rev != stage.Rev+1 || !slices.Equal(w.Stage.OnAir, next.OnAir) ||
+		!reflect.DeepEqual(w.Stage.Turn, stage.Turn) || !reflect.DeepEqual(w.Stage.Prompt, stage.Prompt) {
+		return ErrInvalidState
+	}
+	return w.Apply(ctx)
 }
 
 func resolveBroadcastShow(ctx context.Context, tx dal.ReadSession, code string, s *dbo4qnastage.ShowDbo) (dal4qnastage.ShowRef, error) {
