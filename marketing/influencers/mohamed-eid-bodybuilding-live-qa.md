@@ -7,10 +7,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 23300
+  count: 23400
   source: https://www.youtube.com/channel/UCz9BKGmHRI-8e2jwijJg-Sg
-  as_of: '2026-12-03'
-  note: channel_follower_count via yt-dlp
+  as_of: '2026-12-09'
+  note: subscriber count shown on the YouTube channel About page (read with curl); shown as 23.4K (was 23,300 on 2026-12-03)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=GtkLkwOHr9g
@@ -28,13 +28,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Talks about supplements (whey, creatine, vitamins); check for supplement sponsorships before shortlisting; nothing unsafe seen
 first_seen: '2026-12-03'
-last_checked: '2026-12-03'
+last_checked: '2026-12-09'
 ---
 
 # Mohamed Eid (@eldezell, Arabic bodybuilding and nutrition live Q&As)
 
 - **Handles:** youtube: channel UCz9BKGmHRI-8e2jwijJg-Sg (@eldezell)
-- **Audience:** YouTube 23,300 ([source](https://www.youtube.com/channel/UCz9BKGmHRI-8e2jwijJg-Sg), 2026-12-03)
+- **Audience:** YouTube 23,400 ([source](https://www.youtube.com/channel/UCz9BKGmHRI-8e2jwijJg-Sg), 2026-12-09)
 - **Band:** 1k-50k
 - **Time zone:** Africa/Cairo (YouTube channel country: Egypt; Egyptian-Arabic streams) (Africa)
 - **Priority:** high
