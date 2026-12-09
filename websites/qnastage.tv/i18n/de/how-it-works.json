@@ -1,10 +1,10 @@
 {
- "How a live Q&A show works: from link to live — AskStage.TV": "So funktioniert Live-Q&A: vom Link bis live — AskStage.TV",
+ "How a live stream Q&A works — AskStage.TV": "So funktioniert Live-Q&A im Livestream — AskStage.TV",
  "Skip to content": "Zum Inhalt springen",
  "<a href=\"/how-it-works/\" aria-current=\"page\">How it works</a> <a href=\"/pricing/\">Pricing</a> <a href=\"/earn/\">Earn $</a>": "<a href=\"/how-it-works/\" aria-current=\"page\">So funktioniert’s</a> <a href=\"/pricing/\">Preise</a> <a href=\"/earn/\">Verdienen</a>",
  "<span class=\"dot soft-glow\"></span>HOW IT WORKS": "<span class=\"dot soft-glow\"></span>SO GEHT’S",
  "From link to <em>live.</em>": "Vom Link zur <em>Live-Show.</em>",
- "AskStage.TV adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; AskStage.TV is where they ask, vote and offer to call in.": "AskStage.TV ergänzt deinen bestehenden Stream um eine Live-Q&A-Call-in-Show. Dein Publikum schaut weiter auf deinem YouTube- oder Twitch-Kanal; auf AskStage.TV stellt es Fragen, stimmt ab und meldet sich zum Zuschalten.",
+ "A live stream Q&A (question and answer) is a live Q&A show, also called an AMA (Ask Me Anything), where viewers ask questions and upvote (vote up) the ones they want answered. AskStage.TV adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; AskStage.TV is where they ask, vote and offer to call in.": "Ein Live-Q&A (Frage und Antwort) ist eine Fragerunde im Livestream, auch AMA (Ask Me Anything) genannt, bei der Zuschauer Fragen stellen und hochvoten (dafür stimmen, dass eine Frage nach oben rückt). AskStage.TV ergänzt deinen bestehenden Stream um eine Live-Q&A-Call-in-Show. Dein Publikum schaut weiter auf deinem YouTube- oder Twitch-Kanal; auf AskStage.TV stellt es Fragen, stimmt ab und meldet sich zum Zuschalten.",
  "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Host your Q&A": "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Q&A moderieren",
  "ONE QUESTION, START TO FINISH": "EINE FRAGE, VON ANFANG BIS ENDE",
  "From a raised hand<br><em>to on air.</em>": "Von der erhobenen Hand<br><em>bis auf Sendung.</em>",
@@ -100,7 +100,7 @@
  "See prices per show <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Preise pro Show <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Compare single shows with weekly and monthly plans.": "Vergleiche Einzelshows mit wöchentlichen und monatlichen Abos.",
  "Know other creators? Refer them and earn a share →": "Kennst du andere Creator? Empfiehl sie und verdiene mit →",
- "Run a live Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Starte eine Live-Q&A-Show im Stream: Teile deine Seite, lass Zuschauer fragen und abstimmen, gib Fragen frei und hole Anrufer per Einladung auf Sendung.",
+ "Run a live stream Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Starte eine Live-Q&A-Fragerunde im Livestream: Teile deine Seite, lass fragen und abstimmen, gib Fragen frei und hole Anrufer per Einladung auf Sendung.",
  "A viewer on a sofa sends a glowing question card from her phone along a curved path to a creator at a desk with a lit microphone, who catches it as the viewer appears on a screen behind.": "Eine Zuschauerin auf dem Sofa schickt von ihrem Handy eine leuchtende Fragekarte auf geschwungener Bahn zu einem Creator am Schreibtisch mit leuchtendem Mikrofon, der sie auffängt, während sie hinter ihm auf einem Bildschirm erscheint.",
  "A show, step by step": "Eine Show, Schritt für Schritt",
  "On-stream mark: AskStage.TV, at yourchannel": "Stream-Badge: AskStage.TV, bei yourchannel",
@@ -117,6 +117,6 @@
  "What would you like to ask?": "Was möchtest du fragen?",
  "A host and one caller sharing a live microphone": "Ein Host und ein Anrufer teilen sich ein Live-Mikrofon",
  "Three callers seated off air beside the next question cards": "Drei Anrufer sitzen außerhalb der Sendung neben den nächsten Fragekarten",
- "How a live Q&A show works: from link to live": "So funktioniert Live-Q&A: vom Link bis live",
+ "How a live stream Q&A works": "So funktioniert Live-Q&A im Livestream",
  "Home": "Startseite"
 }
