@@ -2,7 +2,7 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 26
+frequency: 27
 platforms:
 - X
 - X Spaces
@@ -10,7 +10,7 @@ platforms:
 - X / Paramount+ live show
 - X / radio call-in show
 first_seen: '2026-11-15'
-last_checked: '2026-12-07'
+last_checked: '2026-12-09'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -168,13 +168,19 @@ posts:
   platform: X Spaces
   severity: 1
   gist: '"Guaranteed not one person gonna actually talk in this nor will they accept your request to speak"'
+- url: https://x.com/abtech_xyz/status/2130423347683164329
+  author: '@abtech_xyz (2,570 followers)'
+  date: '2026-12-08'
+  platform: X
+  severity: 3
+  gist: '"over 300 people on this space, couldn''t even request to speak cus of lots of request."'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 26 · **Theme severity:** 4/5
+**Posts found:** 27 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -204,3 +210,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-12-05 | X Spaces | @GaryCardone (116,260 followers) | 2 | "a space with 1000 people in it and @dotkrueger blocks relevant people like myself, from actually having intelligent discourse" (listener kept off the stage by the host) | [post](https://x.com/GaryCardone/status/2129341114817843214) |
 | 2026-12-06 | X Spaces | @DionDesantis (27 followers) | 1 | "Man i wish these spaces would accept my request to speak" | [post](https://x.com/DionDesantis/status/2129398467009057234) |
 | 2026-12-06 | X Spaces | @WatchMeFinishh (157 followers) | 1 | "Guaranteed not one person gonna actually talk in this nor will they accept your request to speak" | [post](https://x.com/WatchMeFinishh/status/2129490735254921433) |
+| 2026-12-08 | X | @abtech_xyz (2,570 followers) | 3 | "over 300 people on this space, couldn't even request to speak cus of lots of request." | [post](https://x.com/abtech_xyz/status/2130423347683164329) |

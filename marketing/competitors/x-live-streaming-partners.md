@@ -19,8 +19,10 @@ sources:
 - https://x.com/XCreators/status/2129986891537649884
 - https://x.com/XCreators/status/2129986889746944035
 - https://x.com/XCreators/status/2129986887297241230
+- https://x.com/GlennThomas_/status/2130225905872032083
+- https://x.com/charliepuca/status/2130412146877936039
 first_seen: '2026-12-08'
-last_checked: '2026-12-08'
+last_checked: '2026-12-09'
 ---
 
 # X Live with Official Streaming Partners (Streamlabs, StreamElements, Restream, Riverside, Meld, XSplit, Fossabot)
@@ -52,3 +54,4 @@ Platform move, not a direct competitor: on 7 Dec 2026 X named seven Official Str
 
 ## Updates
 - 2026-12-08: first recorded.
+- 2026-12-09: creators report Streamlabs saying accounts with 1,000+ followers can now go live on X without a paid X plan (@GlennThomas_, 8 Dec, second-hand; one reply says it worked below 1,000 followers too). Not confirmed from an official X or Streamlabs post in this run.

@@ -2,7 +2,7 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 29
+frequency: 30
 platforms:
 - X / Twitch
 - Reddit
@@ -12,7 +12,7 @@ platforms:
 - X / Restream
 - X / Riverside
 first_seen: '2026-11-15'
-last_checked: '2026-12-07'
+last_checked: '2026-12-09'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -188,13 +188,19 @@ posts:
   platform: X Spaces
   severity: 2
   gist: '"NOW I CANT EVEN REQUEST TO SPEAK😭😭😭😭"'
+- url: https://x.com/Bami_draws/status/2130413411934830720
+  author: '@Bami_draws (7,329 followers)'
+  date: '2026-12-08'
+  platform: X
+  severity: 2
+  gist: 'To the Space host: "I was on the space brother but can''t request to speak as i promised"; follow-up: "Don''t know what''s going on"'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 29 · **Theme severity:** 3/5
+**Posts found:** 30 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -227,3 +233,4 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-12-07 | X Spaces | @unoraza44 (556 followers) | 2 | To the host: "The request to speak failed. Please rejoin the space and try again in a few seconds." | [post](https://x.com/unoraza44/status/2129781230250152294) |
 | 2026-12-06 | X Spaces | @lee1982007 (309 followers) | 2 | Quoting the error to the host: "The request to speak failed. Please rejoin the space and try again in a few second" | [post](https://x.com/lee1982007/status/2129704982815572402) |
 | 2026-12-06 | X Spaces | @chooset0change (1,359 followers) | 2 | "NOW I CANT EVEN REQUEST TO SPEAK😭😭😭😭" | [post](https://x.com/chooset0change/status/2129623283956089088) |
+| 2026-12-08 | X | @Bami_draws (7,329 followers) | 2 | To the Space host: "I was on the space brother but can't request to speak as i promised"; follow-up: "Don't know what's going on" | [post](https://x.com/Bami_draws/status/2130413411934830720) |
