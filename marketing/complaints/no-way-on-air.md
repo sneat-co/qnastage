@@ -2,7 +2,7 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 27
+frequency: 30
 platforms:
 - X
 - X Spaces
@@ -10,7 +10,7 @@ platforms:
 - X / Paramount+ live show
 - X / radio call-in show
 first_seen: '2026-11-15'
-last_checked: '2026-12-09'
+last_checked: '2026-12-10'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -174,13 +174,31 @@ posts:
   platform: X
   severity: 3
   gist: '"over 300 people on this space, couldn''t even request to speak cus of lots of request."'
+- url: https://x.com/LogicsInMath613/status/2130800621188010148
+  author: '@LogicsInMath613 (199 followers)'
+  date: '2026-12-09'
+  platform: X Spaces
+  severity: 3
+  gist: 'To the Space host: "I''m not verified so can''t DM you. But please bring me up for @NizNellie3 question before she leaves the space. TY."'
+- url: https://x.com/duna_mix/status/2130772889334907248
+  author: '@duna_mix (9,575 followers)'
+  date: '2026-12-09'
+  platform: X Spaces
+  severity: 2
+  gist: 'To the Space hosts: "pls bring me up. I joined the space first since 6pm"'
+- url: https://x.com/kallmeleachim/status/2130660177791578232
+  author: '@kallmeleachim (397 followers)'
+  date: '2026-12-09'
+  platform: X Spaces
+  severity: 2
+  gist: '"I was on the space yesterday buh couldn''t speak."'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 27 · **Theme severity:** 4/5
+**Posts found:** 30 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -211,3 +229,6 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-12-06 | X Spaces | @DionDesantis (27 followers) | 1 | "Man i wish these spaces would accept my request to speak" | [post](https://x.com/DionDesantis/status/2129398467009057234) |
 | 2026-12-06 | X Spaces | @WatchMeFinishh (157 followers) | 1 | "Guaranteed not one person gonna actually talk in this nor will they accept your request to speak" | [post](https://x.com/WatchMeFinishh/status/2129490735254921433) |
 | 2026-12-08 | X | @abtech_xyz (2,570 followers) | 3 | "over 300 people on this space, couldn't even request to speak cus of lots of request." | [post](https://x.com/abtech_xyz/status/2130423347683164329) |
+| 2026-12-09 | X Spaces | @LogicsInMath613 (199 followers) | 3 | To the Space host: "I'm not verified so can't DM you. But please bring me up for @NizNellie3 question before she leaves the space. TY." | [post](https://x.com/LogicsInMath613/status/2130800621188010148) |
+| 2026-12-09 | X Spaces | @duna_mix (9,575 followers) | 2 | To the Space hosts: "pls bring me up. I joined the space first since 6pm" | [post](https://x.com/duna_mix/status/2130772889334907248) |
+| 2026-12-09 | X Spaces | @kallmeleachim (397 followers) | 2 | "I was on the space yesterday buh couldn't speak." | [post](https://x.com/kallmeleachim/status/2130660177791578232) |

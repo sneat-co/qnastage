@@ -13,9 +13,10 @@ audience:
   source: https://www.youtube.com/@f1fantasypoleposition
   as_of: '2026-11-15'
 - platform: X
-  count: 4301
+  count: 4287
   source: https://x.com/F1FantasyEuan
-  as_of: '2026-11-15'
+  as_of: '2026-12-10'
+  note: follower count from the X API (users lookup) (was 4,301 on 2026-11-15)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/F1FantasyEuan/status/2095436710410670175
@@ -30,13 +31,13 @@ top10_rank: 6
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-10'
 ---
 
 # Euan Leith (F1 Fantasy Pole Position)
 
 - **Handles:** x: @F1FantasyEuan, youtube: @f1fantasypoleposition
-- **Audience:** YouTube 6,580 ([source](https://www.youtube.com/@f1fantasypoleposition), 2026-11-15); X 4,301 ([source](https://x.com/F1FantasyEuan), 2026-11-15)
+- **Audience:** YouTube 6,580 ([source](https://www.youtube.com/@f1fantasypoleposition), 2026-11-15); X 4,287 ([source](https://x.com/F1FantasyEuan), 2026-12-10)
 - **Band:** 1k-50k
 - **Time zone:** Europe/Berlin (Germany) (Europe)
 - **Priority:** high · top-10 rank 6

@@ -9,9 +9,10 @@ platforms:
 - live Q&A (platform per post link)
 audience:
 - platform: X
-  count: 9654
+  count: 9720
   source: https://x.com/alexpriou
-  as_of: '2026-11-15'
+  as_of: '2026-12-10'
+  note: follower count from the X API (users lookup) (was 9,654 on 2026-11-15)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/alexpriou/status/2117350929775362057
@@ -26,13 +27,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: YouTube channel not verified.
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-10'
 ---
 
 # Alex Priou
 
 - **Handles:** x: @alexpriou
-- **Audience:** X 9,654 ([source](https://x.com/alexpriou), 2026-11-15)
+- **Audience:** X 9,720 ([source](https://x.com/alexpriou), 2026-12-10)
 - **Band:** 1k-50k
 - **Time zone:** America/Chicago (Austin, TX) (Americas)
 - **Priority:** medium
