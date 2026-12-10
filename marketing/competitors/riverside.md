@@ -33,8 +33,9 @@ sources:
 - https://x.com/RiversidedotFM/status/2129987715794174282
 - https://happyvalley.dev/price-changes
 - https://x.com/gullumbroso/status/2130253606507118862
+- https://riverside.com/university/product-updates#2026-12-09
 first_seen: '2026-11-15'
-last_checked: '2026-12-09'
+last_checked: '2026-12-10'
 ---
 
 # Riverside
@@ -77,3 +78,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-12-01: riverside.com/pricing read directly. CHANGE: monthly-billing prices are lower than recorded: Pro $29 (was $35), Grow $39 (was $45); Webinar $99 and the yearly prices ($24, $34, $79 a month) unchanged. Feature note: the page lists 'Q&A, live call-ins, polls & reactions' under the Webinar plan, and its FAQ says Grow has live streaming but needs Webinar for Q&A and polls; the earlier note that Grow adds call-ins is not confirmed.
 - 2026-12-08: PLAN CHANGE: free plan no longer shown on riverside.com/pricing (read 2026-12-08; page code marks the Free plan as temporarily hidden); every plan shows a 14-day free trial; yearly Pro $288/yr, Grow $408/yr unchanged. happyvalley.dev logs it as effective 7 Dec 2026 (also says Webinar now includes 3 studios instead of unlimited). Monthly prices conflict between sources (happyvalley.dev 7 Dec: Pro $29, Grow $39; ToolsGavel 15 Nov: $35/$45); not resolved. Also named an Official X Streaming Partner on 7 Dec ('We're going all-in on live').
 - 2026-12-09: a user thread on 8 Dec describes Riverside's agent pulling recordings or parts from different projects into one compilation edit (e.g. 'find every answer about pricing in my last 10 episodes'). Post-production only; no live-audience feature. No further price change found today.
+- 2026-12-10: product-updates page lists 'VideoDub Generate Mode' (9 Dec 2026: 'Edit your transcript to add forgotten lines or change what you said, and your video updates to match') and webinar emails from your own domain (2 Dec 2026). Post-production and webinar admin only; no live audience Q&A or call-in change. No price change beyond the 7 Dec Free-plan removal.

@@ -49,8 +49,9 @@ sources:
 - https://x.com/DcLidstone/status/2128296357018710480
 - https://x.com/TamiloreAdewuyi/status/2129713691340018099
 - https://x.com/grok/status/2130005414355898714
+- https://yostream.io/blog/streamyard-pricing/
 first_seen: '2026-11-15'
-last_checked: '2026-12-08'
+last_checked: '2026-12-10'
 ---
 
 # StreamYard
@@ -99,3 +100,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-12-03: audio complaints: @NewsBlast17 (45,793): 'Podcasts that use Streamyard and share screen always have the worst audio'; @DcLidstone (42,847): 'Both Streamyard and Rumble have been having issues lately.' No price change.
 - 2026-12-07: price pushback: @TamiloreAdewuyi (55,948 followers, 6 Dec): 'Is there an alternative to streamyard? Looking at how much I paid them this year and I am not sure I want to pay that much next year.' Free alternative CastDeck Local (open source, Brazil) shipped v2.1.28 on 6 Dec. No StreamYard list-price change found.
 - 2026-12-08: not among X's seven Official Streaming Partners announced 7 Dec 2026 (it can still stream to X). No list-price change found.
+- 2026-12-10: Yostream (3 Dec 2026, from StreamYard's pricing page) lists Essential $18.99 monthly / $14.99 yearly, Core $44.99 / $35.99, Advanced $88.99 / $68.99: same as recorded, no price change.

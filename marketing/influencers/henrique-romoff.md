@@ -8,9 +8,10 @@ platforms:
 - live sessions
 audience:
 - platform: X
-  count: 4093
+  count: 4154
   source: https://x.com/h_romoff
-  as_of: '2026-11-15'
+  as_of: '2026-12-10'
+  note: follower count from the X API (users lookup) (was 4,093 on 2026-11-15)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/h_romoff/status/2121114222264209482
@@ -25,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Streaming platform of the session not confirmed from the post
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-10'
 ---
 
 # Henrique Romoff
 
 - **Handles:** x: @h_romoff
-- **Audience:** X 4,093 ([source](https://x.com/h_romoff), 2026-11-15)
+- **Audience:** X 4,154 ([source](https://x.com/h_romoff), 2026-12-10)
 - **Band:** 1k-50k
 - **Time zone:** America/Sao_Paulo (Rio de Janeiro) (LatAm)
 - **Priority:** medium

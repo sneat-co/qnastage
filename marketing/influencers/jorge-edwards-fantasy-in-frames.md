@@ -8,9 +8,10 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 3430
+  count: 3399
   source: https://x.com/JorgeBEdwards
-  as_of: '2026-11-15'
+  as_of: '2026-12-10'
+  note: follower count from the X API (users lookup) (was 3,430 on 2026-11-15)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/JorgeBEdwards/status/2121455867216220208
@@ -25,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: New show (first episode 2026-11-15); channel size not yet read
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-10'
 ---
 
 # Jorge Edwards (Fantasy In Frames)
 
 - **Handles:** x: @JorgeBEdwards
-- **Audience:** X 3,430 ([source](https://x.com/JorgeBEdwards), 2026-11-15)
+- **Audience:** X 3,399 ([source](https://x.com/JorgeBEdwards), 2026-12-10)
 - **Band:** 1k-50k
 - **Time zone:** America/New_York (Washington, DC) (Americas)
 - **Priority:** medium
