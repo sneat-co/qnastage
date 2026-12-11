@@ -10,22 +10,33 @@ import { Router, type CanActivateFn } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
 import { sneatAuthGuard } from '@sneat/auth-core';
 import { firstValueFrom, isObservable, timeout } from 'rxjs';
-import { checkoutSelection, type CheckoutPlan } from './checkout-selection';
+import {
+  checkoutSelection,
+  hostingPacks,
+  packPlans,
+  type CheckoutPlan,
+  type HostingPack,
+} from './checkout-selection';
+
+type OfferedPlan = CheckoutPlan | HostingPack;
 
 /** Plans whose new-buyer flow this build offers (the local TEST build). The server verifies every purchase. */
 export const QNASTAGE_OPEN_CHECKOUT_PLANS = new InjectionToken<
-  readonly CheckoutPlan[]
+  readonly OfferedPlan[]
 >('QNASTAGE_OPEN_CHECKOUT_PLANS', { providedIn: 'root', factory: () => [] });
 
 export function checkoutOpen(
-  plans: readonly CheckoutPlan[],
-  plan: CheckoutPlan,
+  plans: readonly OfferedPlan[],
+  plan: OfferedPlan,
 ): boolean {
   return Array.isArray(plans) && plans.includes(plan);
 }
 
 /** The only plans the server's answer can open: recurring plans and legacy single-show rail have no LIVE rail. */
-const servablePlans: readonly CheckoutPlan[] = ['pack1', 'pack5', 'pack10'];
+const servablePlans: readonly OfferedPlan[] = [
+  ...packPlans,
+  ...hostingPacks.map((pack) => pack.key),
+];
 
 /** How long a navigation waits for the answer; a slower answer leaves plans closed. */
 const answerTimeoutMs = 5000;
@@ -57,7 +68,7 @@ export const QNASTAGE_CHECKOUT_PLANS_ANSWER = new InjectionToken<
 export class ServedCheckoutPlans {
   private readonly answer = inject(QNASTAGE_CHECKOUT_PLANS_ANSWER);
   private readonly local = inject(QNASTAGE_OPEN_CHECKOUT_PLANS);
-  private readonly served = signal<readonly CheckoutPlan[]>([]);
+  private readonly served = signal<readonly OfferedPlan[]>([]);
   private loading?: Promise<void>;
 
   constructor() {
@@ -77,7 +88,7 @@ export class ServedCheckoutPlans {
   }
 
   /** Open when this build or the server's answer names the plan. */
-  isOpen(plan: CheckoutPlan): boolean {
+  isOpen(plan: OfferedPlan): boolean {
     return checkoutOpen(this.local, plan) || checkoutOpen(this.served(), plan);
   }
 

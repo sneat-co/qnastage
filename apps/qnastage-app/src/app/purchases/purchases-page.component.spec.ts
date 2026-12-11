@@ -296,6 +296,9 @@ describe('organizer purchase management', () => {
   ])(
     'enables organizer team setup for zero-space arrivals on %s',
     async (url) => {
+      TestBed.overrideProvider(QNASTAGE_CHECKOUT_PLANS_ANSWER, {
+        useValue: async () => ({ open: ['studio-pack5'] }),
+      });
       const ensure = vi.fn().mockRejectedValue(new Error('halt'));
       TestBed.overrideProvider(OrganiserSpace, { useValue: { ensure } });
       TestBed.overrideProvider(QNASTAGE_PLANNER, {
@@ -1017,6 +1020,122 @@ describe('organizer purchase management', () => {
       ).toBeNull();
     });
   }
+  it('keeps Solo and Studio quotes, attempts and paid shows separate on the same channel', async () => {
+    TestBed.overrideProvider(QNASTAGE_CHECKOUT_PLANS_ANSWER, {
+      useValue: async () => ({ open: ['solo-pack5', 'studio-pack5'] }),
+    });
+    record = {
+      ...bought,
+      plan: 'solo-pack5',
+      tier: '',
+      available: 2,
+      renewing: false,
+    };
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&offer=solo-v1&plan=pack5&currency=EUR',
+    );
+    await settle(h);
+    expect(
+      h.routeNativeElement?.querySelector('[data-test="purchase-card"]')
+        ?.textContent,
+    ).toContain('Solo Creator');
+    expect(h.routeNativeElement?.textContent).toContain('2 shows');
+    for (const [family, amount] of [
+      ['solo', 5700],
+      ['studio', 9025],
+    ] as const) {
+      if (family === 'studio') {
+        await h.navigateByUrl('/purchases?space=a&offer=studio-v1&plan=pack5');
+        await settle(h);
+      }
+      const key = `${family}-pack5` as const;
+      const attempt = api.quoteCheckout.mock.calls.length;
+      await enterChannel(h);
+      api.quoteCheckout.mockImplementationOnce(
+        async (_space, channel, plan) => ({
+          ...channel,
+          plan,
+          currency: 'EUR',
+          tier: '',
+          subscribers: 123,
+          amountMinor: amount,
+          revision: family,
+        }),
+      );
+      await reviewPrice(h);
+      expect(api.quoteCheckout.mock.calls[attempt]?.[2]).toBe(key);
+      const request = api.quoteCheckout.mock.calls[attempt]?.[3];
+      expect(h.routeNativeElement?.textContent).not.toContain('Pricing band');
+      expect(h.routeNativeElement?.textContent).not.toContain(
+        'previous checkout',
+      );
+      api.checkout.mockRejectedValueOnce(new Error('network'));
+      tickWithdrawal(h);
+      click(h, 'Continue to payment');
+      await vi.waitFor(() =>
+        expect(api.checkout.mock.calls[attempt]?.slice(1, 5)).toEqual([
+          request,
+          { platform: 'youtube', handle: '@creator' },
+          key,
+          family,
+        ]),
+      );
+      await settle(h);
+    }
+    await h.navigateByUrl('/purchases?space=a&offer=solo-v1&plan=pack5');
+    await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(api.quoteCheckout).toHaveBeenCalledTimes(2);
+    expect(h.routeNativeElement?.textContent).toContain('previous checkout');
+  });
+
+  it.each([
+    { plan: 'pack5', tier: '0', amountMinor: 7500 },
+    { plan: 'studio-pack5', tier: '', amountMinor: 9025 },
+    { plan: 'solo-pack5', tier: '', amountMinor: 7500 },
+    { plan: 'solo-pack5', tier: '0', amountMinor: 5700 },
+  ] as const)('rejects a mismatched public offer %j', async (wrong) => {
+    TestBed.overrideProvider(QNASTAGE_CHECKOUT_PLANS_ANSWER, {
+      useValue: async () => ({ open: ['solo-pack5'] }),
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&offer=solo-v1&plan=pack5',
+    );
+    await settle(h);
+    await enterChannel(h);
+    api.quoteCheckout.mockResolvedValueOnce({
+      ...wrong,
+      platform: 'youtube',
+      handle: '@creator',
+      currency: 'EUR',
+      subscribers: 123,
+      revision: 'r',
+    });
+    await reviewPrice(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(api.checkout).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'offer=solo-v1',
+    'offer=solo-v1&tier=0',
+    'offer=unknown&tier=0',
+    'offer=studio-v1&currency=USD',
+    'offer=studio-v1&currency=EUR&currency=USD',
+  ])('never falls back to a legacy plan for %s', async (query) => {
+    TestBed.overrideProvider(QNASTAGE_CHECKOUT_PLANS_ANSWER, {
+      useValue: async () => ({ open: ['pack5', 'studio-pack5'] }),
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&plan=pack5&' + query,
+    );
+    await settle(h);
+    expect(
+      h.routeNativeElement?.querySelector('qnastage-verified-plan-checkout'),
+    ).toBeNull();
+  });
+
   it('will not substitute a regular-price quote for a private offer', async () => {
     const offerID = '9a557ce7-641a-446e-9968-f9d593a75853';
     const h = await RouterTestingHarness.create(

@@ -20,7 +20,7 @@ import {
   paidCentsOf,
   paidShowAudienceBracket,
 } from '@sneat/extension-qnastage';
-import { showsPerPlan } from '../checkout/checkout-selection';
+import { hostingPack, showsPerPlan } from '../checkout/checkout-selection';
 import {
   hostedCheckoutURL,
   planNames,
@@ -85,7 +85,6 @@ export class VerifiedPlanCheckoutComponent {
     spaceID: string;
     userID: string;
     plan: PurchasePlan;
-    offerVersion?: string;
     packOffer?: string;
     current: () => boolean;
   }>();
@@ -93,7 +92,12 @@ export class VerifiedPlanCheckoutComponent {
   private readonly api = inject(PurchaseApi);
   private readonly destroy = inject(DestroyRef);
   protected readonly names = planNames;
-  protected readonly units = showsPerPlan;
+  protected readonly pack = computed(() => hostingPack(this.scope().plan));
+  protected readonly units = computed(
+    () =>
+      this.pack()?.units ??
+      showsPerPlan[this.scope().plan as keyof typeof showsPerPlan],
+  );
   private readonly planning = inject(QNASTAGE_PLANNING_API);
   private readonly discountLinks = inject(QnastageDiscountLinks);
   protected readonly applied = appliedDiscount;
@@ -171,6 +175,7 @@ export class VerifiedPlanCheckoutComponent {
     );
   }
   private accept(q: VerifiedPurchaseQuote): boolean {
+    const pack = this.pack();
     return (
       !!q &&
       q.platform === this.locator().platform &&
@@ -178,7 +183,10 @@ export class VerifiedPlanCheckoutComponent {
       !!q.handle.trim() &&
       Number.isSafeInteger(q.subscribers) &&
       q.subscribers >= 0 &&
-      !!this.audienceBracket(q.tier) &&
+      (pack
+        ? q.tier === '' &&
+          q.amountMinor === pack.offer.pricesMinor.EUR[pack.plan]
+        : !!this.audienceBracket(q.tier)) &&
       Number.isSafeInteger(q.amountMinor) &&
       q.amountMinor > 0 &&
       q.currency === 'EUR' &&

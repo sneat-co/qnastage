@@ -1,8 +1,6 @@
 @let heading = observeOnly() ? 'original-checkout-name' : 'plan-name';
 <section [attr.aria-labelledby]="heading">
-  <h2 [id]="heading">@if (scope().offerVersion; as ov) {
-    {{ ov === 'studio-v1' ? 'Studio' : 'Solo Creator' }} · 
-  }{{ names[scope().plan] }}</h2>
+  <h2 [id]="heading">{{ names[scope().plan] }}</h2>
   @if (observeOnly()) {
     <p>Enter the same channel you used at checkout in this browser tab.</p>
   } @else if (!showDrafts()) {
@@ -118,14 +116,22 @@
       <dd>{{ q.platform }} · {{ q.handle }}</dd>
       <dt>Verified audience</dt>
       <dd>{{ q.subscribers | number }} subscribers or followers</dd>
-      <dt>Pricing band</dt>
-      <dd>{{ bracket?.label }}</dd>
-      <dt>Room time per show in this bracket</dt>
-      <dd>{{ bracket?.roomPersonMinutes | number }} person-minutes</dd>
+      @if (pack(); as selection) {
+        <dt>Included per show</dt>
+        <dd>
+          {{ selection.offer.maxOnScreen }} on screen ·
+          {{ selection.offer.liveMinutes }} live minutes
+        </dd>
+      } @else {
+        <dt>Pricing band</dt>
+        <dd>{{ bracket?.label }}</dd>
+        <dt>Room time per show in this bracket</dt>
+        <dd>{{ bracket?.roomPersonMinutes | number }} person-minutes</dd>
+      }
       @if (!q.privatePackOffer) {
         <dt>Price per show</dt>
         <dd>
-          {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}
+          {{ q.amountMinor / (100 * units()) | currency: q.currency }}
         </dd>
       }
       @if (q.discount; as d) {
@@ -146,7 +152,7 @@
       <dt>Amount to pay</dt>
       <dd>
         {{ paidOf(q) / 100 | currency: q.currency }}
-        @switch (q.plan) {
+        @switch (pack()?.plan ?? q.plan) {
           @case ('weekly') {
             for this four-week period
           }
@@ -162,7 +168,7 @@
         }
       </dd>
     </dl>
-    @switch (q.plan) {
+    @switch (pack()?.plan ?? q.plan) {
       @case ('weekly') {
         <p>
           One show becomes available each week for four weeks. The subscription
@@ -183,17 +189,19 @@
       }
       @default {
         <p>
-          All {{ units[q.plan] }} shows become available after payment and
-          expire twelve months later.
+          All {{ units() }} shows become available after payment and expire
+          twelve months later.
         </p>
       }
     }
-    <p>
-      Use these shows on any of your channels in this team. When you publish, we
-      check that channel’s current audience against the paid band. A smaller
-      channel also qualifies. If the audience is too large or cannot be
-      verified, you keep the credit.
-    </p>
+    @if (!pack()) {
+      <p>
+        Use these shows on any of your channels in this team. When you publish,
+        we check that channel’s current audience against the paid band. A
+        smaller channel also qualifies. If the audience is too large or cannot
+        be verified, you keep the credit.
+      </p>
+    }
     <p>
       If you return unused shows, the original single-show price is deducted for
       each delivered show.
@@ -206,7 +214,7 @@
       </p>
     }
     <qnastage-withdrawal-consent
-      [units]="units[q.plan]"
+      [units]="units()"
       [disabled]="busy()"
       [(accepted)]="withdrawal"
     />
