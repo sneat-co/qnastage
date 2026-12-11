@@ -8,9 +8,10 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 4680
+  count: 4724
   source: https://x.com/PaulMountaineer
-  as_of: '2026-11-15'
+  as_of: '2026-12-11'
+  note: follower count from the X API (users lookup) (was 4,680 on 2026-11-15)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/PaulMountaineer/status/2121752763663090095
@@ -25,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: YouTube subscriber count not yet read (X only)
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-11'
 ---
 
 # Mountaineer Paul
 
 - **Handles:** x: @PaulMountaineer
-- **Audience:** X 4,680 ([source](https://x.com/PaulMountaineer), 2026-11-15)
+- **Audience:** X 4,724 ([source](https://x.com/PaulMountaineer), 2026-12-11)
 - **Band:** 1k-50k
 - **Time zone:** America/New_York (South Point, OH) (Americas)
 - **Priority:** high

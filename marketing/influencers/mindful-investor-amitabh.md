@@ -8,9 +8,10 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 35405
+  count: 35549
   source: https://x.com/amitabhvatsya
-  as_of: '2026-11-15'
+  as_of: '2026-12-11'
+  note: follower count from the X API (users lookup) (was 35,405 on 2026-11-15)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/amitabhvatsya/status/2121826142357455289
@@ -25,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Runs AMAs on Zoom today, not YouTube/Twitch; finance content (profile disclaims investment advice)
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-11'
 ---
 
 # Mindful Investor (Amitabh Vatsya)
 
 - **Handles:** x: @amitabhvatsya
-- **Audience:** X 35,405 ([source](https://x.com/amitabhvatsya), 2026-11-15)
+- **Audience:** X 35,549 ([source](https://x.com/amitabhvatsya), 2026-12-11)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Kolkata (Delhi) (APAC)
 - **Priority:** medium
