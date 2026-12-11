@@ -200,6 +200,38 @@ const checkCoreLd = (out, f, loc, url) => {
   if (bad.length) throw new Error(`${f} (${loc.lang}): ${bad.join('; ')}`);
 };
 
+// /how-it-works/ FAQ: visible question and answer text must match FAQPage JSON-LD
+// in every locale (tags stripped, entities decoded).
+const faqPlain = (s) => decodeEntities(String(s ?? '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+const checkHowItWorksFaq = (out, f, loc, url) => {
+  if (url !== '/how-it-works/') return;
+  const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const faq = lds.find((d) => d['@type'] === 'FAQPage');
+  if (!faq) throw new Error(`${f} (${loc.lang}): missing FAQPage JSON-LD`);
+  const self = `${SITE}${href(loc, url)}`;
+  const bad = [];
+  if (faq.inLanguage !== loc.lang) bad.push(`FAQPage inLanguage is not ${loc.lang}`);
+  if (faq.url !== self) bad.push(`FAQPage url is not ${self}`);
+  const entities = faq.mainEntity;
+  if (!Array.isArray(entities) || entities.length < 5) bad.push('FAQPage needs the visible questions');
+  for (const q of entities || []) {
+    if (q['@type'] !== 'Question' || !q.name || q.acceptedAnswer?.['@type'] !== 'Answer' || !q.acceptedAnswer.text) {
+      bad.push('FAQ question missing name or acceptedAnswer');
+      continue;
+    }
+    const marker = `<summary>${q.name}</summary><p>`;
+    const i = out.indexOf(marker);
+    if (i < 0) { bad.push(`visible question not found: ${q.name}`); continue; }
+    const rest = out.slice(i + marker.length);
+    const end = rest.indexOf('</p>');
+    if (end < 0) { bad.push(`answer paragraph missing for: ${q.name}`); continue; }
+    const visible = faqPlain(rest.slice(0, end));
+    const marked = faqPlain(q.acceptedAnswer.text);
+    if (visible !== marked) bad.push(`FAQ answer text differs for ${JSON.stringify(q.name)}`);
+  }
+  if (bad.length) throw new Error(`${f} (${loc.lang}): ${bad.join('; ')}`);
+};
+
 // Every guide article (not the /guides/ hub) carries Article + BreadcrumbList
 // JSON-LD that matches the page's title, description, canonical and language.
 const checkGuideLd = (out, f, loc, url) => {
@@ -316,7 +348,7 @@ for (const f of walk('public')) {
       `<script id="qna-founding-offer-data" type="application/json">${JSON.stringify(foundingOffers).replace(/</g, '\\u003c')}</script>`,
     );
     check(out, f, url);
-    if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); checkGuideLd(out, f, loc, url); }
+    if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); checkGuideLd(out, f, loc, url); checkHowItWorksFaq(out, f, loc, url); }
     if (CHECK) continue;
     const dest = path.join('dist', loc.path, path.relative('public', f));
     fs.mkdirSync(path.dirname(dest), { recursive: true });

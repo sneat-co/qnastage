@@ -7,8 +7,8 @@
 // (<a>, <em>, <strong>, <br>, ...) between block-level tags; its translation must keep
 // the same inline tags with the same attributes (order may change, <br> count may
 // change). Attributes people read (alt, aria-label, title, placeholder, data-question,
-// meta descriptions) and JSON-LD names/headlines/descriptions are keys too, and so
-// are strings that scripts wrap in t('...').
+// meta descriptions) and JSON-LD names, headlines, descriptions and answer text
+// are keys too, and so are strings that scripts wrap in t('...').
 //
 // Edit English, rebuild: any changed or new string has no translation and fails the
 // build; `node i18n.mjs todo` adds the new keys (empty) to each locale's files and
@@ -151,7 +151,7 @@ export function keysOf(html) {
 }
 
 // strings in JSON-LD a reader sees; Organization/WebSite/ImageObject nodes are global
-const LD_TEXT = new Set(['name', 'headline', 'description', 'alternativeHeadline']);
+const LD_TEXT = new Set(['name', 'headline', 'description', 'alternativeHeadline', 'text']);
 const LD_GLOBAL = new Set(['Organization', 'WebSite', 'ImageObject']);
 function ldStrings(node, fn, edit) {
   if (Array.isArray(node)) return node.map((n) => ldStrings(n, fn, edit));
