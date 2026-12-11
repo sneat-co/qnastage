@@ -156,8 +156,9 @@ func TestProductFoundingCoverageBranches(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC) }
 
 	fmSvc, err := founding4qnastage.NewService(founding4qnastage.ServiceConfig{
-		DB:    db,
-		Scope: "test",
+		Checkout: foundingCheckoutStub{},
+		DB:       db,
+		Scope:    "test",
 		SpaceOwners: founding4qnastage.SpaceOwnerFunc(func(context.Context, string, coretypes.SpaceID) (bool, error) {
 			return true, nil
 		}),
@@ -168,8 +169,10 @@ func TestProductFoundingCoverageBranches(t *testing.T) {
 
 	acct := h.Account{Mode: stripeplumbing.ServiceModeLive, ID: "acct_cov"}
 	noLegacy := hostedfundingdal.LegacyGuards{
-		Claim:      func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
-		Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error { return nil },
+		Claim: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
+		Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error {
+			return nil
+		},
 	}
 	hostedStore, err := hostedfundingdal.New(db, h.StoreBinding{Account: acct, StoreID: db.ID()}, testIdentity{}, noLegacy, &fakeSpaces{spaces: map[string]string{"u1": "sp1"}})
 	require.NoError(t, err)
@@ -226,10 +229,10 @@ func TestProductFoundingCoverageBranches(t *testing.T) {
 
 	prodComb, err := NewProduct(ProductConfig{
 		Scope: "test", Store: store,
-		GrantSource:       &hostedfundingdal.GrantSource{Store: hostedStore, Authority: funding},
-		Offers:            mapOffers{}, Stripe: moneyStripe, Disputes: moneyStripe,
-		CheckoutVerifier:  packVerifier,
-		Founding:          fmSvc, FoundingSessions: sessReader,
+		GrantSource: &hostedfundingdal.GrantSource{Store: hostedStore, Authority: funding},
+		Offers:      mapOffers{}, Stripe: moneyStripe, Disputes: moneyStripe,
+		CheckoutVerifier: packVerifier,
+		Founding:         fmSvc, FoundingSessions: sessReader,
 		FoundingReferrals: customRef,
 		Runner:            runner, Now: now,
 	})
@@ -955,7 +958,7 @@ func TestStoreHasPendingShowsAndSubscriptionsCoverage(t *testing.T) {
 	require.Error(t, fdb.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return p.applySubFact(ctx, tx, subFactState{
 			key: subscriptionKey("sp_suberr", "ref1"), sub: dbo4qnastage.SubscriptionDbo{StartRef: "ref1"},
-			fact: stripesubs.Fact{Kind: stripesubs.KindEnded, ObservedAt: now()},
+			fact:            stripesubs.Fact{Kind: stripesubs.KindEnded, ObservedAt: now()},
 			stopPurchaseKey: purchaseKey("sp_suberr", "in_stop"),
 		}, nil, capabilities.Effects(nil))
 	}))
