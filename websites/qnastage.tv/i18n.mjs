@@ -64,6 +64,12 @@ function tokenize(html) {
   return out;
 }
 
+// Text a reader sees: text nodes only. Tags stay tokens, so this is not a
+// replace that deletes `<...>`. One such pass can rebuild `<script`.
+export function textContent(html) {
+  return tokenize(String(html ?? '')).filter((t) => t.kind === 'text').map((t) => t.raw).join('');
+}
+
 // translate="no" (HTML standard) or data-i18n-skip (set by the build, e.g. on legal text)
 const SKIP = /\s(?:translate="no"|data-i18n-skip)\b/;
 const isInlineTag = (t) => (t.kind === 'open' || t.kind === 'close' || t.kind === 'void') && INLINE.has(t.name) && !SKIP.test(t.raw);

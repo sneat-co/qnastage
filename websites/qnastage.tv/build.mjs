@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pages as appPages } from '../../deploy/qnastage-app/worker.mjs';
 import { isAskDocument } from './worker/dispatch.mjs';
-import { LOCALES, SITE, jsKeys, keysOf, loadTable, pageFile, plain, translateHtml, translateLd } from './i18n.mjs';
+import { LOCALES, SITE, jsKeys, keysOf, loadTable, pageFile, plain, textContent, translateHtml, translateLd } from './i18n.mjs';
 import { renderPlanTableRowsHtml, renderFoundingTableRowsHtml } from './public/assets/pricing-formulas.js';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
@@ -201,8 +201,9 @@ const checkCoreLd = (out, f, loc, url) => {
 };
 
 // /how-it-works/ FAQ: visible question and answer text must match FAQPage JSON-LD
-// in every locale (tags stripped, entities decoded).
-const faqPlain = (s) => decodeEntities(String(s ?? '').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+// in every locale. Plain text is the text nodes, then entities decoded, so the
+// JSON-LD answer is the same words as the visible answer.
+const faqPlain = (s) => decodeEntities(textContent(s)).replace(/\s+/g, ' ').trim();
 const checkHowItWorksFaq = (out, f, loc, url) => {
   if (url !== '/how-it-works/') return;
   const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
