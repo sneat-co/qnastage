@@ -63,7 +63,7 @@ func (f *emuSubStripe) EnsureProductPayerCustomer(_ context.Context, _, product,
 func (f *emuSubStripe) GetCustomerTaxStatus(_ context.Context, _ string) (string, error) {
 	return "supported", nil
 }
-func (f *emuSubStripe) DeleteInvoiceItem(_ context.Context, _ string) error {
+func (f *emuSubStripe) RemoveInvoiceCredit(_ context.Context, _, _ string) error {
 	return nil
 }
 func (f *emuSubStripe) CreateSetupCheckout(_ context.Context, req stripeplumbing.SetupCheckoutRequest) (stripeplumbing.SetupCheckout, error) {
@@ -218,7 +218,7 @@ func (f *emuSubStripe) GetHostedInvoice(_ context.Context, id string) (stripeplu
 func (f *emuSubStripe) GetPriceDetails(context.Context, string) (stripeplumbing.PriceDetails, error) {
 	return stripeplumbing.PriceDetails{}, nil
 }
-func (f *emuSubStripe) InvoiceWalletCredits(context.Context, string) ([]stripeplumbing.InvoiceCreditLine, error) {
+func (f *emuSubStripe) InvoiceWalletCredits(context.Context, string) ([]stripeplumbing.InvoiceWalletCredit, error) {
 	return nil, nil
 }
 func (f *emuSubStripe) AddInvoiceCredit(context.Context, stripeplumbing.NewInvoiceCredit, string) (stripeplumbing.InvoiceCreditResult, error) {
