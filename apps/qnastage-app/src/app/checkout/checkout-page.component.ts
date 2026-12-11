@@ -34,7 +34,6 @@ import {
   studioCheckoutSelection,
   type CheckoutPlan,
   type FoundingCurrency,
-  type FoundingTierID,
   type HostingOfferVersion,
 } from './checkout-selection';
 import { formatMinor } from '../founding/founding-api';

@@ -171,7 +171,8 @@ export function studioCheckoutSelection(query: ParamMap) {
   const plan = planValues.length === 0 ? 'pack1' : planValues[0];
   if (planValues.length > 1 || !isCheckoutPlan(plan)) return undefined;
   const currency = normalizeCurrency(query.get('currency'));
-  const offer = HOSTING_OFFERS.find((o) => o.version === offerVersion)!;
+  const offer = HOSTING_OFFERS.find((o) => o.version === offerVersion);
+  if (!offer) return undefined;
   const regularMinor = offer.pricesMinor[currency][plan];
   return {
     offer,
@@ -191,7 +192,8 @@ export function foundingCheckoutSelection(query: ParamMap) {
   if (foundingValues.length !== 1) return undefined;
   const tierId = foundingValues[0];
   if (!isFoundingTierID(tierId)) return undefined;
-  const tier = FOUNDING_TIERS.find((t) => t.id === tierId)!;
+  const tier = FOUNDING_TIERS.find((t) => t.id === tierId);
+  if (!tier) return undefined;
   const currency = normalizeCurrency(query.get('currency'));
   const contributionMinor = tier.contributionMinor[currency];
   const effectivePowerMinor = tier.effectivePowerMinor[currency];
@@ -209,7 +211,8 @@ export function foundingCheckoutSelection(query: ParamMap) {
   if (offerVal && isHostingOfferVersion(offerVal)) {
     const planRaw = query.get('plan') ?? 'monthly';
     const plan: HostingPlanKey = isCheckoutPlan(planRaw) ? planRaw : 'monthly';
-    const offer = HOSTING_OFFERS.find((o) => o.version === offerVal)!;
+    const offer = HOSTING_OFFERS.find((o) => o.version === offerVal);
+    if (!offer) return undefined;
     const price = resolveMemberHostingPrice(
       offerVal,
       plan,
