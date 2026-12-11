@@ -19,7 +19,7 @@ func TestNoLegacyRefundPathsInQnAStage(t *testing.T) {
 	backendRoot := filepath.Clean("..")
 	fset := token.NewFileSet()
 	forbidden := map[string]bool{
-		"RefundToSource":                    true,
+		"RefundToSource":                      true,
 		"CreditAndReserveServiceWithdrawalTx": true,
 	}
 

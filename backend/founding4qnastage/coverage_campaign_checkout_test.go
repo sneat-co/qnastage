@@ -21,15 +21,15 @@ import (
 
 type fmFaultDB struct {
 	dal.DB
-	gets        int
-	getErrAt    int
-	getErr      error
-	sets        int
-	setErrAt    int
-	setErr      error
-	inserts     int
-	insertErrAt int
-	insertErr   error
+	gets          int
+	getErrAt      int
+	getErr        error
+	sets          int
+	setErrAt      int
+	setErr        error
+	inserts       int
+	insertErrAt   int
+	insertErr     error
 	deletes       int
 	deleteErrAt   int
 	deleteErr     error
@@ -684,7 +684,7 @@ func TestCampaignAndCheckoutFullCoverage(t *testing.T) {
 	_, err = svc.StartCheckout(ctx, StartCheckoutRequest{
 		PayerUID: "u1", SpaceID: "sp1", CampaignID: offer.CampaignID, Tier: "backer",
 		CombinedPlan: &FoundingCombinedPlan{OfferVersion: "bad", Plan: "bad"},
-		SuccessURL: "https://askstage.tv/ok", CancelURL: "https://askstage.tv/c",
+		SuccessURL:   "https://askstage.tv/ok", CancelURL: "https://askstage.tv/c",
 	})
 	require.ErrorIs(t, err, ErrInvalid)
 
