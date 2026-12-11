@@ -25,8 +25,8 @@ import (
 
 // ReferralHoldConfig configures Founding Membership 6% / 6m / 120d G5 referral holds.
 type ReferralHoldConfig struct {
-	Referrals      referral4invitus.Config
-	Spaces         interface {
+	Referrals referral4invitus.Config
+	Spaces    interface {
 		Resolve(ctx context.Context, uid string) (string, error)
 	}
 	Account        string
@@ -69,12 +69,6 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	if cfg.Offer.CampaignID == "" {
 		cfg.Offer = s.DefaultFoundingOffer()
 	}
-	if cfg.StripeProducts.EURTaxBehavior == "" {
-		cfg.StripeProducts.EURTaxBehavior = "inclusive"
-	}
-	if cfg.StripeProducts.USDTaxBehavior == "" {
-		cfg.StripeProducts.USDTaxBehavior = "exclusive"
-	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
@@ -105,9 +99,9 @@ type FoundingCombinedPlan struct {
 
 // StartCheckoutResult contains the created reservation order and Stripe Checkout URL.
 type StartCheckoutResult struct {
-	Order              FoundingOrderView
-	CheckoutSessionID  string
-	CheckoutURL        string
+	Order             FoundingOrderView
+	CheckoutSessionID string
+	CheckoutURL       string
 }
 
 // FoundingOrderView mirrors FoundingOrderDbo for service callers.
@@ -385,11 +379,11 @@ func (svc *Service) StartCheckout(ctx context.Context, req StartCheckoutRequest)
 			_ = svc.cancelReservation(ctx, entitleSpace, req.CampaignID, req.Tier, orderID)
 			return StartCheckoutResult{}, err
 		}
+		// Paymentus sends every Checkout VAT-included with automatic tax
+		// (founder 2026-12-11: "all product prices should include VAT").
 		stripeProdID := svc.cfg.StripeProducts.EURProductID
-		taxBehavior := svc.cfg.StripeProducts.EURTaxBehavior
 		if currency == "USD" {
 			stripeProdID = svc.cfg.StripeProducts.USDProductID
-			taxBehavior = svc.cfg.StripeProducts.USDTaxBehavior
 		}
 		productName := tierName
 		if productName == "" {
@@ -402,8 +396,6 @@ func (svc *Service) StartCheckout(ctx context.Context, req StartCheckoutRequest)
 		session, err = svc.cfg.Checkout.CreateCheckoutSession(ctx, stripeplumbing.CheckoutSessionRequest{
 			CustomerID:         custID,
 			ProviderProductID:  stripeProdID,
-			TaxBehavior:        taxBehavior,
-			AutomaticTax:       true,
 			ExpiresAt:          stripeExpiresAt,
 			AmountCents:        order.AmountMinor,
 			Currency:           currency,

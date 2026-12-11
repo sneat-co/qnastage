@@ -76,13 +76,13 @@ const (
 // Programme limits and commercial parameters (E1).
 const (
 	MaxConcurrentDiscountedPeriods = 2
-// ReservationTTL gives a >=120s cushion above Stripe Checkout's strict 1800s minimum expires_at floor.
-	ReservationTTL                 = 32 * time.Minute
-	MaxActiveHoldsPerUserHour      = 3
-	ReferralRateBP                 = 600 // 6.00%
-	ReferralDurationMonths         = 6
-	ReferralHoldDays               = 120
-	StatutoryWithdrawalDays        = 14
+	// ReservationTTL gives a >=120s cushion above Stripe Checkout's strict 1800s minimum expires_at floor.
+	ReservationTTL            = 32 * time.Minute
+	MaxActiveHoldsPerUserHour = 3
+	ReferralRateBP            = 600 // 6.00%
+	ReferralDurationMonths    = 6
+	ReferralHoldDays          = 120
+	StatutoryWithdrawalDays   = 14
 )
 
 // Action and effect identifiers.
@@ -97,23 +97,23 @@ const (
 )
 
 var (
-	ErrInvalid               = fmt.Errorf("%w: invalid founding membership request", exactlyonce.ErrRefused)
-	ErrConflict              = fmt.Errorf("%w: founding membership conflict", exactlyonce.ErrRefused)
-	ErrNotFound              = errors.New("founding4qnastage: not found")
-	ErrCampaignNotActive     = fmt.Errorf("%w: campaign is not active", exactlyonce.ErrRefused)
-	ErrTierSoldOut           = fmt.Errorf("%w: founding tier allocation is exhausted", exactlyonce.ErrRefused)
-	ErrAlreadyMember         = fmt.Errorf("%w: user already holds a founding membership", exactlyonce.ErrRefused)
-	ErrRejoinBlocked         = fmt.Errorf("%w: rejoin blocked after voluntary refund or dispute loss", exactlyonce.ErrRefused)
-	ErrUpgradeInvalid        = fmt.Errorf("%w: invalid founding tier upgrade", exactlyonce.ErrRefused)
-	ErrTransferBlocked       = fmt.Errorf("%w: founding membership transfer blocked", exactlyonce.ErrRefused)
-	ErrConcurrentPeriodCap   = fmt.Errorf("%w: concurrent discounted subscription limit reached", exactlyonce.ErrRefused)
-	ErrConsentRequired       = fmt.Errorf("%w: explicit membership termination consent required", exactlyonce.ErrRefused)
-	ErrFourEyesViolation     = fmt.Errorf("%w: four-eyes operator verification failed", exactlyonce.ErrRefused)
+	ErrInvalid                 = fmt.Errorf("%w: invalid founding membership request", exactlyonce.ErrRefused)
+	ErrConflict                = fmt.Errorf("%w: founding membership conflict", exactlyonce.ErrRefused)
+	ErrNotFound                = errors.New("founding4qnastage: not found")
+	ErrCampaignNotActive       = fmt.Errorf("%w: campaign is not active", exactlyonce.ErrRefused)
+	ErrTierSoldOut             = fmt.Errorf("%w: founding tier allocation is exhausted", exactlyonce.ErrRefused)
+	ErrAlreadyMember           = fmt.Errorf("%w: user already holds a founding membership", exactlyonce.ErrRefused)
+	ErrRejoinBlocked           = fmt.Errorf("%w: rejoin blocked after voluntary refund or dispute loss", exactlyonce.ErrRefused)
+	ErrUpgradeInvalid          = fmt.Errorf("%w: invalid founding tier upgrade", exactlyonce.ErrRefused)
+	ErrTransferBlocked         = fmt.Errorf("%w: founding membership transfer blocked", exactlyonce.ErrRefused)
+	ErrConcurrentPeriodCap     = fmt.Errorf("%w: concurrent discounted subscription limit reached", exactlyonce.ErrRefused)
+	ErrConsentRequired         = fmt.Errorf("%w: explicit membership termination consent required", exactlyonce.ErrRefused)
+	ErrFourEyesViolation       = fmt.Errorf("%w: four-eyes operator verification failed", exactlyonce.ErrRefused)
 	ErrPendingShowBlocksRefund = fmt.Errorf("%w: active or scheduled shows block founding credit refund", exactlyonce.ErrRefused)
-	ErrCurrencyMismatch      = fmt.Errorf("%w: billing country currency lock mismatch", exactlyonce.ErrRefused)
-	ErrUnauthorized          = fmt.Errorf("%w: unauthorized founding membership operation", exactlyonce.ErrRefused)
-	ErrVelocityLimit         = fmt.Errorf("%w: too many active checkout holds", exactlyonce.ErrRefused)
-	ErrLiveUSDDisabled       = fmt.Errorf("%w: live USD founding checkout requires explicit enablement", exactlyonce.ErrRefused)
+	ErrCurrencyMismatch        = fmt.Errorf("%w: billing country currency lock mismatch", exactlyonce.ErrRefused)
+	ErrUnauthorized            = fmt.Errorf("%w: unauthorized founding membership operation", exactlyonce.ErrRefused)
+	ErrVelocityLimit           = fmt.Errorf("%w: too many active checkout holds", exactlyonce.ErrRefused)
+	ErrLiveUSDDisabled         = fmt.Errorf("%w: live USD founding checkout requires explicit enablement", exactlyonce.ErrRefused)
 )
 
 // SpaceOwnerChecker verifies whether uid holds Spaceus "owner" role on spaceID.
@@ -168,9 +168,7 @@ type DiscountedSubWithdrawer interface {
 type StripeProductCatalog struct {
 	EURProductID string
 	USDProductID string
-	EURTaxBehavior string // defaults to "inclusive"
-	USDTaxBehavior string // defaults to "exclusive"
-	AllowLiveUSD   bool
+	AllowLiveUSD bool
 }
 
 // GrantReceiptKey returns the deterministic G9-discoverable Paymentus credit

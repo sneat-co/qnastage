@@ -128,7 +128,6 @@ func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig, otherSessions 
 		WalletFunding:         false, // AskStage has no trial: charged at once, granted on invoice.paid.
 		ProductScopedCustomer: cfg.ProductScopedCustomer,
 		TaxMode:               cfg.TaxMode,
-		CardOptional:          false,
 		Ready:                 capabilities.HookFuncs(p.loadSubReady, p.applySubReady),
 		Terms:                 p.loadSubTerms,
 		Facts:                 capabilities.HookFuncs(p.loadSubFact, p.applySubFact),

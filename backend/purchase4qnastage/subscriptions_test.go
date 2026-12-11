@@ -82,7 +82,7 @@ func (f *fakeSubStripe) GetCustomerTaxStatus(_ context.Context, _ string) (strin
 	return "supported", nil
 }
 
-func (f *fakeSubStripe) DeleteInvoiceItem(_ context.Context, _ string) error {
+func (f *fakeSubStripe) RemoveInvoiceCredit(_ context.Context, _, _ string) error {
 	return nil
 }
 
@@ -404,7 +404,7 @@ func (f *fakeSubStripe) GetPriceDetails(_ context.Context, id string) (stripeplu
 	defer f.mu.Unlock()
 	return f.priceDetails[id], nil
 }
-func (f *fakeSubStripe) InvoiceWalletCredits(context.Context, string) ([]stripeplumbing.InvoiceCreditLine, error) {
+func (f *fakeSubStripe) InvoiceWalletCredits(context.Context, string) ([]stripeplumbing.InvoiceWalletCredit, error) {
 	return nil, nil
 }
 func (f *fakeSubStripe) AddInvoiceCredit(context.Context, stripeplumbing.NewInvoiceCredit, string) (stripeplumbing.InvoiceCreditResult, error) {

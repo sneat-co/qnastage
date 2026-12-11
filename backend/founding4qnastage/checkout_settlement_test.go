@@ -69,7 +69,7 @@ func TestCheckoutReserveExpireLateSoldOutAndUpgrades(t *testing.T) {
 		PayerUID: "u1", SpaceID: "sp1", PayingSpaceID: "personal1",
 		CampaignID: DefaultCampaignID, Tier: "champion",
 		BillingCountry: "US",
-		SuccessURL: "https://askstage.tv/ok", CancelURL: "https://askstage.tv/cancel",
+		SuccessURL:     "https://askstage.tv/ok", CancelURL: "https://askstage.tv/cancel",
 		CombinedPlan: &FoundingCombinedPlan{OfferVersion: s.OfferStudioV1, Plan: "weekly"},
 	})
 	require.NoError(t, err)
@@ -80,7 +80,6 @@ func TestCheckoutReserveExpireLateSoldOutAndUpgrades(t *testing.T) {
 	require.Len(t, sched.expiries, 1)
 	require.Equal(t, "off_session", co.sessions[0].SetupFutureUsage)
 	require.Equal(t, []string{"card"}, co.sessions[0].PaymentMethodTypes)
-	require.True(t, co.sessions[0].AutomaticTax)
 	require.Equal(t, "prod_fm_usd", co.sessions[0].ProviderProductID)
 
 	// Second user u2 cannot reserve Champion while u1 holds the last place.

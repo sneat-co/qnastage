@@ -1324,4 +1324,3 @@ func TestRemainingFoundingCoverageFinal(t *testing.T) {
 		return nil
 	}))
 }
-
