@@ -117,7 +117,7 @@ func TestFoundingPolicyPendingRefundFailedThenSettledTerminationAndSubWithdraw(t
 	subW := &fakeSubWithdrawer{}
 
 	svc, err := NewService(ServiceConfig{
-		DB: db, Scope: "test", SpaceOwners: owners, ActiveShows: activeShows, SubWithdrawer: subW, Now: clk.Now,
+		DB: db, Scope: "test", SpaceOwners: owners, Checkout: &fakeCheckoutClient{}, ActiveShows: activeShows, SubWithdrawer: subW, Now: clk.Now,
 	})
 	require.NoError(t, err)
 	require.NoError(t, InitCampaign(ctx, db, s.DefaultFoundingOffer(), CampaignActive, clk.Now()))
@@ -253,7 +253,7 @@ func TestDisputeWonLostStatutoryWithdrawalOutsideReviewAndFourEyesOOB(t *testing
 	db := newTestDB()
 	clk := &fakeClock{t: t0}
 	owners := &fakeOwners{}
-	svc, err := NewService(ServiceConfig{DB: db, Scope: "test", SpaceOwners: owners, Now: clk.Now})
+	svc, err := NewService(ServiceConfig{DB: db, Scope: "test", SpaceOwners: owners, Checkout: &fakeCheckoutClient{}, Now: clk.Now})
 	require.NoError(t, err)
 	require.NoError(t, InitCampaign(ctx, db, s.DefaultFoundingOffer(), CampaignActive, clk.Now()))
 

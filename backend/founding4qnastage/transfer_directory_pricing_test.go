@@ -24,7 +24,7 @@ func TestTransferDirectoryAndResolveMemberPrice(t *testing.T) {
 	// Notice coOwner is owner on biz1, NOT on personal1!
 	owners.grant("coOwner", "biz1")
 
-	svc, err := NewService(ServiceConfig{DB: db, Scope: "test", SpaceOwners: owners, Now: clk.Now})
+	svc, err := NewService(ServiceConfig{DB: db, Scope: "test", SpaceOwners: owners, Checkout: &fakeCheckoutClient{}, Now: clk.Now})
 	require.NoError(t, err)
 	require.NoError(t, InitCampaign(ctx, db, s.DefaultFoundingOffer(), CampaignActive, clk.Now()))
 
@@ -138,6 +138,7 @@ func TestPricingFallthroughAndTransferSafetyBlocks(t *testing.T) {
 		DB:          db,
 		Scope:       "test",
 		SpaceOwners: owners,
+		Checkout:    &fakeCheckoutClient{},
 		ActiveShows: activeShows,
 		Now:         clk.Now,
 	})
