@@ -30,7 +30,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Small YouTube.
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-11'
 ---
 
 # Lucas Hill (The Southern Sports Scene)
@@ -51,3 +51,6 @@ Takes listener calls by StreamYard link and a phone number: the exact juggling Q
 
 ## Flags
 Small YouTube.
+
+## Check 2026-12-11
+X users lookup for @LucasHillSEC returned 'Could not find user' (handle renamed or account gone). Audience figure above is from 2026-11-15 and is not re-verified.

@@ -2,7 +2,7 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 30
+frequency: 33
 platforms:
 - X
 - X Spaces
@@ -10,7 +10,7 @@ platforms:
 - X / Paramount+ live show
 - X / radio call-in show
 first_seen: '2026-11-15'
-last_checked: '2026-12-10'
+last_checked: '2026-12-11'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -192,13 +192,31 @@ posts:
   platform: X Spaces
   severity: 2
   gist: '"I was on the space yesterday buh couldn''t speak."'
+- url: https://x.com/dianaai7k/status/2130931144992464960
+  author: '@dianaai7k (66 followers)'
+  date: '2026-12-10'
+  platform: X Spaces
+  severity: 3
+  gist: 'To the Space host: "I''ve been in this Space for about seven days, but nobody has accepted my request to speak. That''s fine. Keep your Space and your followers. I''m done waiting."'
+- url: https://x.com/jonjondefi/status/2131043652990390539
+  author: '@jonjondefi (6,576 followers)'
+  date: '2026-12-10'
+  platform: X Spaces
+  severity: 3
+  gist: '"I have been requested to speak now for over 20 minutes and my request keeps getting denied. ... I''m curious why I can''t speak."'
+- url: https://x.com/AryanSe70493882/status/2131055866946490420
+  author: '@AryanSe70493882 (28 followers)'
+  date: '2026-12-10'
+  platform: X Spaces
+  severity: 2
+  gist: '"Space was very good although I couldn''t speak ... I hope agli baar mauka mile" (hope I get a chance next time)'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 30 · **Theme severity:** 4/5
+**Posts found:** 33 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -232,3 +250,6 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-12-09 | X Spaces | @LogicsInMath613 (199 followers) | 3 | To the Space host: "I'm not verified so can't DM you. But please bring me up for @NizNellie3 question before she leaves the space. TY." | [post](https://x.com/LogicsInMath613/status/2130800621188010148) |
 | 2026-12-09 | X Spaces | @duna_mix (9,575 followers) | 2 | To the Space hosts: "pls bring me up. I joined the space first since 6pm" | [post](https://x.com/duna_mix/status/2130772889334907248) |
 | 2026-12-09 | X Spaces | @kallmeleachim (397 followers) | 2 | "I was on the space yesterday buh couldn't speak." | [post](https://x.com/kallmeleachim/status/2130660177791578232) |
+| 2026-12-10 | X Spaces | @dianaai7k (66 followers) | 3 | To the Space host: "I've been in this Space for about seven days, but nobody has accepted my request to speak. That's fine. Keep your Space and your followers. I'm done waiting." | [post](https://x.com/dianaai7k/status/2130931144992464960) |
+| 2026-12-10 | X Spaces | @jonjondefi (6,576 followers) | 3 | "I have been requested to speak now for over 20 minutes and my request keeps getting denied. ... I'm curious why I can't speak." | [post](https://x.com/jonjondefi/status/2131043652990390539) |
+| 2026-12-10 | X Spaces | @AryanSe70493882 (28 followers) | 2 | "Space was very good although I couldn't speak ... I hope agli baar mauka mile" (hope I get a chance next time) | [post](https://x.com/AryanSe70493882/status/2131055866946490420) |

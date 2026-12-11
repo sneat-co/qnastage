@@ -2,7 +2,7 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 30
+frequency: 31
 platforms:
 - X / Twitch
 - Reddit
@@ -12,7 +12,7 @@ platforms:
 - X / Restream
 - X / Riverside
 first_seen: '2026-11-15'
-last_checked: '2026-12-09'
+last_checked: '2026-12-11'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -194,13 +194,19 @@ posts:
   platform: X
   severity: 2
   gist: 'To the Space host: "I was on the space brother but can''t request to speak as i promised"; follow-up: "Don''t know what''s going on"'
+- url: https://x.com/Ifunanya2e/status/2131047534671839258
+  author: '@Ifunanya2e (902 followers)'
+  date: '2026-12-10'
+  platform: X Spaces
+  severity: 3
+  gist: '"How come I can request to speak in other Spaces without any problem, but whenever I join this particular Space, I can''t request the mic or come up to speak?"'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 30 · **Theme severity:** 3/5
+**Posts found:** 31 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -234,3 +240,4 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-12-06 | X Spaces | @lee1982007 (309 followers) | 2 | Quoting the error to the host: "The request to speak failed. Please rejoin the space and try again in a few second" | [post](https://x.com/lee1982007/status/2129704982815572402) |
 | 2026-12-06 | X Spaces | @chooset0change (1,359 followers) | 2 | "NOW I CANT EVEN REQUEST TO SPEAK😭😭😭😭" | [post](https://x.com/chooset0change/status/2129623283956089088) |
 | 2026-12-08 | X | @Bami_draws (7,329 followers) | 2 | To the Space host: "I was on the space brother but can't request to speak as i promised"; follow-up: "Don't know what's going on" | [post](https://x.com/Bami_draws/status/2130413411934830720) |
+| 2026-12-10 | X Spaces | @Ifunanya2e (902 followers) | 3 | "How come I can request to speak in other Spaces without any problem, but whenever I join this particular Space, I can't request the mic or come up to speak?" | [post](https://x.com/Ifunanya2e/status/2131047534671839258) |

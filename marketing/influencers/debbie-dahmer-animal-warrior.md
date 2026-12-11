@@ -10,9 +10,10 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 2213
+  count: 2203
   source: https://x.com/DebbieDahmer
-  as_of: '2026-11-15'
+  as_of: '2026-12-11'
+  note: follower count from the X API (users lookup) (was 2,213 on 2026-11-15)
 - platform: YouTube
   count: 205
   source: https://www.youtube.com/@animalwarriorradio
@@ -31,13 +32,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-11'
 ---
 
 # Debbie Dahmer (Animal Warrior Radio)
 
 - **Handles:** x: @DebbieDahmer, youtube: @animalwarriorradio
-- **Audience:** X 2,213 ([source](https://x.com/DebbieDahmer), 2026-11-15); YouTube 205 ([source](https://www.youtube.com/@animalwarriorradio), 2026-11-15)
+- **Audience:** X 2,203 ([source](https://x.com/DebbieDahmer), 2026-12-11); YouTube 205 ([source](https://www.youtube.com/@animalwarriorradio), 2026-11-15)
 - **Band:** 1k-50k
 - **Time zone:** America/New_York (Florida; Thursdays 7pm ET) (Americas)
 - **Priority:** medium

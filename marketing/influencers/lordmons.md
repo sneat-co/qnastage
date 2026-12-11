@@ -13,9 +13,10 @@ audience:
   source: https://www.youtube.com/@lordmons
   as_of: '2026-11-15'
 - platform: X
-  count: 6125
+  count: 6102
   source: https://x.com/lordmons
-  as_of: '2026-11-15'
+  as_of: '2026-12-11'
+  note: follower count from the X API (users lookup) (was 6,125 on 2026-11-15)
 audience_band: 50k-100k
 ama_evidence:
 - url: https://x.com/lordmons/status/2121006576546836770
@@ -33,13 +34,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-11'
 ---
 
 # Lordmons
 
 - **Handles:** x: @lordmons, youtube: @lordmons
-- **Audience:** YouTube 68,100 ([source](https://www.youtube.com/@lordmons), 2026-11-15); X 6,125 ([source](https://x.com/lordmons), 2026-11-15)
+- **Audience:** YouTube 68,100 ([source](https://www.youtube.com/@lordmons), 2026-11-15); X 6,102 ([source](https://x.com/lordmons), 2026-12-11)
 - **Band:** 50k-100k
 - **Time zone:** America/Sao_Paulo (Brazil) (LatAm)
 - **Priority:** medium

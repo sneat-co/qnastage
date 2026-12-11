@@ -28,8 +28,10 @@ sources:
 - https://x.com/Creator_Toolbox/status/2127738325486191000
 - https://x.com/Restreamio/status/2129987364043022572
 - https://x.com/XCreators/status/2129986887297241230
+- https://x.com/alexkhuda/status/2131099208983679461
+- https://x.com/Restreamio/status/2131119354142159263
 first_seen: '2026-11-15'
-last_checked: '2026-12-08'
+last_checked: '2026-12-11'
 ---
 
 # Restream Studio
@@ -72,3 +74,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-12-02: AI-agent control. Restream's changelog lists an MCP server (25 Jun 2026) and a listing in the Claude Connectors Directory (20 Oct 2026): agents can schedule streams, update destinations, check analytics, access chat and transcripts, and create clips. Recapped on X by @Creator_Toolbox (5,874) on 1 Dec. No audience Q&A or call-in features in it; no price change seen.
 - 2026-12-03: changelog entry dated 2026-12-01: Custom Layouts in Studio ('create custom layouts from scratch ... Freely position and resize your sources'). Layout feature only; no audience Q&A or call-in change; no price change seen.
 - 2026-12-08: named an Official X Streaming Partner on 7 Dec 2026 (XCreators thread: Studio, integrated chat and stats, clip autoposting to X). No price change seen: restream.io/pricing (read via web search 2026-12-08) still shows Free, Standard $19 and Business $239 monthly.
+- 2026-12-11: Alexander Khuda (Restream) replying to a customer on 10 Dec: 'The Webinar add-on lets you host private events outside of social platforms. It's sold separately, and pricing depends on your audience size.' Same audience-size pricing idea as QnAStage, but only for private webinars. restream.io/pricing re-read today: Standard $19/mo, Professional $49/mo, 'Annually Save 20%' toggle: no change from 2026-12-01. Restream also posted '15 lessons' from YouTube LiveCon 2026 (10 Dec). Still no audience question queue for public streams.
