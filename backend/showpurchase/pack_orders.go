@@ -34,8 +34,10 @@ func NewPackOrders(rail HostedPackRail, catalog *PackCatalog, now func() time.Ti
 }
 
 func (b *PackOrders) CheckCheckoutPlan(plan string) error {
+	// The audience checkout quotes EUR. USD registrations may coexist for
+	// catalog checks but cannot open the same plan on this rail.
 	for offer := range b.catalog.active {
-		if offer.Plan == plan {
+		if offer.Plan == plan && offer.EffectiveCurrency() == packCurrency {
 			return nil
 		}
 	}

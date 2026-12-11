@@ -1127,3 +1127,63 @@ func (r *g8FirstRecorder) ReadFirstDiscountTx(ctx context.Context, tx dal.Readwr
 func (r *g8FirstRecorder) MarkFirstPurchase(ctx context.Context, tx dal.ReadwriteTransaction, _ *discount4invitus.FirstDiscountState, _ time.Time) error {
 	return r.write(ctx, tx)
 }
+
+func TestVersionedPackGrantBookingAndReturn(t *testing.T) {
+	for _, tc := range []struct {
+		version, sku    string
+		price, afterOne int64
+	}{
+		{s.OfferSoloV1, "qnastage_solo_pack5_v1", 5700, 4500},
+		{s.OfferStudioV1, "qnastage_studio_pack5_v1", 9025, 7125},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			r := newProductRig(t)
+			offer, err := s.VersionedOffer(tc.version, "pack5")
+			require.NoError(t, err)
+			r.offers[tc.sku] = offer
+			const invoice = "in_versioned"
+			scope := s.Scope{SpaceID: "spacehost1", PayerUserID: "payer"}
+			r.grantPack(scope.SpaceID, scope.PayerUserID, "ord_versioned", invoice, "pi_AskStagePack000001", tc.sku, tc.price)
+			row := r.readPurchase(scope.SpaceID, invoice)
+			require.Equal(t, tc.version, row.OfferVersion)
+			require.Equal(t, offer.Plan, row.Plan)
+			require.Empty(t, row.Tier)
+			require.Equal(t, 5, row.Units)
+			require.Equal(t, tc.price, int64(row.PaidCents))
+
+			ref := dal4qnastage.ShowRef{SpaceID: "spacehost1", ShowID: "show1"}
+			show := &dbo4qnastage.ShowDbo{State: dbo4qnastage.ShowStatePlanning}
+			ctx := t.Context()
+			reservations, err := r.store.ShowReservations(bookingEvidence{})
+			require.NoError(t, err)
+			require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return tx.Insert(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(ref), show))
+			}))
+			require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return reservations.Reserve(ctx, tx, ref, f.Caller{UserID: scope.PayerUserID}, show, r.now, r.now)
+			}))
+			require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				if err := reservations.CheckReserved(ctx, tx, ref, r.now); err != nil {
+					return err
+				}
+				release, err := reservations.PrepareRelease(ctx, tx, ref)
+				if err != nil {
+					return err
+				}
+				return release.Apply(ctx)
+			}))
+			r.deliverShows(scope.SpaceID, invoice, "show2")
+			row = r.readPurchase(scope.SpaceID, invoice)
+			require.Equal(t, 1, row.Delivered)
+			res, err := r.runner.RunAction(ctx, ReturnRequestAction("req-versioned", scope, invoice, fmt.Sprint(row.Revision)))
+			require.NoError(t, err)
+			require.Equal(t, OutcomeReturnRequested, res.RecordOutcome)
+			r.drainTasks()
+			row = r.readPurchase(scope.SpaceID, invoice)
+			require.NotNil(t, row.ReturnReceipt)
+			require.Equal(t, int64(4), row.ReturnReceipt.Remaining)
+			require.Equal(t, tc.afterOne, row.ReturnReceipt.RefundCents)
+			require.Equal(t, tc.afterOne, r.walletCard("personalpayer").Balance)
+		})
+	}
+}
