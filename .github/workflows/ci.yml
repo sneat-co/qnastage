@@ -124,25 +124,39 @@ jobs:
 
   backend_statement_coverage:
     name: 100% backend statement coverage
+    env: &isolated_go
+      GOWORK: 'off'
+      GOPRIVATE: github.com/sneat-co
     needs: [architecture, changes]
     if: needs.changes.outputs.app == 'true'
     runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
           cache: true
           cache-dependency-path: backend/go.sum
-      - name: Configure private Go modules
-        run: git config --global url."https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+      # Only resolve dependencies with credentials. Tests and npm inherit
+      # neither a checkout token nor a private-module Git configuration.
+      - name: Download backend test dependencies
+        working-directory: backend
+        env: &go_download
+          GIT_CONFIG_COUNT: '2'
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/sneat-co/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/sneat-co/
+          GIT_CONFIG_KEY_1: credential.helper
+          GIT_CONFIG_VALUE_1: ''
+        run: go list -mod=readonly -deps -test ./... > /dev/null
       # -race: the facade runs counts and vote-state refreshes on goroutines
       # shared by concurrent callers; GitHub's runners have the C toolchain
       # the race detector needs (the VM's local runs do not).
       - name: Fail on any statement with zero coverage (with the race detector)
         working-directory: backend
         env:
-          GOPRIVATE: github.com/sneat-co
+          GOPROXY: 'off'
           CGO_ENABLED: '1'
         run: |
           go test -mod=readonly -race -count=1 -coverprofile=cover.out ./...
@@ -168,6 +182,7 @@ jobs:
 
   firestore_emulator:
     name: Firestore emulator tests
+    env: *isolated_go
     needs: changes
     if: needs.changes.outputs.emulator == 'true'
     runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
@@ -176,6 +191,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
@@ -188,8 +205,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Configure private Go modules
-        run: git config --global url."https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+      - name: Download tagged emulator test dependencies
+        working-directory: emulatortest
+        env: *go_download
+        run: go list -mod=readonly -deps -test -tags emulator ./... > /dev/null
       - name: Install pinned emulator CLI
         run: npm install --global firebase-tools@15.22.4
       - name: Cache Firebase emulator jar
@@ -202,7 +221,7 @@ jobs:
         shell: bash
         env:
           GCLOUD_PROJECT: demo-qnastage
-          GOPRIVATE: github.com/sneat-co
+          GOPROXY: 'off'
         run: |
           set -euo pipefail
           firebase emulators:exec --only firestore --project demo-qnastage \
@@ -210,6 +229,8 @@ jobs:
           bash ../.github/check-go-coverage.sh cover.out emulator
       - name: Verify every discovered emulator test passed
         working-directory: emulatortest
+        env:
+          GOPROXY: 'off'
         shell: bash
         run: |
           set -euo pipefail
