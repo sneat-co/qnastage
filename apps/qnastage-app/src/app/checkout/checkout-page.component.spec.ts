@@ -346,6 +346,33 @@ describe('public AskStage checkout route', () => {
     expect(combinedText).toContain('€934');
   });
 
+  it('links only the exact server-approved EUR pack with its family intact', async () => {
+    TestBed.overrideProvider(QNASTAGE_CHECKOUT_PLANS_ANSWER, {
+      useValue: async () => ({
+        open: ['pack5', 'solo-pack5', 'studio-weekly'],
+      }),
+    });
+    const h = await RouterTestingHarness.create(
+      '/checkout?offer=solo-v1&plan=pack5',
+    );
+    const cta = () =>
+      h.routeNativeElement?.querySelector('[data-test="studio-checkout-cta"]');
+    h.detectChanges();
+    expect(cta()?.getAttribute('href')).toBe(
+      '/purchases?offer=solo-v1&plan=pack5&currency=EUR',
+    );
+    expect(cta()?.textContent).toContain('€57');
+    for (const q of [
+      'offer=studio-v1&plan=pack5',
+      'offer=solo-v1&plan=pack5&currency=USD',
+      'offer=studio-v1&plan=weekly',
+    ]) {
+      await h.navigateByUrl('/checkout?' + q);
+      h.detectChanges();
+      expect(cta()).toBeNull();
+    }
+  });
+
   it('renders Studio pack checkout with Founding discount applied on pack price', async () => {
     const harness = await RouterTestingHarness.create(
       '/checkout?offer=studio-v1&plan=pack5',

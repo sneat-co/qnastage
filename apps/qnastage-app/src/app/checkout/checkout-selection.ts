@@ -1,18 +1,16 @@
 import { paidShowAudienceBrackets } from '@sneat/extension-qnastage';
 import type { ParamMap } from '@angular/router';
+import studioPricing from '@sneat/qnastage-studio-pricing';
 
 export const checkoutTiers = paidShowAudienceBrackets;
 
 export type FoundingTierID = 'backer' | 'believer' | 'champion';
 export type FoundingCurrency = 'EUR' | 'USD';
-export type HostingOfferVersion = 'solo-v1' | 'studio-v1';
-export type HostingPlanKey =
-  | 'single'
-  | 'pack1'
-  | 'pack5'
-  | 'pack10'
-  | 'weekly'
-  | 'monthly';
+export type HostingOfferVersion = (typeof hostingVersions)[number];
+export const packPlans = ['pack1', 'pack5', 'pack10'] as const;
+type PackPlan = (typeof packPlans)[number];
+export type HostingPlanKey = CheckoutPlan;
+export type HostingPack = `${'solo' | 'studio'}-${PackPlan}`;
 
 export interface FoundingTierSpec {
   id: FoundingTierID;
@@ -55,77 +53,62 @@ export interface HostingOfferSpec {
   label: string;
   maxOnScreen: number;
   maxGuests: number;
+  liveMinutes: number;
   pricesMinor: Readonly<
     Record<FoundingCurrency, Readonly<Record<HostingPlanKey, number>>>
   >;
 }
 
-export const HOSTING_PLAN_UNITS: Readonly<Record<HostingPlanKey, number>> = {
-  single: 1,
-  pack1: 1,
-  pack5: 5,
-  pack10: 10,
-  weekly: 4,
-  monthly: 12,
-};
+// The site and Go checkout use the same frozen catalog. Only a new
+// commercial version can change a published pack's price or room limits.
+const hostingVersions = ['solo-v1', 'studio-v1'] as const;
+export const HOSTING_OFFERS: readonly HostingOfferSpec[] = hostingVersions.map(
+  (version) => {
+    const product = studioPricing[version];
+    const maxOnScreen =
+      'participantSeats' in product
+        ? product.participantSeats
+        : product.controlSeats + product.guestSeats;
+    const prices = (field: 'totalCents' | 'usdTotalCents') => ({
+      single: product.plans.pack1[field],
+      pack1: product.plans.pack1[field],
+      pack5: product.plans.pack5[field],
+      pack10: product.plans.pack10[field],
+      weekly: product.plans.weekly[field],
+      monthly: product.plans.monthly[field],
+    });
+    return {
+      version,
+      label: product.name,
+      maxOnScreen,
+      maxGuests: maxOnScreen - 1,
+      liveMinutes: product.liveMinutes,
+      pricesMinor: { EUR: prices('totalCents'), USD: prices('usdTotalCents') },
+    };
+  },
+);
 
-export const HOSTING_OFFERS: readonly HostingOfferSpec[] = [
-  {
-    version: 'solo-v1',
-    label: 'Solo Creator',
-    maxOnScreen: 3,
-    maxGuests: 2,
-    pricesMinor: {
-      EUR: {
-        single: 1200,
-        pack1: 1200,
-        pack5: 5700,
-        pack10: 10800,
-        weekly: 4200,
-        monthly: 13200,
-      },
-      USD: {
-        single: 1320,
-        pack1: 1320,
-        pack5: 6270,
-        pack10: 11880,
-        weekly: 4620,
-        monthly: 14520,
-      },
-    },
-  },
-  {
-    version: 'studio-v1',
-    label: 'Studio',
-    maxOnScreen: 6,
-    maxGuests: 5,
-    pricesMinor: {
-      EUR: {
-        single: 1900,
-        pack1: 1900,
-        pack5: 9025,
-        pack10: 17100,
-        weekly: 6600,
-        monthly: 21000,
-      },
-      USD: {
-        single: 2090,
-        pack1: 2090,
-        pack5: 9928,
-        pack10: 18810,
-        weekly: 7260,
-        monthly: 23100,
-      },
-    },
-  },
-];
+// One wire key identifies the pack in admission, quote, retry, confirmation,
+// observation and receipts. Unqualified keys remain audience-tier purchases.
+export const hostingPacks = HOSTING_OFFERS.flatMap((offer) =>
+  packPlans.map((plan) => ({
+    key: `${offer.version === 'solo-v1' ? 'solo' : 'studio'}-${plan}` as const,
+    plan,
+    offer,
+    units: studioPricing[offer.version].plans[plan].units,
+  })),
+);
+
+export function hostingPack(key: string) {
+  return hostingPacks.find((pack) => pack.key === key);
+}
 
 export function isFoundingTierID(v: unknown): v is FoundingTierID {
   return v === 'backer' || v === 'believer' || v === 'champion';
 }
 
 export function isHostingOfferVersion(v: unknown): v is HostingOfferVersion {
-  return v === 'solo-v1' || v === 'studio-v1';
+  return hostingVersions.some((version) => version === v);
 }
 
 export function normalizeCurrency(v: unknown): FoundingCurrency {
@@ -163,6 +146,13 @@ export function resolveMemberHostingPrice(
 }
 
 export function studioCheckoutSelection(query: ParamMap) {
+  const currencies = query.getAll('currency');
+  if (
+    query.has('tier') ||
+    currencies.length > 1 ||
+    currencies.some((c) => c !== 'EUR' && c !== 'USD')
+  )
+    return undefined;
   const offerValues = query.getAll('offer');
   if (offerValues.length !== 1) return undefined;
   const offerVersion = offerValues[0];
@@ -171,12 +161,19 @@ export function studioCheckoutSelection(query: ParamMap) {
   const plan = planValues.length === 0 ? 'pack1' : planValues[0];
   if (planValues.length > 1 || !isCheckoutPlan(plan)) return undefined;
   const currency = normalizeCurrency(query.get('currency'));
-  const offer = HOSTING_OFFERS.find((o) => o.version === offerVersion)!;
+  const offer = HOSTING_OFFERS.find((o) => o.version === offerVersion);
+  if (!offer) return undefined;
   const regularMinor = offer.pricesMinor[currency][plan];
   return {
     offer,
     offerVersion,
     plan,
+    checkoutPlan:
+      currency === 'EUR'
+        ? hostingPacks.find(
+            (pack) => pack.offer === offer && pack.plan === plan,
+          )?.key
+        : undefined,
     currency,
     regularMinor,
     withTier: FOUNDING_TIERS.map((t) => ({
@@ -191,7 +188,8 @@ export function foundingCheckoutSelection(query: ParamMap) {
   if (foundingValues.length !== 1) return undefined;
   const tierId = foundingValues[0];
   if (!isFoundingTierID(tierId)) return undefined;
-  const tier = FOUNDING_TIERS.find((t) => t.id === tierId)!;
+  const tier = FOUNDING_TIERS.find((t) => t.id === tierId);
+  if (!tier) return undefined;
   const currency = normalizeCurrency(query.get('currency'));
   const contributionMinor = tier.contributionMinor[currency];
   const effectivePowerMinor = tier.effectivePowerMinor[currency];
@@ -209,7 +207,8 @@ export function foundingCheckoutSelection(query: ParamMap) {
   if (offerVal && isHostingOfferVersion(offerVal)) {
     const planRaw = query.get('plan') ?? 'monthly';
     const plan: HostingPlanKey = isCheckoutPlan(planRaw) ? planRaw : 'monthly';
-    const offer = HOSTING_OFFERS.find((o) => o.version === offerVal)!;
+    const offer = HOSTING_OFFERS.find((o) => o.version === offerVal);
+    if (!offer) return undefined;
     const price = resolveMemberHostingPrice(
       offerVal,
       plan,
@@ -234,7 +233,7 @@ export function foundingCheckoutSelection(query: ParamMap) {
   };
 }
 
-const plans = ['pack5', 'pack10', 'pack1', 'single', 'weekly', 'monthly'] as const;
+const plans = [...packPlans, 'single', 'weekly', 'monthly'] as const;
 export type CheckoutPlan = (typeof plans)[number];
 
 export const showsPerPlan = {
@@ -251,6 +250,7 @@ export function isCheckoutPlan(value: unknown): value is CheckoutPlan {
 }
 
 export function checkoutSelection(query: ParamMap) {
+  if (query.has('offer')) return undefined;
   const tierValues = query.getAll('tier');
   const planValues = query.getAll('plan');
   const tier = tierValues[0];

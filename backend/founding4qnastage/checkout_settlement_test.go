@@ -433,3 +433,50 @@ func TestFoundingGate3RemediationsCheckoutAndSettlement(t *testing.T) {
 	})
 	require.ErrorIs(t, err, ErrVelocityLimit)
 }
+
+func TestFoundingCheckoutDisabledBeforeReservation(t *testing.T) {
+	ctx := t.Context()
+	db := newTestDB()
+	require.NoError(t, InitCampaign(ctx, db, s.DefaultFoundingOffer(), CampaignActive, t0))
+	before, err := GetPublicSummary(ctx, db, DefaultCampaignID)
+	require.NoError(t, err)
+	spy := &fmFaultDB{DB: db}
+	scheduler := &fakeScheduler{}
+	svc, err := NewService(ServiceConfig{
+		DB: spy, Scope: "test", Scheduler: scheduler, Now: func() time.Time { return t0 },
+	})
+	require.NoError(t, err)
+	req := StartCheckoutRequest{
+		PayerUID: "u1", SpaceID: "sp1", CampaignID: DefaultCampaignID, Tier: "backer",
+		BillingCountry: "IE", SuccessURL: "https://askstage.tv/ok", CancelURL: "https://askstage.tv/cancel",
+	}
+	result, err := svc.StartCheckout(ctx, req)
+	require.ErrorIs(t, err, s.ErrAdmissionStopped)
+	require.Empty(t, result)
+	require.Zero(t, spy.inserts)
+	require.Zero(t, spy.sets)
+	require.Empty(t, scheduler.expiries)
+	after, err := GetPublicSummary(ctx, db, DefaultCampaignID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+
+	// A provider refusal after reservation must return the place.
+	svc.cfg.Checkout = &fakeCheckoutClient{failNext: ErrConflict}
+	_, err = svc.StartCheckout(ctx, req)
+	require.ErrorIs(t, err, ErrConflict)
+	after, err = GetPublicSummary(ctx, db, DefaultCampaignID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.Empty(t, scheduler.expiries)
+
+	// A campaign may close for new starts while payment is pending.
+	started, err := svc.StartCheckout(ctx, req)
+	require.NoError(t, err)
+	svc.cfg.Checkout = nil
+	settled, err := svc.SettleFoundingOrder(ctx, SettlementInput{
+		SpaceID: req.SpaceID, OrderID: started.Order.OrderID, PaymentID: "pi_pending",
+		Currency: "EUR", AmountMinor: 25000, PaidAt: t0,
+	})
+	require.NoError(t, err)
+	require.Equal(t, SettleActivated, settled.Outcome)
+}

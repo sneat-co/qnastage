@@ -62,6 +62,17 @@ func (c *commercePayments) Checkout(ctx context.Context, order s.Order) (string,
 	return url, err
 }
 
+// Match the Paymentus hosted return guard. A pending request blocks the
+// entitlement even before a refund moves money out.
+func reversalBlocksPurchase(ctx context.Context, tx dal.ReadTransaction, paymentID string) (bool, error) {
+	state, err := paymentreversal.Load(ctx, tx, paymentID)
+	if err != nil {
+		return false, err
+	}
+	rec := state.Record()
+	return state.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0), nil
+}
+
 func (c *commercePayments) Quote(ctx context.Context, scope s.Scope, id string) (q s.Quote, err error) {
 	err = c.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		lot, err := readScoped(ctx, tx, scope, id)
@@ -79,11 +90,11 @@ func (c *commercePayments) Quote(ctx context.Context, scope s.Scope, id string) 
 			return err
 		}
 		if paymentreversal.ValidPaymentID(lot.PaymentID) {
-			s1, err := paymentreversal.Load(ctx, tx, lot.PaymentID)
+			blocked, err := reversalBlocksPurchase(ctx, tx, lot.PaymentID)
 			if err != nil {
 				return err
 			}
-			if rec := s1.Record(); s1.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0) {
+			if blocked {
 				return s.ErrConflict
 			}
 		}

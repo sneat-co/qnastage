@@ -410,11 +410,11 @@ func (store *Store) checkPurchaseFunding(ctx context.Context, tx dal.ReadTransac
 				return s.ErrFundingRestricted
 			}
 			if paymentreversal.ValidPaymentID(p.PaymentID) {
-				s1, err := paymentreversal.Load(ctx, tx, p.PaymentID)
+				blocked, err := reversalBlocksPurchase(ctx, tx, p.PaymentID)
 				if err != nil {
 					return err
 				}
-				if rec := s1.Record(); s1.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0) {
+				if blocked {
 					return s.ErrFundingRestricted
 				}
 			}

@@ -36,6 +36,8 @@ import { QNASTAGE_PLANNER, OrganiserSpace } from '@sneat/extension-qnastage';
 import { SingleShowCheckoutReturnComponent } from '@sneat/extension-qnastage';
 import {
   checkoutTiers,
+  hostingPack,
+  HOSTING_OFFERS,
   checkoutSelection,
   foundingCheckoutSelection,
   studioCheckoutSelection,
@@ -224,10 +226,16 @@ export class PurchasesPageComponent implements OnDestroy {
       this.offer()?.plan === 'single' &&
       this.openPlans.isOpen('single'),
   );
+  // The same admission decision governs first-team setup and payment.
+  private readonly selectedPlan = computed(() => {
+    if (this.invalidPackOffer() || this.foundingSelection()) return undefined;
+    const plan = this.studioSelection()?.checkoutPlan ?? this.offer()?.plan;
+    return plan && plan !== 'single' && this.openPlans.isOpen(plan)
+      ? plan
+      : undefined;
+  });
   protected readonly firstPurchase = computed(() => {
-    const offer = this.offer();
     const founding = this.foundingSelection();
-    const studio = this.studioSelection();
     const uid = this.uid();
     if (
       !this.active() ||
@@ -241,20 +249,16 @@ export class PurchasesPageComponent implements OnDestroy {
       this.invalidPackOffer()
     )
       return undefined;
-    if (offer && this.openPlans.isOpen(offer.plan) && offer.plan !== 'single') {
-      return JSON.stringify([uid, offer.plan, offer.tier]);
-    }
     if (founding) {
-      return JSON.stringify([uid, 'founding', founding.tierId, founding.currency]);
+      return JSON.stringify([
+        uid,
+        'founding',
+        founding.tierId,
+        founding.currency,
+      ]);
     }
-    if (
-      studio &&
-      studio.plan !== 'single' &&
-      this.openPlans.isOpen(studio.plan)
-    ) {
-      return JSON.stringify([uid, studio.offerVersion, studio.plan, studio.currency]);
-    }
-    return undefined;
+    const plan = this.selectedPlan();
+    return plan ? JSON.stringify([uid, plan, this.offer()?.tier]) : undefined;
   });
   private readonly setup = signal<
     { purchase: string; failed: boolean } | undefined
@@ -290,42 +294,25 @@ export class PurchasesPageComponent implements OnDestroy {
     const offer = this.offer();
     const packOffer = this.packOffer();
     const studio = this.studioSelection();
-    if (!scope || scope.billing || this.invalidPackOffer()) return [];
-    if (offer && this.openPlans.isOpen(offer.plan) && offer.plan !== 'single') {
-      return [
-        {
-          spaceID: scope.spaceID,
-          userID: scope.userID,
-          plan: offer.plan,
-          packOffer,
-          current: () =>
-            scope === this.scope() &&
-            offer === this.offer() &&
-            packOffer === this.packOffer(),
-        },
-      ];
-    }
-    if (
-      !this.foundingSelection() &&
-      studio &&
-      studio.plan !== 'single' &&
-      this.openPlans.isOpen(studio.plan)
-    ) {
-      return [
-        {
-          spaceID: scope.spaceID,
-          userID: scope.userID,
-          plan: studio.plan,
-          offerVersion: studio.offerVersion,
-          packOffer: undefined,
-          current: () =>
-            scope === this.scope() && studio === this.studioSelection(),
-        },
-      ];
-    }
-    return [];
+    const plan = this.selectedPlan();
+    if (!scope || scope.billing || !plan) return [];
+    return [
+      {
+        spaceID: scope.spaceID,
+        userID: scope.userID,
+        plan,
+        packOffer,
+        current: () =>
+          scope === this.scope() &&
+          offer === this.offer() &&
+          studio === this.studioSelection() &&
+          packOffer === this.packOffer() &&
+          plan === this.selectedPlan(),
+      },
+    ];
   });
   protected readonly names = planNames;
+  protected readonly hostingPack = hostingPack;
   private readonly listing = signal<
     | {
         scope: { userID: string; spaceID: string };
@@ -386,18 +373,25 @@ export class PurchasesPageComponent implements OnDestroy {
         purchase.available <= 0
       )
         continue;
-      totals.set(
-        purchase.tier,
-        (totals.get(purchase.tier) ?? 0) + purchase.available,
-      );
+      const key = hostingPack(purchase.plan)?.offer.version ?? purchase.tier;
+      totals.set(key, (totals.get(key) ?? 0) + purchase.available);
     }
-    return checkoutTiers
+    return [
+      ...checkoutTiers,
+      ...HOSTING_OFFERS.map(({ version, label }) => ({ id: version, label })),
+    ]
       .map((tier) => ({
         ...tier,
         count: totals.get(tier.id) ?? 0,
       }))
       .filter((band) => band.count > 0);
   });
+  protected readonly hasAudienceBands = computed(() =>
+    this.availableBands().some((band) => this.audience(band.id)),
+  );
+  protected readonly hasHostingPacks = computed(() =>
+    this.availableBands().some((band) => !this.audience(band.id)),
+  );
   protected readonly availableTotal = computed(() =>
     this.availableBands().reduce((n, band) => n + band.count, 0),
   );

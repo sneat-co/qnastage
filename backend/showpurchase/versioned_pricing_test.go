@@ -103,7 +103,76 @@ func TestVersionedWeeklySettlementKeepsTheFourWeekPeriod(t *testing.T) {
 	}
 	pack, _, err := versionedOffer(OfferStudioV1, "pack1")
 	require.NoError(t, err)
-	row.Offer, row.End = pack, start.AddDate(1, 0, 0)
+	// Changing the weekly invoice into a one-off pack cannot make the
+	// four-week billing period a valid pack period, or rebind the invoice.
+	row.Offer = pack
 	var empty Book
 	require.ErrorIs(t, empty.ApplySettlement(row), ErrInvalid)
+	row.End = PackPeriodEnd(start)
+	require.ErrorIs(t, book.ApplySettlement(row), ErrConflict)
+}
+
+func TestVersionedPackFreezesExactTermsAndUsesVerifiedShow(t *testing.T) {
+	start := time.Date(2028, 2, 29, 12, 0, 0, 0, time.UTC)
+	for _, version := range []string{OfferSoloV1, OfferStudioV1} {
+		for _, plan := range []string{"pack1", "pack5", "pack10"} {
+			offer, err := VersionedOffer(version, plan)
+			require.NoError(t, err)
+			row := Settlement{
+				ID: "in_pack", OrderID: "ord_pack", PaymentID: "pi_pack",
+				Scope: Scope{SpaceID: "space", PayerUserID: "payer"}, Offer: offer,
+				Start: start, PaidAt: start, End: time.Date(2029, 2, 28, 12, 0, 0, 0, time.UTC),
+			}
+			var book Book
+			require.NoError(t, book.ApplySettlement(row))
+			require.NoError(t, book.ApplySettlement(row))
+			require.Len(t, book, 1)
+			require.Equal(t, offer.Units, book[0].Summary(start).Available)
+			_, err = book.Reserve(row.Scope, "show", "", start, start)
+			require.ErrorIs(t, err, ErrRedemptionAudienceUnverified)
+			_, err = book.Reserve(row.Scope, "show", "5", start, row.End)
+			require.ErrorIs(t, err, ErrConflict)
+			for range 2 {
+				got, err := book.Reserve(row.Scope, "show", "5", start, start)
+				require.NoError(t, err)
+				require.Equal(t, row.ID, got)
+			}
+			require.Equal(t, offer.Units-1, book[0].Summary(start).Available)
+			for _, mutate := range []func(*Settlement){
+				func(st *Settlement) { st.End = st.End.Add(time.Second) },
+				func(st *Settlement) { st.PaidAt = st.Start.Add(-time.Hour) },
+				func(st *Settlement) { st.Offer.Tier = "0" },
+				func(st *Settlement) { st.Offer.PaidCents++ },
+				func(st *Settlement) { st.Offer.Units++ },
+				func(st *Settlement) { st.Offer.OfferVersion = "other" },
+				func(st *Settlement) { st.Offer, _ = VersionedOfferInCurrency(version, plan, "USD") },
+			} {
+				bad := row
+				mutate(&bad)
+				var empty Book
+				require.ErrorIs(t, empty.ApplySettlement(bad), ErrInvalid)
+			}
+		}
+	}
+}
+
+func TestPackCheckoutRequiresActiveEURPriceForExactPlan(t *testing.T) {
+	usd := p.HostedPrice{ID: "price_usd", ProductID: "prod_solo", ProductMarker: "qnastage", LookupKey: "qnastage_solo_pack5_v1_usd", Currency: "USD", AmountMinor: 6270}
+	eur := p.HostedPrice{ID: "price_eur", ProductID: "prod_solo", ProductMarker: "qnastage", LookupKey: "qnastage_solo_pack5_v1", Currency: "EUR", AmountMinor: 5700}
+	prices := packPrices()
+	prices[usd.LookupKey] = usd
+	catalog, err := NewPackCatalog(prices, eur)
+	require.NoError(t, err)
+	orders := &PackOrders{catalog: catalog}
+	require.ErrorIs(t, orders.CheckCheckoutPlan("solo-pack5"), ErrCheckoutPlanUnavailable)
+	require.NoError(t, orders.CheckCheckoutPlan("pack5"))
+	original, err := catalog.OriginalOffer(p.HostedOrder{PriceID: eur.ID, SKU: eur.LookupKey, AmountMinor: eur.AmountMinor})
+	require.NoError(t, err)
+	require.Equal(t, "solo-pack5", original.Plan)
+
+	prices[eur.LookupKey] = eur
+	orders.catalog, err = NewPackCatalog(prices)
+	require.NoError(t, err)
+	require.NoError(t, orders.CheckCheckoutPlan("solo-pack5"))
+	require.ErrorIs(t, orders.CheckCheckoutPlan("studio-pack5"), ErrCheckoutPlanUnavailable)
 }

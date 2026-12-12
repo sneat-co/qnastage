@@ -177,11 +177,16 @@ func (svc *Service) StartCheckout(ctx context.Context, req StartCheckoutRequest)
 	if req.Currency != "" && !strings.EqualFold(req.Currency, currency) {
 		return StartCheckoutResult{}, ErrCurrencyMismatch
 	}
+	// The host keeps this service for account reads and settlement even when
+	// new sales are disabled. Refuse before consuming a place or a payer hold.
+	if svc.cfg.Checkout == nil {
+		return StartCheckoutResult{}, s.ErrAdmissionStopped
+	}
 	if currency == "USD" {
 		if svc.cfg.Live && !svc.cfg.StripeProducts.AllowLiveUSD {
 			return StartCheckoutResult{}, ErrLiveUSDDisabled
 		}
-		if svc.cfg.Checkout != nil && svc.cfg.StripeProducts.USDProductID == "" {
+		if svc.cfg.StripeProducts.USDProductID == "" {
 			return StartCheckoutResult{}, ErrLiveUSDDisabled
 		}
 	}
@@ -372,62 +377,59 @@ func (svc *Service) StartCheckout(ctx context.Context, req StartCheckoutRequest)
 		return StartCheckoutResult{}, err
 	}
 
-	var session stripeplumbing.CheckoutSession
-	if svc.cfg.Checkout != nil {
-		custID, err := svc.cfg.Checkout.EnsureProductPayerCustomer(ctx, svc.cfg.Scope, ProductID, resolvedPaying)
-		if err != nil {
-			_ = svc.cancelReservation(ctx, entitleSpace, req.CampaignID, req.Tier, orderID)
-			return StartCheckoutResult{}, err
-		}
-		// Paymentus sends every Checkout VAT-included with automatic tax
-		// (founder 2026-12-11: "all product prices should include VAT").
-		stripeProdID := svc.cfg.StripeProducts.EURProductID
-		if currency == "USD" {
-			stripeProdID = svc.cfg.StripeProducts.USDProductID
-		}
-		productName := tierName
-		if productName == "" {
-			productName = "AskStage Founding Membership (" + req.Tier + ")"
-		}
-		if order.UpgradeFromTier != "" {
-			productName = productName + " (Upgrade)"
-		}
-		stripeExpiresAt := max(expiresAt.Unix(), svc.cfg.Now().UTC().Add(31*time.Minute).Unix())
-		session, err = svc.cfg.Checkout.CreateCheckoutSession(ctx, stripeplumbing.CheckoutSessionRequest{
-			CustomerID:         custID,
-			ProviderProductID:  stripeProdID,
-			ExpiresAt:          stripeExpiresAt,
-			AmountCents:        order.AmountMinor,
-			Currency:           currency,
-			ProductName:        productName,
-			SuccessURL:         req.SuccessURL,
-			CancelURL:          req.CancelURL,
-			ClientReferenceID:  orderID,
-			IdempotencyKey:     "founding:checkout:" + orderID,
-			SetupFutureUsage:   "off_session",
-			PaymentMethodTypes: []string{"card"},
-			Owner: stripemeta.Owner{
-				Product: ProductID,
-				Scope:   svc.cfg.Scope,
-				Space:   resolvedPaying,
-				Ref:     orderID,
-			},
-			Metadata: map[string]string{
-				"entitlement_space": req.SpaceID,
-				"founding_order":    orderID,
-				"payer_uid":         req.PayerUID,
-				"campaign_id":       req.CampaignID,
-				"tier":              req.Tier,
-				"upgrade_from":      order.UpgradeFromTier,
-			},
-		})
-		if err != nil {
-			_ = svc.cancelReservation(ctx, entitleSpace, req.CampaignID, req.Tier, orderID)
-			return StartCheckoutResult{}, err
-		}
-		if err := svc.attachCheckoutSession(ctx, entitleSpace, orderID, session.ID); err != nil {
-			return StartCheckoutResult{}, err
-		}
+	custID, err := svc.cfg.Checkout.EnsureProductPayerCustomer(ctx, svc.cfg.Scope, ProductID, resolvedPaying)
+	if err != nil {
+		_ = svc.cancelReservation(ctx, entitleSpace, req.CampaignID, req.Tier, orderID)
+		return StartCheckoutResult{}, err
+	}
+	// Paymentus sends every Checkout VAT-included with automatic tax
+	// (founder 2026-12-11: "all product prices should include VAT").
+	stripeProdID := svc.cfg.StripeProducts.EURProductID
+	if currency == "USD" {
+		stripeProdID = svc.cfg.StripeProducts.USDProductID
+	}
+	productName := tierName
+	if productName == "" {
+		productName = "AskStage Founding Membership (" + req.Tier + ")"
+	}
+	if order.UpgradeFromTier != "" {
+		productName = productName + " (Upgrade)"
+	}
+	stripeExpiresAt := max(expiresAt.Unix(), svc.cfg.Now().UTC().Add(31*time.Minute).Unix())
+	session, err := svc.cfg.Checkout.CreateCheckoutSession(ctx, stripeplumbing.CheckoutSessionRequest{
+		CustomerID:         custID,
+		ProviderProductID:  stripeProdID,
+		ExpiresAt:          stripeExpiresAt,
+		AmountCents:        order.AmountMinor,
+		Currency:           currency,
+		ProductName:        productName,
+		SuccessURL:         req.SuccessURL,
+		CancelURL:          req.CancelURL,
+		ClientReferenceID:  orderID,
+		IdempotencyKey:     "founding:checkout:" + orderID,
+		SetupFutureUsage:   "off_session",
+		PaymentMethodTypes: []string{"card"},
+		Owner: stripemeta.Owner{
+			Product: ProductID,
+			Scope:   svc.cfg.Scope,
+			Space:   resolvedPaying,
+			Ref:     orderID,
+		},
+		Metadata: map[string]string{
+			"entitlement_space": req.SpaceID,
+			"founding_order":    orderID,
+			"payer_uid":         req.PayerUID,
+			"campaign_id":       req.CampaignID,
+			"tier":              req.Tier,
+			"upgrade_from":      order.UpgradeFromTier,
+		},
+	})
+	if err != nil {
+		_ = svc.cancelReservation(ctx, entitleSpace, req.CampaignID, req.Tier, orderID)
+		return StartCheckoutResult{}, err
+	}
+	if err := svc.attachCheckoutSession(ctx, entitleSpace, orderID, session.ID); err != nil {
+		return StartCheckoutResult{}, err
 	}
 
 	if svc.cfg.Scheduler != nil {

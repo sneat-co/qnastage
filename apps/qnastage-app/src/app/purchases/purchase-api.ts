@@ -6,7 +6,11 @@ import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
-import type { CheckoutPlan } from '../checkout/checkout-selection';
+import {
+  hostingPacks,
+  type HostingPack,
+  type CheckoutPlan,
+} from '../checkout/checkout-selection';
 
 export function purchaseErrorCode(err: unknown, code: string, status = 409) {
   return (
@@ -23,13 +27,23 @@ export function needsAudienceVerification(err: unknown) {
   );
 }
 
-export type PurchasePlan = Exclude<CheckoutPlan, 'single'>;
-export const planNames: Record<PurchasePlan, string> = {
+export type PurchasePlan = Exclude<CheckoutPlan, 'single'> | HostingPack;
+const legacyNames = {
   pack5: 'Five-show pack',
   pack10: 'Ten-show pack',
   pack1: 'One show',
   weekly: 'Weekly host',
   monthly: 'Monthly host',
+};
+
+export const planNames: Record<PurchasePlan, string> = {
+  ...legacyNames,
+  ...(Object.fromEntries(
+    hostingPacks.map(({ key, offer, plan }) => [
+      key,
+      `${offer.label} · ${legacyNames[plan]}`,
+    ]),
+  ) as Record<HostingPack, string>),
 };
 
 export interface PurchaseChannel {

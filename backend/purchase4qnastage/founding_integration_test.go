@@ -29,11 +29,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type foundingCheckoutStub struct{}
+
+func (foundingCheckoutStub) EnsureProductPayerCustomer(_ context.Context, _, _, space string) (string, error) {
+	return "cus_" + space, nil
+}
+
+func (foundingCheckoutStub) CreateCheckoutSession(_ context.Context, req stripeplumbing.CheckoutSessionRequest) (stripeplumbing.CheckoutSession, error) {
+	id := "cs_" + req.ClientReferenceID
+	return stripeplumbing.CheckoutSession{ID: id, URL: "https://checkout.stripe.com/pay/" + id}, nil
+}
+
 func TestNewProductWithFoundingHooksAndCapabilitiesRegister(t *testing.T) {
 	db := sneatcoretesting.NewInMemoryTestDB()
 	now := func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC) }
 
 	fmSvc, err := founding4qnastage.NewService(founding4qnastage.ServiceConfig{
+		Checkout:      foundingCheckoutStub{},
 		DB:            db,
 		Scope:         "test",
 		SubWithdrawer: DiscountedSubWithdrawer{},
@@ -196,9 +208,10 @@ func TestFoundingWebhookCheckoutSettlementAndPendingShows(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC) }
 
 	fmSvc, err := founding4qnastage.NewService(founding4qnastage.ServiceConfig{
-		DB:    db,
-		Scope: "test",
-		Live:  true,
+		Checkout: foundingCheckoutStub{},
+		DB:       db,
+		Scope:    "test",
+		Live:     true,
 		SpaceOwners: founding4qnastage.SpaceOwnerFunc(func(context.Context, string, coretypes.SpaceID) (bool, error) {
 			return true, nil
 		}),
@@ -209,8 +222,10 @@ func TestFoundingWebhookCheckoutSettlementAndPendingShows(t *testing.T) {
 
 	acct := h.Account{Mode: stripeplumbing.ServiceModeLive, ID: "acct_fm_wh"}
 	noLegacy := hostedfundingdal.LegacyGuards{
-		Claim:      func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
-		Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error { return nil },
+		Claim: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
+		Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error {
+			return nil
+		},
 	}
 	hostedStore, err := hostedfundingdal.New(db, h.StoreBinding{Account: acct, StoreID: db.ID()}, testIdentity{}, noLegacy, &fakeSpaces{spaces: map[string]string{"uwh": "perswh"}})
 	require.NoError(t, err)
@@ -248,8 +263,8 @@ func TestFoundingWebhookCheckoutSettlementAndPendingShows(t *testing.T) {
 	live := true
 	sessions := fakeSessionReader{
 		sessions: map[string]stripeplumbing.RetrievedSession{
-			"cs_fm_1": {
-				ID:            "cs_fm_1",
+			res.CheckoutSessionID: {
+				ID:            res.CheckoutSessionID,
 				Mode:          "payment",
 				Currency:      "eur",
 				PaymentStatus: "paid",
@@ -266,8 +281,8 @@ func TestFoundingWebhookCheckoutSettlementAndPendingShows(t *testing.T) {
 
 	moneyStripe := newFakeStripe()
 	subStripe := newFakeSubStripe(now)
-	subStripe.sessions["cs_fm_1"] = stripeplumbing.SetupSession{
-		ID:     "cs_fm_1",
+	subStripe.sessions[res.CheckoutSessionID] = stripeplumbing.SetupSession{
+		ID:     res.CheckoutSessionID,
 		Mode:   "payment",
 		Status: "complete",
 		Live:   true,
@@ -302,7 +317,7 @@ func TestFoundingWebhookCheckoutSettlementAndPendingShows(t *testing.T) {
 	require.NoError(t, err)
 
 	rawObj, err := json.Marshal(map[string]any{
-		"id": "cs_fm_1",
+		"id": res.CheckoutSessionID,
 		"metadata": map[string]string{
 			stripemeta.KeyProduct: ProductID,
 			stripemeta.KeyScope:   "test",
@@ -361,8 +376,9 @@ func TestFoundingBatchCashOutExpiryAndLateSoldOut(t *testing.T) {
 	q := &fakeTaskQueue{}
 
 	fmSvc, err := founding4qnastage.NewService(founding4qnastage.ServiceConfig{
-		DB:    db,
-		Scope: "test",
+		Checkout: foundingCheckoutStub{},
+		DB:       db,
+		Scope:    "test",
 		SpaceOwners: founding4qnastage.SpaceOwnerFunc(func(context.Context, string, coretypes.SpaceID) (bool, error) {
 			return true, nil
 		}),
@@ -373,8 +389,10 @@ func TestFoundingBatchCashOutExpiryAndLateSoldOut(t *testing.T) {
 
 	acct := h.Account{Mode: stripeplumbing.ServiceModeLive, ID: "acct_q_g3"}
 	noLegacy := hostedfundingdal.LegacyGuards{
-		Claim:      func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
-		Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error { return nil },
+		Claim: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
+		Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error {
+			return nil
+		},
 	}
 	hostedStore, err := hostedfundingdal.New(db, h.StoreBinding{Account: acct, StoreID: db.ID()}, testIdentity{}, noLegacy, &fakeSpaces{spaces: map[string]string{"u1": "pers1"}})
 	require.NoError(t, err)
@@ -520,6 +538,7 @@ func TestFoundingDiscountedSubscriptionCheckoutAndRenewal(t *testing.T) {
 	require.NoError(t, cp.RegisterWalletProducts(cp.WalletProductSpec{Product: ProductID, Currencies: []string{"EUR"}, TopUpAllowed: true}))
 	r := newSubRig(t, nil, "prod_qnastage_sub")
 	fmSvc, err := founding4qnastage.NewService(founding4qnastage.ServiceConfig{
+		Checkout:      foundingCheckoutStub{},
 		DB:            r.db,
 		Scope:         "testscope",
 		SubWithdrawer: DiscountedSubWithdrawer{},
@@ -563,7 +582,7 @@ func TestFoundingDiscountedSubscriptionCheckoutAndRenewal(t *testing.T) {
 	require.NoError(t, err)
 	_, err = fmSvc.SettleFoundingOrder(ctx, founding4qnastage.SettlementInput{
 		SpaceID: "hostsubfm", OrderID: coRes.Order.OrderID,
-		PaymentID: "pi_champsub",
+		PaymentID:   "pi_champsub",
 		AmountMinor: 100000, Currency: "EUR", PaidAt: r.now,
 	})
 	require.NoError(t, err)
@@ -698,6 +717,7 @@ func TestFoundingSubscriptionLifecycleRemediations(t *testing.T) {
 	require.NoError(t, cp.RegisterWalletProducts(cp.WalletProductSpec{Product: ProductID, Currencies: []string{"EUR"}, TopUpAllowed: true}))
 	r := newSubRig(t, nil, "prod_qnastage_sub")
 	fmSvc, err := founding4qnastage.NewService(founding4qnastage.ServiceConfig{
+		Checkout:      foundingCheckoutStub{},
 		DB:            r.db,
 		Scope:         "testscope",
 		SubWithdrawer: DiscountedSubWithdrawer{},

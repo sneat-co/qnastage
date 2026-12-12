@@ -252,9 +252,17 @@
         } @else if (studioSelection(); as st) {
           <ion-card data-test="studio-selection-card">
             <ion-item-divider>
-              <ion-label>{{ st.offer.label }} · {{ st.plan === 'single' ? 'Single show' : names[st.plan] }}</ion-label>
+              <ion-label
+                >{{ st.offer.label }} ·
+                {{
+                  st.plan === 'single' ? 'Single show' : names[st.plan]
+                }}</ion-label
+              >
             </ion-item-divider>
             <ion-card-content>
+              @if (!checkouts().length) {
+                <p role="status">Paid checkout has not opened for this plan.</p>
+              }
               <p>
                 {{ st.regularMinor / 100 | currency: st.currency }}
                 · Up to {{ st.offer.maxOnScreen }} on screen ({{
@@ -322,7 +330,13 @@
                 <table aria-labelledby="available-shows">
                   <thead>
                     <tr>
-                      <th scope="col">Subscribers or followers</th>
+                      <th scope="col">
+                        {{
+                          hasHostingPacks()
+                            ? 'Plan or audience band'
+                            : 'Subscribers or followers'
+                        }}
+                      </th>
                       <th scope="col">Shows</th>
                     </tr>
                   </thead>
@@ -343,10 +357,10 @@
               } @else {
                 <p>0 shows available across your purchases.</p>
               }
-              @if (availableBands().length) {
+              @if (hasAudienceBands()) {
                 <p>
-                  Each credit covers any of your channels in this team at or
-                  below its paid audience band.
+                  Each audience-band credit covers any of your channels in this
+                  team at or below its paid audience band.
                 </p>
               }
             </section>
@@ -395,7 +409,14 @@
                 }
               </ion-item-divider>
               <ion-card-content>
-                <p>{{ audience(p.tier) }} subscribers or followers</p>
+                @if (hostingPack(p.plan); as pack) {
+                  <p>
+                    {{ pack.offer.maxOnScreen }} on screen ·
+                    {{ pack.offer.liveMinutes }} live minutes per show
+                  </p>
+                } @else {
+                  <p>{{ audience(p.tier) }} subscribers or followers</p>
+                }
                 <p>
                   {{
                     p.closed || p.expired || isFrozen(p) || p.pendingReturn
@@ -541,7 +562,11 @@
           }
           <a
             routerLink="/checkout"
-            [queryParams]="{ offer: 'solo-v1', plan: 'monthly', space: space() }"
+            [queryParams]="{
+              offer: 'solo-v1',
+              plan: 'monthly',
+              space: space(),
+            }"
             >Choose a show plan</a
           >
         } @else if (!error()) {

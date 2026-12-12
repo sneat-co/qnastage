@@ -35,29 +35,23 @@ func quoteReturnFacts(t ReturnFacts) (Quote, error) {
 	if t.Reserved > 0 {
 		return Quote{}, ErrConflict
 	}
-	q := Quote{Revision: t.Revision, Remaining: t.Units - t.Delivered}
-	if t.Delivered <= t.PaidCents/t.SingleCents {
-		q.RefundCents = t.PaidCents - t.Delivered*t.SingleCents
-	}
-	return q, nil
+	return Quote{
+		Revision:    t.Revision,
+		Remaining:   t.Units - t.Delivered,
+		RefundCents: t.PaidCents - consumedCents(t.PaidCents, t.SingleCents, t.Delivered),
+	}, nil
 }
 
 // ConsumedCents returns the value of shows already delivered on p, capped at
-// AmountPaidCents. Used by G3 refund requests to ensure consumed shows are
-// subtracted from card refunds.
+// AmountPaidCents. An unusable single-show price leaves no refundable value.
 func (p Purchase) ConsumedCents() int64 {
-	paid := int64(p.AmountPaidCents())
-	if paid <= 0 || p.Offer.SingleCents <= 0 {
-		return paid
-	}
-	var delivered int64
-	for _, u := range p.Uses {
-		if u.Delivered {
-			delivered++
-		}
-	}
-	unit := int64(p.Offer.SingleCents)
-	if delivered >= paid/unit && delivered*unit >= paid {
+	delivered, _ := p.showCounts()
+	return consumedCents(int64(p.AmountPaidCents()), int64(p.Offer.SingleCents), int64(delivered))
+}
+
+func consumedCents(paid, unit, delivered int64) int64 {
+	// Cap before multiplication so even an oversized price cannot wrap.
+	if paid <= 0 || unit <= 0 || delivered > paid/unit {
 		return paid
 	}
 	return delivered * unit

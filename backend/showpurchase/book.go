@@ -134,8 +134,11 @@ func (b *Book) ApplySettlement(s Settlement) error {
 func (s Settlement) validPurchasePeriod() bool {
 	if s.Offer.OfferVersion != "" {
 		term, err := s.Offer.versionedTerm()
-		if err != nil || term.Interval == "" {
+		if err != nil {
 			return false
+		}
+		if term.Interval == "" {
+			return s.Offer.EffectiveCurrency() == packCurrency && s.Start.Equal(s.PaidAt) && s.End.Equal(PackPeriodEnd(s.PaidAt))
 		}
 		if term.Interval == "week" {
 			return s.End.Equal(s.Start.AddDate(0, 0, 7*int(term.IntervalCount)))
@@ -151,15 +154,20 @@ func (s Settlement) validPurchasePeriod() bool {
 
 func (p Purchase) Covers(at time.Time) bool { return !at.Before(p.Start) && at.Before(p.End) }
 
-func (p Purchase) Summary(at time.Time) Summary {
-	s := Summary{RenewalStopped: p.StoppedAt != nil, PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, DisputeOpen: p.DisputeOpen, DisputeLost: p.DisputeLost, ScheduledGrants: []time.Time{}}
+func (p Purchase) showCounts() (delivered, reserved int) {
 	for _, u := range p.Uses {
 		if u.Delivered {
-			s.Delivered++
+			delivered++
 		} else {
-			s.Reserved++
+			reserved++
 		}
 	}
+	return delivered, reserved
+}
+
+func (p Purchase) Summary(at time.Time) Summary {
+	s := Summary{RenewalStopped: p.StoppedAt != nil, PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, DisputeOpen: p.DisputeOpen, DisputeLost: p.DisputeLost, ScheduledGrants: []time.Time{}}
+	s.Delivered, s.Reserved = p.showCounts()
 	if p.Closed || p.Restricted || p.Pending != nil || at.Before(p.Start) || !at.Before(p.End) {
 		return s
 	}
@@ -207,6 +215,17 @@ func (b Book) ReservePurchase(scope Scope, showID, tier string, at, scheduled ti
 // cannot establish this result.
 var ErrFundingRestricted = fmt.Errorf("%w: original payment restricted", ErrConflict)
 
+// coversShow is called only after the show's audience has been verified.
+// Solo and Studio carry room limits on the purchase instead of an audience
+// band. A subscription, an unknown offer or a repriced pack cannot substitute.
+func (o Offer) coversShow(tier string) bool {
+	if o.OfferVersion == "" {
+		return o.CoversTier(tier)
+	}
+	term, err := o.versionedTerm()
+	return err == nil && term.Interval == "" && o.EffectiveCurrency() == packCurrency
+}
+
 // ReserveFunded checks eligible candidates in purchase order inside the show
 // transaction. A replay verifies its original binding and cannot switch payer
 // or funding source.
@@ -222,7 +241,7 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 		p := &b[i]
 		for _, u := range p.Uses {
 			if u.ShowID == showID && p.Scope.SpaceID == scope.SpaceID {
-				if p.Scope != scope || !p.Offer.CoversTier(tier) || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
+				if p.Scope != scope || !p.Offer.coversShow(tier) || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
 					return nil, ErrConflict
 				}
 				if err := check(p); err != nil {
@@ -232,7 +251,7 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 			}
 		}
 		if p.Scope == scope && p.Summary(at).Available > 0 && p.Covers(scheduled) {
-			if p.Offer.CoversTier(tier) {
+			if p.Offer.coversShow(tier) {
 				candidates = append(candidates, p)
 			} else {
 				smaller = append(smaller, p)
@@ -342,8 +361,8 @@ func (p Purchase) ReturnFacts(now time.Time) (ReturnFacts, error) {
 	if p.Closed || p.Restricted || (p.Pending == nil && !p.Covers(now)) {
 		return ReturnFacts{}, ErrConflict
 	}
-	u := p.Summary(now)
-	return ReturnFacts{int64(p.AmountPaidCents()), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(u.Delivered), int64(u.Reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
+	delivered, reserved := p.showCounts()
+	return ReturnFacts{int64(p.AmountPaidCents()), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(delivered), int64(reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
 }
 
 // PrepareReturn pins a validated Paymentus quote while its external provider

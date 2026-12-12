@@ -271,8 +271,8 @@ func (p *Product) loadPackRefund(ctx context.Context, tx dal.ReadTransaction, in
 	if err != nil {
 		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: %v", ErrInvalidRefundTarget, err)
 	}
-	// Subtract both consumed shows AND any ReturnKey wallet return credit already
-	// booked on the frozen paying space (Paymentus G8/G3 requirement).
+	// QuoteReturn already deducts delivered shows from the discounted price.
+	// Paymentus tracks wallet credit on the original paying space.
 	payingSpace := lot.PayingSpaceID
 	if payingSpace == "" {
 		if target, ok := p.cachedHostedTarget(in.Payment.ID); ok {
@@ -289,11 +289,10 @@ func (p *Product) loadPackRefund(ctx context.Context, tx dal.ReadTransaction, in
 	if err != nil {
 		return moneymodule.Quoted[refundRequestState]{}, err
 	}
-	var returnedMinor int64
+	refundable := quote.RefundCents
 	for _, leg := range paidLegs {
-		returnedMinor += leg.Minor()
+		refundable -= leg.Minor()
 	}
-	refundable := int64(lot.AmountPaidCents()) - lot.ConsumedCents() - returnedMinor
 	if refundable <= 0 || quote.Remaining <= 0 {
 		return moneymodule.Quoted[refundRequestState]{}, ErrNothingToRefund
 	}

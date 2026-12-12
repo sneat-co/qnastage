@@ -34,7 +34,6 @@ import {
   studioCheckoutSelection,
   type CheckoutPlan,
   type FoundingCurrency,
-  type FoundingTierID,
   type HostingOfferVersion,
 } from './checkout-selection';
 import { formatMinor } from '../founding/founding-api';
@@ -291,21 +290,27 @@ import { landingPageHref, landingRootHref } from '../landing-root-href';
                   Membership and lifetime discount.
                 </p>
               </div>
-              <div class="checkout-cta-row">
-                <a
-                  class="checkout-cta"
-                  data-test="studio-checkout-cta"
-                  routerLink="/purchases"
-                  [queryParams]="{
-                    offer: studio.offerVersion,
-                    plan: studio.plan,
-                    currency: studio.currency,
-                    space: $query().get('space'),
-                  }"
-                  >Continue to checkout —
-                  {{ formatMinor(studio.regularMinor, studio.currency) }}</a
-                >
-              </div>
+              @if (
+                studio.checkoutPlan && openPlans.isOpen(studio.checkoutPlan)
+              ) {
+                <div class="checkout-cta-row">
+                  <a
+                    class="checkout-cta"
+                    data-test="studio-checkout-cta"
+                    routerLink="/purchases"
+                    [queryParams]="{
+                      offer: studio.offerVersion,
+                      plan: studio.plan,
+                      currency: studio.currency,
+                      space: $query().get('space'),
+                    }"
+                    >Continue to checkout —
+                    {{ formatMinor(studio.regularMinor, studio.currency) }}</a
+                  >
+                </div>
+              } @else {
+                <p role="status">Paid checkout has not opened for this plan.</p>
+              }
             </ion-card>
           </section>
         } @else if ($selection(); as selection) {
@@ -815,7 +820,7 @@ export class CheckoutPageComponent {
       : null;
   });
   // The server's answer opens the packs it sells; this build's own list stays open too.
-  private readonly openPlans = inject(ServedCheckoutPlans);
+  protected readonly openPlans = inject(ServedCheckoutPlans);
   protected readonly effectivePlan = computed<CheckoutPlan | undefined>(() => {
     const plan = this.$selection()?.plan;
     if (

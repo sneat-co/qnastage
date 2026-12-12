@@ -649,20 +649,10 @@ func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hoste
 			if !validScope(scope) || !validID(paid.Payment.InvoiceID) {
 				return hostedfundingdal.Decision[packGrantState]{}, s.ErrInvalid
 			}
-			var discountCents int
-			var discountCode string
-			var privateOffer bool
-			if d := paid.Order.Discount; d != (cp.HostedDiscount{}) {
-				if d.ListMinor != paid.Order.AmountMinor || d.AmountOffMinor <= 0 || d.AmountOffMinor >= d.ListMinor || d.CodeID == "" {
-					return hostedfundingdal.Decision[packGrantState]{}, s.ErrConflict
-				}
-				discountCents = int(d.AmountOffMinor)
-				discountCode = d.CodeID
-				privateOffer = d.Kind == cp.HostedPrivateDiscount
-			}
-			if paid.Payment.AmountMinor != int64(offer.PaidCents-discountCents) {
+			if paid.Order.AmountMinor != int64(offer.PaidCents) || !paid.Order.ValidDiscount() || paid.Payment.AmountMinor != paid.Order.PaidMinor() {
 				return hostedfundingdal.Decision[packGrantState]{}, s.ErrConflict
 			}
+			discount := paid.Order.Discount
 			start := paid.Payment.PaidAt.UTC()
 			end := s.PackPeriodEnd(start)
 			st := s.Settlement{
@@ -674,8 +664,8 @@ func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hoste
 				PaidAt:        paid.Payment.PaidAt,
 				Start:         start,
 				End:           end,
-				DiscountCents: discountCents,
-				DiscountCode:  discountCode,
+				DiscountCents: int(discount.AmountOffMinor),
+				DiscountCode:  discount.CodeID,
 			}
 			var b s.Book
 			if err := b.ApplySettlement(st); err != nil {
@@ -696,22 +686,17 @@ func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hoste
 				return hostedfundingdal.Decision[packGrantState]{}, err
 			}
 			var redeemPrivate func(dal.ReadwriteTransaction) error
-			if privateOffer {
-				order := s.Order{ID: paid.Order.ID, Scope: scope, Offer: offer, DiscountCents: discountCents, DiscountCode: discountCode, PrivatePackOffer: true}
+			if discount.Kind == cp.HostedPrivateDiscount {
+				order := s.Order{ID: paid.Order.ID, Scope: scope, Offer: offer, DiscountCents: st.DiscountCents, DiscountCode: st.DiscountCode, PrivatePackOffer: true}
 				inv := s.Invoice{ID: paid.Payment.InvoiceID, PaymentID: paid.Payment.PaymentID, OrderID: paid.Order.ID, Currency: paid.Payment.Currency, AmountCents: int(paid.Payment.AmountMinor), PaidAt: paid.Payment.PaidAt}
 				if redeemPrivate, err = preparePrivatePackRedemptionRead(ctx, tx, order, inv); err != nil {
 					return hostedfundingdal.Decision[packGrantState]{}, err
 				}
 			}
-			var first *f.FirstPurchaseStep
-			if p.cfg.Store.first != nil {
-				firstDiscountCode := discountCode
-				if privateOffer {
-					firstDiscountCode = ""
-				}
-				if first, err = p.cfg.Store.first.PrepareFirstPurchaseTx(ctx, firstPurchaseReadTx{r: tx}, scope.PayerUserID, firstDiscountCode, paid.Order.ID, st.PaidAt); err != nil {
-					return hostedfundingdal.Decision[packGrantState]{}, err
-				}
+			claim := discount.Kind == string(cp.FirstDiscountCode) || discount.Kind == string(cp.FirstDiscountVoucher)
+			first, err := p.cfg.Store.preparePackFirstPurchase(ctx, firstPurchaseReadTx{r: tx}, st, claim)
+			if err != nil {
+				return hostedfundingdal.Decision[packGrantState]{}, err
 			}
 			return hostedfundingdal.Decision[packGrantState]{State: packGrantState{purchase: b[0], redeemPrivate: redeemPrivate, first: first}}, nil
 		},
@@ -766,11 +751,11 @@ func (p *Product) returnRequestHook() capabilities.Hook[capabilities.Message[cap
 				}
 				return returnRequestState{}, fmt.Errorf("%w: purchase already closed", ErrReturnRefused)
 			}
-			s1, err := paymentreversal.Load(ctx, tx, lot.PaymentID)
+			blocked, err := reversalBlocksPurchase(ctx, tx, lot.PaymentID)
 			if err != nil {
 				return returnRequestState{}, err
 			}
-			if rec := s1.Record(); s1.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0) {
+			if blocked {
 				return returnRequestState{}, fmt.Errorf("%w: refund or dispute open", ErrReturnRefused)
 			}
 			now := p.cfg.Now()
