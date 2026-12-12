@@ -62,6 +62,19 @@ func (store *Store) WithFirstPurchases(first FirstPurchases) *Store {
 	return store
 }
 
+// Record every first purchase. Only a first-purchase voucher or code has a
+// claim to consume. A private offer or membership keeps its own receipt.
+func (store *Store) preparePackFirstPurchase(ctx context.Context, tx dal.ReadwriteTransaction, st s.Settlement, claim bool) (*f.FirstPurchaseStep, error) {
+	if store.first == nil {
+		return nil, nil
+	}
+	code := ""
+	if claim {
+		code = st.DiscountCode
+	}
+	return store.first.PrepareFirstPurchaseTx(ctx, tx, st.Scope.PayerUserID, code, st.OrderID, st.PaidAt)
+}
+
 func NewStore(db dal.DB, funding FundingAuthority, now func() time.Time) (*Store, error) {
 	if db == nil || funding == nil || now == nil {
 		return nil, s.ErrInvalid
@@ -243,20 +256,15 @@ func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice
 			return s.ErrConflict
 		}
 		var redeemPrivatePack func() error
-		firstDiscountCode := p.DiscountCode
-		if p.DiscountCode == s.DiscountCodeFounding {
-			firstDiscountCode = ""
-		}
 		if order.PrivatePackOffer {
-			firstDiscountCode = ""
 			if redeemPrivatePack, err = preparePrivatePackRedemption(ctx, tx, order, paid); err != nil {
 				return err
 			}
 		}
-		if store.first != nil {
-			if first, err = store.first.PrepareFirstPurchaseTx(ctx, tx, order.Scope.PayerUserID, firstDiscountCode, order.ID, p.PaidAt); err != nil {
-				return err
-			}
+		// Legacy orders lack a Paymentus discount kind.
+		claim := !order.PrivatePackOffer && p.DiscountCode != s.DiscountCodeFounding
+		if first, err = store.preparePackFirstPurchase(ctx, tx, p.Settlement, claim); err != nil {
+			return err
 		}
 		if err = commit(); err != nil {
 			return err

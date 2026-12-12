@@ -253,24 +253,30 @@ func newProductRig(t *testing.T) *productRig {
 
 func (r *productRig) grantPack(spaceID, payer, orderID, invoiceID, pi, sku string, amount int64) {
 	r.t.Helper()
-	ctx := r.t.Context()
-	admitted, err := r.funding.AdmitVerifiedPack(ctx, stripeplumbing.TestHostedOrder{
+	r.grantOrder(stripeplumbing.TestHostedOrder{
 		ID: orderID, SpaceID: spaceID, PayerUserID: payer, SKU: sku, PriceID: "price_pack5", AmountMinor: amount, Currency: "EUR",
-	}, "cus_"+payer)
+	}, invoiceID, pi)
+}
+
+func (r *productRig) grantOrder(order stripeplumbing.TestHostedOrder, invoiceID, pi string) stripeplumbing.TestHostedPayment {
+	r.t.Helper()
+	ctx := r.t.Context()
+	admitted, err := r.funding.AdmitVerifiedPack(ctx, order, "cus_"+order.PayerUserID)
 	require.NoError(r.t, err)
 	require.NoError(r.t, r.funding.BeginHostedDispatch(ctx, admitted))
-	require.NoError(r.t, r.funding.BindHostedSession(ctx, admitted, "cs_live_"+orderID))
+	require.NoError(r.t, r.funding.BindHostedSession(ctx, admitted, "cs_live_"+order.ID))
 	if r.now.Before(admitted.CreatedAt.Add(time.Second)) {
 		r.now = admitted.CreatedAt.Add(time.Second)
 	}
 	pay := stripeplumbing.TestHostedPayment{
-		OrderID: orderID, InvoiceID: invoiceID, PaymentID: pi, Currency: "EUR", AmountMinor: amount, PaidAt: r.now,
+		OrderID: order.ID, InvoiceID: invoiceID, PaymentID: pi, Currency: "EUR", AmountMinor: order.PaidMinor(), PaidAt: r.now,
 	}
 	require.NoError(r.t, r.funding.ApplyHostedPayment(ctx, pay))
 	r.stripe.setPayment(moneymodule.Payment{
-		ID: pi, Captured: amount, Currency: "EUR", Live: true,
-		Metadata: map[string]string{stripemeta.KeyProduct: ProductID, stripemeta.KeyScope: "testscope", stripemeta.KeySpace: spaceID},
+		ID: pi, Captured: pay.AmountMinor, Currency: "EUR", Live: true,
+		Metadata: map[string]string{stripemeta.KeyProduct: ProductID, stripemeta.KeyScope: "testscope", stripemeta.KeySpace: order.SpaceID},
 	})
+	return pay
 }
 
 func (r *productRig) drainTasks() {
@@ -1126,6 +1132,45 @@ func (r *g8FirstRecorder) ReadFirstDiscountTx(ctx context.Context, tx dal.Readwr
 }
 func (r *g8FirstRecorder) MarkFirstPurchase(ctx context.Context, tx dal.ReadwriteTransaction, _ *discount4invitus.FirstDiscountState, _ time.Time) error {
 	return r.write(ctx, tx)
+}
+
+func TestFoundingPackMarksPurchaseWithoutConsumingFirstDiscount(t *testing.T) {
+	r := newProductRig(t)
+	probe := new(firstPurchasesProbe)
+	r.store.WithFirstPurchases(probe)
+	const sku = "qnastage_solo_pack5_v1"
+	offer, err := s.VersionedOffer(s.OfferSoloV1, "pack5")
+	require.NoError(t, err)
+	r.offers[sku] = offer
+	scope := s.Scope{SpaceID: "spacehost1", PayerUserID: "payer"}
+	payment := r.grantOrder(stripeplumbing.TestHostedOrder{
+		ID: "ord_member", SpaceID: scope.SpaceID, PayerUserID: scope.PayerUserID, SKU: sku, PriceID: "price_pack5", AmountMinor: 5700, Currency: "EUR",
+		Discount: cp.HostedDiscount{Kind: cp.HostedFoundingDiscount, CodeID: s.DiscountCodeFounding, ListMinor: 5700, AmountOffMinor: 1140},
+	}, "in_member", "pi_AskStageMember01")
+	require.NoError(t, r.funding.ApplyHostedPayment(t.Context(), payment))
+	require.Equal(t, []string{"payer||ord_member"}, probe.calls)
+	row := r.readPurchase(scope.SpaceID, payment.InvoiceID)
+	require.Equal(t, s.DiscountCodeFounding, row.DiscountCode)
+	require.Equal(t, 4560, row.PaidCents)
+
+	// One delivered Solo show consumes the frozen EUR 12 single-show price.
+	r.deliverShows(scope.SpaceID, payment.InvoiceID, "member-show")
+	_, err = r.runner.RunAction(t.Context(), PackRefundAction("member-refund", payment.PaymentID, true, "", scope, payment.InvoiceID))
+	require.NoError(t, err)
+	r.drainTasks()
+	require.Len(t, r.stripe.created, 1)
+	require.Equal(t, int64(3360), r.stripe.created[0].Amount)
+}
+
+func TestG8VoucherClaimsFirstDiscount(t *testing.T) {
+	r := newProductRig(t)
+	probe := new(firstPurchasesProbe)
+	r.store.WithFirstPurchases(probe)
+	r.grantOrder(stripeplumbing.TestHostedOrder{
+		ID: "ord_voucher", SpaceID: "spacehost1", PayerUserID: "payer", SKU: "qnastage_pack5_2500", PriceID: "price_pack5", AmountMinor: 2500, Currency: "EUR",
+		Discount: cp.HostedDiscount{Kind: string(cp.FirstDiscountVoucher), CodeID: "voucher_1", ListMinor: 2500, AmountOffMinor: 500},
+	}, "in_voucher", "pi_AskStageVoucher01")
+	require.Equal(t, []string{"payer|voucher_1|ord_voucher"}, probe.calls)
 }
 
 func TestVersionedPackGrantBookingAndReturn(t *testing.T) {

@@ -272,6 +272,15 @@ func TestProductHooksAndGuardsFullCoverage(t *testing.T) {
 		bad.Order.Discount = cp.HostedDiscount{ListMinor: 2500, AmountOffMinor: 0, CodeID: "x"}
 		_, err = grantHook.Load(ctx, tx, bad)
 		require.ErrorIs(t, err, s.ErrConflict)
+		// A matching amount does not authorize an unknown discount or a
+		// founding discount that carries a first-purchase code.
+		for _, kind := range []string{"unknown", cp.HostedFoundingDiscount} {
+			bad = basePaid
+			bad.Order.Discount = cp.HostedDiscount{Kind: kind, CodeID: "discount_1", ListMinor: 2500, AmountOffMinor: 500}
+			bad.Payment.AmountMinor = 2000
+			_, err = grantHook.Load(ctx, tx, bad)
+			require.ErrorIs(t, err, s.ErrConflict)
+		}
 		// Paid amount mismatch
 		bad = basePaid
 		bad.Payment.AmountMinor = 2499
@@ -292,6 +301,10 @@ func TestProductHooksAndGuardsFullCoverage(t *testing.T) {
 		bad.Order.Discount = cp.HostedDiscount{Kind: cp.HostedPrivateDiscount, CodeID: "not-a-uuid", ListMinor: 7500, AmountOffMinor: 5000}
 		_, err = grantHook.Load(ctx, tx, bad)
 		require.ErrorIs(t, err, s.ErrConflict)
+		// Even a valid UUID must name an offer assigned to this payer.
+		bad.Order.Discount.CodeID = "11111111-1111-4111-8111-111111111111"
+		_, err = grantHook.Load(ctx, tx, bad)
+		require.True(t, record.IsNotFound(err))
 		return nil
 	}))
 	// Existing purchase replay (matching & conflicting) and Apply Insert error.
