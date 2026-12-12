@@ -16,9 +16,10 @@ audience:
   as_of: '2026-11-15'
   note: from YouTube channel search listing
 - platform: X
-  count: 6627
+  count: 6610
   source: https://x.com/Jared_Cullum
-  as_of: '2026-11-16'
+  as_of: '2026-12-12'
+  note: follower count from the X API (users lookup) (was 6,627 on 2026-11-16)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/Jared_Cullum/status/2093083286092329469
@@ -33,13 +34,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-16'
+last_checked: '2026-12-12'
 ---
 
 # Jared Cullum
 
 - **Handles:** x: @Jared_Cullum, youtube: @JaredCullum
-- **Audience:** YouTube 44,800 ([source](https://www.youtube.com/@JaredCullum), 2026-11-15, from YouTube channel search listing); X 6,628 ([source](https://x.com/Jared_Cullum), 2026-11-15)
+- **Audience:** YouTube 44,800 ([source](https://www.youtube.com/@JaredCullum), 2026-11-15, from YouTube channel search listing); X 6,610 ([source](https://x.com/Jared_Cullum), 2026-12-12)
 - **Band:** 1k-50k
 - **Time zone:** America/New_York (Pittsburgh) (Americas)
 - **Priority:** high

@@ -2,7 +2,7 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 31
+frequency: 34
 platforms:
 - X / Twitch
 - Reddit
@@ -12,7 +12,7 @@ platforms:
 - X / Restream
 - X / Riverside
 first_seen: '2026-11-15'
-last_checked: '2026-12-11'
+last_checked: '2026-12-12'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -200,13 +200,31 @@ posts:
   platform: X Spaces
   severity: 3
   gist: '"How come I can request to speak in other Spaces without any problem, but whenever I join this particular Space, I can''t request the mic or come up to speak?"'
+- url: https://x.com/johnwrightai/status/2131049331415298343
+  author: '@johnwrightai (780 followers)'
+  date: '2026-12-10'
+  platform: X
+  severity: 4
+  gist: 'Webinar host: "So I switched from @Restreamio to @streamlabs because Restream jacked the prices up on webinars. I have 400+ registered on Linkedin for my webinar just now and the screen doesn''t work, then it connects then sound goes offline." Follow-up: going with Zoom "because ... it is easier to invite people to a room too."'
+- url: https://x.com/KhalidA1exander/status/2131501558861029428
+  author: '@KhalidA1exander (575 followers)'
+  date: '2026-12-11'
+  platform: X Spaces
+  severity: 3
+  gist: '"I keep trying to request a mic and it say ''The request to speak failed. Please rejoin the space and try again in a few seconds.'' It''s been 30 minutes already."'
+- url: https://x.com/faerie_lites/status/2131459448220897693
+  author: '@faerie_lites (607 followers)'
+  date: '2026-12-11'
+  platform: X Spaces
+  severity: 2
+  gist: '"i requested on the first space but it won''t let me request to speak again for some reason"'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 31 · **Theme severity:** 3/5
+**Posts found:** 34 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -241,3 +259,6 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-12-06 | X Spaces | @chooset0change (1,359 followers) | 2 | "NOW I CANT EVEN REQUEST TO SPEAK😭😭😭😭" | [post](https://x.com/chooset0change/status/2129623283956089088) |
 | 2026-12-08 | X | @Bami_draws (7,329 followers) | 2 | To the Space host: "I was on the space brother but can't request to speak as i promised"; follow-up: "Don't know what's going on" | [post](https://x.com/Bami_draws/status/2130413411934830720) |
 | 2026-12-10 | X Spaces | @Ifunanya2e (902 followers) | 3 | "How come I can request to speak in other Spaces without any problem, but whenever I join this particular Space, I can't request the mic or come up to speak?" | [post](https://x.com/Ifunanya2e/status/2131047534671839258) |
+| 2026-12-10 | X | @johnwrightai (780 followers) | 4 | Webinar host: "So I switched from @Restreamio to @streamlabs because Restream jacked the prices up on webinars. I have 400+ registered on Linkedin for my webinar just now and the screen doesn't work, then it connects then sound goes offline." Follow-up: going with Zoom "because ... it is easier to invite people to a room too." | [post](https://x.com/johnwrightai/status/2131049331415298343) |
+| 2026-12-11 | X Spaces | @KhalidA1exander (575 followers) | 3 | "I keep trying to request a mic and it say 'The request to speak failed. Please rejoin the space and try again in a few seconds.' It's been 30 minutes already." | [post](https://x.com/KhalidA1exander/status/2131501558861029428) |
+| 2026-12-11 | X Spaces | @faerie_lites (607 followers) | 2 | "i requested on the first space but it won't let me request to speak again for some reason" | [post](https://x.com/faerie_lites/status/2131459448220897693) |
