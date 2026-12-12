@@ -45,7 +45,6 @@ jobs:
             emulator:
               - 'emulatortest/**'
               - 'backend/**'
-              - '.github/check-go-coverage.sh'
               - '.github/workflows/ci.yml'
       - id: app
         name: Select app (anything but the qnastage.tv landing)
@@ -153,14 +152,20 @@ jobs:
       # -race: the facade runs counts and vote-state refreshes on goroutines
       # shared by concurrent callers; GitHub's runners have the C toolchain
       # the race detector needs (the VM's local runs do not).
-      - name: Test with the race detector and require zero uncovered Go lines
+      - name: Test with the race detector
         working-directory: backend
         env:
           GOPROXY: 'off'
           CGO_ENABLED: '1'
-        run: |
-          go test -mod=readonly -race -count=1 -coverprofile=cover.out ./...
-          bash ../.github/check-go-coverage.sh cover.out ''
+        run: go test -mod=readonly -race -count=1 -coverprofile=cover.out ./...
+      - name: Require zero uncovered Go lines in the race build
+        uses: sneat-co/cicd/actions/check-go-coverage@1f4cce78774921c0683865abb0d9544fac1ae3b7
+        env:
+          CGO_ENABLED: '1'
+        with:
+          module: backend
+          profile: cover.out
+          tags: race
 
   # Frontend (apps/, libs/): Nx lint · test · build, including the page's
   # version-protocol property test.
@@ -226,7 +231,12 @@ jobs:
           set -euo pipefail
           firebase emulators:exec --only firestore --project demo-qnastage \
             "go test -mod=readonly -v -tags emulator -count=1 -coverprofile=cover.out ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
-          bash ../.github/check-go-coverage.sh cover.out emulator
+      - name: Check coverage of the emulator build
+        uses: sneat-co/cicd/actions/check-go-coverage@1f4cce78774921c0683865abb0d9544fac1ae3b7
+        with:
+          module: emulatortest
+          profile: cover.out
+          tags: emulator
       - name: Verify every discovered emulator test passed
         working-directory: emulatortest
         env:
