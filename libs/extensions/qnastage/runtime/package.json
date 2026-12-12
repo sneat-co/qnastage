@@ -14,7 +14,7 @@
     "@sneat/auth-core": "^0.27.53",
     "@sneat/api": "^0.27.53",
     "@sneat/core": "^0.27.53",
-    "@sneat/extension-meetingus-ui": "0.4.1",
+    "@sneat/extension-meetingus-ui": "0.4.2",
     "firebase": "^12.0.0",
     "@daily-co/daily-js": ">=0.94.0 <1"
   },
