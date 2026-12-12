@@ -119,11 +119,11 @@ jobs:
       # Cut a backend/vX.Y.Z tag only when this push actually touched backend/.
       disable-version-bumping: ${{ needs.changes.outputs.backend != 'true' }}
       code_coverage: true
-      # Start at 100% and keep it there.
+      # Enable the shared workflow's exact zero-hit check.
       min_test_coverage_percent: 100
 
   backend_statement_coverage:
-    name: 100% backend statement coverage
+    name: Zero uncovered Go lines in the backend
     env: &isolated_go
       GOWORK: 'off'
       GOPRIVATE: github.com/sneat-co
@@ -153,7 +153,7 @@ jobs:
       # -race: the facade runs counts and vote-state refreshes on goroutines
       # shared by concurrent callers; GitHub's runners have the C toolchain
       # the race detector needs (the VM's local runs do not).
-      - name: Fail on any statement with zero coverage (with the race detector)
+      - name: Test with the race detector and require zero uncovered Go lines
         working-directory: backend
         env:
           GOPROXY: 'off'
