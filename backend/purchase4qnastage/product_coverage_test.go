@@ -128,6 +128,20 @@ func TestCommercePaymentsFullCoverage(t *testing.T) {
 			return err
 		}
 		require.NoError(t, st.Create(paymentreversal.Header{Product: ProductID, SpaceID: "personalpayer", Live: true}))
+		// A request alone blocks a return before a processor refund exists.
+		require.NoError(t, st.OpenRequest("rr_pending", paymentreversal.Request{Minor: 500, At: e.now()}, nil))
+		require.Zero(t, st.Record().TargetOut)
+		return st.Write(ctx, tx)
+	}))
+	_, err = e.payments.Quote(ctx, e.lot.Scope, e.lot.ID)
+	require.ErrorIs(t, err, s.ErrConflict)
+
+	// Once the request leaves the pending set, the observed refund alone
+	// still blocks a return.
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		st, err := paymentreversal.Load(ctx, tx, e.lot.PaymentID)
+		require.NoError(t, err)
+		require.True(t, st.CloseRequest("rr_pending"))
 		_, err = st.Observe(e.now(), 500)
 		require.NoError(t, err)
 		return st.Write(ctx, tx)

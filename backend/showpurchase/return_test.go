@@ -1,6 +1,7 @@
 package showpurchase
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -74,6 +75,10 @@ func TestConsumedCents(t *testing.T) {
 		Settlement: Settlement{Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}},
 		Uses:       []Use{{ShowID: "1", Delivered: true}, {ShowID: "2", Delivered: true}, {ShowID: "3", Delivered: true}, {ShowID: "4", Delivered: true}},
 	}
+	require.Equal(t, int64(7500), over.ConsumedCents())
+	// Applying the cap must not overflow when an old receipt's unit price
+	// is too large to multiply by the number of delivered shows.
+	over.Offer.SingleCents = math.MaxInt
 	require.Equal(t, int64(7500), over.ConsumedCents())
 	// Zero/missing single price returns paid.
 	bad := Purchase{Settlement: Settlement{Offer: Offer{PaidCents: 2500, SingleCents: 0}}}

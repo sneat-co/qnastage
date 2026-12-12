@@ -751,11 +751,11 @@ func (p *Product) returnRequestHook() capabilities.Hook[capabilities.Message[cap
 				}
 				return returnRequestState{}, fmt.Errorf("%w: purchase already closed", ErrReturnRefused)
 			}
-			s1, err := paymentreversal.Load(ctx, tx, lot.PaymentID)
+			blocked, err := reversalBlocksPurchase(ctx, tx, lot.PaymentID)
 			if err != nil {
 				return returnRequestState{}, err
 			}
-			if rec := s1.Record(); s1.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0) {
+			if blocked {
 				return returnRequestState{}, fmt.Errorf("%w: refund or dispute open", ErrReturnRefused)
 			}
 			now := p.cfg.Now()
