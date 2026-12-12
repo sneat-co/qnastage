@@ -45,6 +45,7 @@ jobs:
             emulator:
               - 'emulatortest/**'
               - 'backend/**'
+              - '.github/check-go-coverage.sh'
               - '.github/workflows/ci.yml'
       - id: app
         name: Select app (anything but the qnastage.tv landing)
@@ -68,6 +69,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check backend capability imports
         run: GO111MODULE=off go test -count=1 ./.github/architecture
+      - name: Require CI for every Go module
+        run: |
+          git ls-files 'go.mod' '*/go.mod' | diff -u <(printf '%s\n' backend/go.mod emulatortest/go.mod) -
+          git ls-files '*.go' ':!*_test.go' ':!backend/**' ':!emulatortest/**' | diff -u /dev/null -
 
   # Storage drivers (Firestore SDK, dalgo adapters) belong to the host, not to
   # an extension implementation. backend/.wb-deps-policy.yaml declares the type.
@@ -140,8 +145,8 @@ jobs:
           GOPRIVATE: github.com/sneat-co
           CGO_ENABLED: '1'
         run: |
-          go test -race -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
+          go test -mod=readonly -race -count=1 -coverprofile=cover.out ./...
+          bash ../.github/check-go-coverage.sh cover.out ''
 
   # Frontend (apps/, libs/): Nx lint · test · build, including the page's
   # version-protocol property test.
@@ -201,7 +206,8 @@ jobs:
         run: |
           set -euo pipefail
           firebase emulators:exec --only firestore --project demo-qnastage \
-            "go test -v -tags emulator -count=1 ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
+            "go test -mod=readonly -v -tags emulator -count=1 -coverprofile=cover.out ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
+          bash ../.github/check-go-coverage.sh cover.out emulator
       - name: Verify every discovered emulator test passed
         working-directory: emulatortest
         shell: bash
@@ -218,3 +224,25 @@ jobs:
             echo "Unexpected skipped test (--- SKIP:) in $log" >&2
             exit 1
           fi
+
+  go_coverage:
+    name: Go coverage (all modules)
+    if: always()
+    needs: [changes, architecture, backend, backend_statement_coverage, firestore_emulator]
+    runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
+    steps:
+      - name: Require every selected Go check
+        run: |
+          test '${{ needs.changes.result }}' = success
+          test '${{ needs.architecture.result }}' = success
+          case '${{ needs.changes.outputs.app }}' in
+            true) test '${{ needs.backend.result }}' = success
+                  test '${{ needs.backend_statement_coverage.result }}' = success ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
+          case '${{ needs.changes.outputs.emulator }}' in
+            true) test '${{ needs.firestore_emulator.result }}' = success ;;
+            false) ;;
+            *) exit 1 ;;
+          esac
