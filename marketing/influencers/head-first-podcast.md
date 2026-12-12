@@ -8,9 +8,10 @@ platforms:
 - podcast
 audience:
 - platform: X
-  count: 2403
+  count: 2346
   source: https://x.com/HeadFirst_Pod
-  as_of: '2026-11-16'
+  as_of: '2026-12-12'
+  note: follower count from the X API (users lookup) (was 2,403 on 2026-11-16)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/HeadFirst_Pod/status/2046586069794357726
@@ -25,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Intent only; verify they ran it.
 first_seen: '2026-11-15'
-last_checked: '2026-11-16'
+last_checked: '2026-12-12'
 ---
 
 # The Head First Podcast
 
 - **Handles:** x: @HeadFirst_Pod
-- **Audience:** X 2,403 ([source](https://x.com/HeadFirst_Pod), 2026-11-15)
+- **Audience:** X 2,346 ([source](https://x.com/HeadFirst_Pod), 2026-12-12)
 - **Band:** 1k-50k
 - **Time zone:** America (US; exact zone unverified) (Americas)
 - **Priority:** medium

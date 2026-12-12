@@ -17,8 +17,9 @@ verdict: The default every YouTube host already has. QnAStage wins on upvotes, v
 sources:
 - https://support.google.com/youtube/answer/2524549
 - https://techcrunch.com/2022/11/11/youtubes-new-live-qa-feature-makes-it-easier-to-manage-questions-during-livestreams/
+- https://x.com/I_D_Official/status/2131532200159965568
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-12'
 ---
 
 # YouTube Live Q&A and polls (native)
@@ -48,3 +49,4 @@ The default every YouTube host already has. QnAStage wins on upvotes, video ques
 
 ## Updates
 - 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.
+- 2026-12-12: Creators working around YouTube's free Q&A with paid access: Richard Dolan (X 131,600) runs a 'Live AMA' where the 'First 10 minutes FREE on YouTube' and viewers 'Get a ticket and send your question' on his own members site (onlineevents.richarddolanmembers.com/briefing-ama), 12 Dec 2026. Shows demand for paid, question-led AMAs outside YouTube's native tools.

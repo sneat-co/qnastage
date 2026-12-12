@@ -30,8 +30,12 @@ sources:
 - https://x.com/XCreators/status/2129986887297241230
 - https://x.com/alexkhuda/status/2131099208983679461
 - https://x.com/Restreamio/status/2131119354142159263
+- https://x.com/CPUGenuis/status/2131170263794647461
+- https://x.com/johnwrightai/status/2131049331415298343
+- https://x.com/johnwrightai/status/2131203713364623408
+- https://x.com/Restreamio/status/2131418984440623305
 first_seen: '2026-11-15'
-last_checked: '2026-12-11'
+last_checked: '2026-12-12'
 ---
 
 # Restream Studio
@@ -75,3 +79,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-12-03: changelog entry dated 2026-12-01: Custom Layouts in Studio ('create custom layouts from scratch ... Freely position and resize your sources'). Layout feature only; no audience Q&A or call-in change; no price change seen.
 - 2026-12-08: named an Official X Streaming Partner on 7 Dec 2026 (XCreators thread: Studio, integrated chat and stats, clip autoposting to X). No price change seen: restream.io/pricing (read via web search 2026-12-08) still shows Free, Standard $19 and Business $239 monthly.
 - 2026-12-11: Alexander Khuda (Restream) replying to a customer on 10 Dec: 'The Webinar add-on lets you host private events outside of social platforms. It's sold separately, and pricing depends on your audience size.' Same audience-size pricing idea as QnAStage, but only for private webinars. restream.io/pricing re-read today: Standard $19/mo, Professional $49/mo, 'Annually Save 20%' toggle: no change from 2026-12-01. Restream also posted '15 lessons' from YouTube LiveCon 2026 (10 Dec). Still no audience question queue for public streams.
+- 2026-12-12: Plan change seen in a user's screenshot (@CPUGenuis, 10 Dec): an in-app offer 'Our new plan for Faith & Nonprofits' at $990/year (shown struck through from $2,390/year, 'Nonprofit discount'), with 50 clips a month if you switch before 9 Jun 2027. The user, who pays $343/yr on Professional with a 30% lifetime discount, called it 'a 3x price increase'. Not yet confirmed on restream.io/pricing. Separately @johnwrightai (10 Dec): 'switched from @Restreamio to @streamlabs because Restream jacked the prices up on webinars'. Restream posted its LiveCon 2026 talk (11 Dec) demoing 'Restream MCP' and AI-built Studio shows. Still no audience question queue or call-in queue for public streams.

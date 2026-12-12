@@ -8,9 +8,10 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 6554
+  count: 6813
   source: https://x.com/CoachSmook
-  as_of: '2026-11-16'
+  as_of: '2026-12-12'
+  note: follower count from the X API (users lookup) (was 6,554 on 2026-11-16)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/CoachSmook/status/2051467339137245337
@@ -25,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-16'
+last_checked: '2026-12-12'
 ---
 
 # Coach Smook
 
 - **Handles:** x: @CoachSmook
-- **Audience:** X 6,555 ([source](https://x.com/CoachSmook), 2026-11-15)
+- **Audience:** X 6,813 ([source](https://x.com/CoachSmook), 2026-12-12)
 - **Band:** 1k-50k
 - **Time zone:** America/Chicago (Alabama) (Americas)
 - **Priority:** medium

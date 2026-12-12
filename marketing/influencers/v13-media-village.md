@@ -9,9 +9,10 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 5661
+  count: 5656
   source: https://x.com/v13media
-  as_of: '2026-11-15'
+  as_of: '2026-12-12'
+  note: follower count from the X API (users lookup) (was 5,661 on 2026-11-15)
 - platform: YouTube
   count: 7330
   source: https://www.youtube.com/@v13media
@@ -31,13 +32,13 @@ top10_rank: 4
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-12'
 ---
 
 # V13 Media (THE V1LLAG3 Weekly AMA)
 
 - **Handles:** x: @v13media, youtube: @v13media
-- **Audience:** X 5,661 ([source](https://x.com/v13media), 2026-11-15); YouTube 7,330 ([source](https://www.youtube.com/@v13media), 2026-11-15, handle match, verify it is the same channel)
+- **Audience:** X 5,656 ([source](https://x.com/v13media), 2026-12-12); YouTube 7,330 ([source](https://www.youtube.com/@v13media), 2026-11-15, handle match, verify it is the same channel)
 - **Band:** 1k-50k
 - **Time zone:** America/Toronto (shows 2PM ET; team also Vancouver/London) (Americas)
 - **Priority:** high · top-10 rank 4
